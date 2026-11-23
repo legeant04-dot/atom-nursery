@@ -15,7 +15,7 @@
  * 🔴 เปลี่ยนค่านี้คือการสลับทั้งโรงเรียน — อ่าน FAST_ACTIONS ข้างล่างก่อนตั้งค่า
  * FAST_WRITES (ไม่มีในไฟล์นี้โดยตั้งใจ) — ส่งงานประจำวัน W1–W3 ไปเส้นเร็วด้วย · ใส่โดย `build_web.js --uat` ในผลลัพธ์เท่านั้น
  *   หรือในรุ่นคืนย้าย · ดู FAST_WRITES ข้างล่าง */
-window.CONFIG = { FAST_URL: '', MODE: 'gas', GAS_URL: 'https://script.google.com/macros/s/AKfycbxWUgs0oPyEN52F1qCGETDDbOVGeIBKe18u8_vDYz5bjKrHuS7V541oaeWqWPBsx-7d/exec', LIFF_ID: '2010457597-hcIeTe2L', GOOGLE_CLIENT_ID: '120486339414-6auhdq0a1fur2ihu24rr8po58vgci3s1.apps.googleusercontent.com', DEMO_MODE: false };
+window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339414.asia-southeast1.run.app', MODE: 'gas', GAS_URL: 'https://script.google.com/macros/s/AKfycbxWUgs0oPyEN52F1qCGETDDbOVGeIBKe18u8_vDYz5bjKrHuS7V541oaeWqWPBsx-7d/exec', LIFF_ID: '2010457597-hcIeTe2L', GOOGLE_CLIENT_ID: '120486339414-6auhdq0a1fur2ihu24rr8po58vgci3s1.apps.googleusercontent.com', DEMO_MODE: false };
 
 (function () {
   const M = window.MOCK;
