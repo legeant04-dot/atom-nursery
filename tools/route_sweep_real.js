@@ -180,6 +180,61 @@ const norm = r => { if (!r || typeof r !== 'object') return r; const o = Object.
     return JSON.parse(H.run(function () { var q = JSON.parse(__REQ); return dispatch_(q.action, q.payload, q.token).getContent(); }));
   };
 
+  /* ── --parent-scope (2026-11-28): CAN A FAMILY READ ANOTHER FAMILY? ─────────────────────────
+   * The gate checks a parent's studentId when one is sent; a route that answers EVERY child when none
+   * is sent, or looks a row up by another id (injuryId, refId…), walks past it. Found by hand on the
+   * eve of the move (injuryReport, paymentSlips) — this asks the question of every route instead.
+   * As the sweep's parent, every non-admin, non-mutating route, three ways: no studentId, the family's
+   * own child, and a child of ANOTHER family. Any StudentID/ParentID in an answer that is not the
+   * family's own = a leak. Side A only — Apps Script in memory, so nothing can reach the database. */
+  if (argv.includes('--parent-scope')) {
+    const P = CALLERS.find(x => x[1].role === 'Parent'); if (!P) { console.error('ไม่พบผู้ปกครองในข้อมูล'); process.exit(2); }
+    const uid = JSON.parse(Buffer.from(P[1].token.split('.')[0], 'base64').toString()).uid;
+    const owned = new Set(links.filter(l => String(l.UserUID) === String(uid)).map(l => String(l.StudentID)));
+    parents.filter(p => String(p.LineUID) === String(uid)).forEach(p => owned.add(String(p.StudentID)));
+    const ownParents = new Set(parents.filter(p => owned.has(String(p.StudentID)) || String(p.LineUID) === String(uid)).map(p => String(p.ParentID)));
+    const other = students.find(s => !owned.has(String(s.StudentID)));
+    // names of children NOT in this family — minus any name a child of this family also carries
+    const ownNames = new Set(); students.filter(s => owned.has(String(s.StudentID))).forEach(s => ['NameTH', 'NameEN', 'Nickname', 'Name'].forEach(k => s[k] && ownNames.add(String(s[k]).trim())));
+    const otherNames = new Set(); students.filter(s => !owned.has(String(s.StudentID))).forEach(s => ['NameTH', 'NameEN', 'Nickname', 'Name'].forEach(k => { const v = String(s[k] || '').trim(); if (v.length >= 2 && !ownNames.has(v)) otherNames.add(v); }));
+    /* every handler the engine has, plus every explicit Code.gs route — read from the source, the same files both sides run */
+    const engSrc = fs.readFileSync(path.join(ROOT, 'webapp', 'engine.js'), 'utf8').replace(/\r/g, '');
+    const codeSrc = fs.readFileSync(path.join(ROOT, 'src', 'Code.gs'), 'utf8').replace(/\r/g, '');
+    const nameSet = new Set([...engSrc.matchAll(/\n    (\w+): (?:async )?(?:p|\(p\)|\(\)) =>/g)].map(m => m[1]));
+    const routesBlock = (/var ROUTES = \{([\s\S]*?)\n\};/.exec(codeSrc) || [])[1] || '';
+    [...routesBlock.matchAll(/\n\s+(\w+)\s*:\s*function/g)].forEach(m => nameSet.add(m[1]));
+    const admSrc = (/var ADMIN_ONLY = \{([\s\S]*?)\};/.exec(codeSrc) || [])[1] || '';
+    const adm = {}; [...admSrc.matchAll(/(\w+)\s*:\s*1/g)].forEach(m => { adm[m[1]] = 1; });
+    H.g.__NAMES = JSON.stringify([...nameSet]);
+    const meta = { mut: JSON.parse(H.run(function () { return JSON.stringify(JSON.parse(__NAMES).filter(function (a) { return isMutatingAction_(a); })); })), names: [...nameSet] };
+    const mut = new Set(meta.mut);
+    const routes = meta.names.filter(a => !adm[a] && !mut.has(a) && !/^(perfLog|ping|auth|demo)/.test(a)).sort();
+    console.log('\n🔐 parent-scope · ผู้ปกครอง 1 ครอบครัว (ลูก ' + owned.size + ' คน) · route ' + routes.length + ' ตัว × 3 แบบ');
+    const foreign = (o, out) => { if (!o || typeof o !== 'object') return out;
+      if (Array.isArray(o)) { o.forEach(x => foreign(x, out)); return out; }
+      for (const [k, v] of Object.entries(o)) {
+        if (/^(StudentID|studentId)$/.test(k) && v && !owned.has(String(v))) out.add('StudentID');
+        else if (/^(ParentID|parentId)$/.test(k) && v && !ownParents.has(String(v))) out.add('ParentID');
+        // a route that answers with names and no ids (slips, summaries) — another family's child BY NAME
+        else if (typeof v === 'string' && /name|nick/i.test(k) && otherNames.has(v.trim())) out.add('ชื่อเด็กอื่น');
+        else if (v && typeof v === 'object') foreign(v, out);
+      }
+      return out; };
+    const leaks = [];
+    for (const a of routes) {
+      for (const [how, sid] of [['ไม่ใส่ studentId', undefined], ['ลูกตัวเอง', [...owned][0]], ['ลูกคนอื่น', other && other.StudentID]]) {
+        const pl = JSON.parse(JSON.stringify(P[1].payload)); if (sid === undefined) delete pl.studentId; else pl.studentId = sid;
+        let r; try { r = viaGas(a, pl, P[1].token); } catch (e) { continue; }
+        if (!r || r.ok === false) continue;
+        const f = foreign(r.data, new Set());
+        if (f.size) leaks.push([a, how, [...f].join('+')]);
+      }
+    }
+    if (!leaks.length) console.log('✅ ไม่มี route ไหนคืนข้อมูลของครอบครัวอื่น');
+    else { console.log('🔴 คืนข้อมูลของครอบครัวอื่น ' + leaks.length + ' กรณี (ไม่พิมพ์ข้อมูล — แค่ชื่อ route):'); leaks.forEach(l => console.log('   ' + l[0].padEnd(28) + l[1].padEnd(18) + l[2])); }
+    await c.end(); process.exit(leaks.length ? 1 : 0);
+  }
+
   /* ── side B: the new server ──────────────────────────────────────────────────────────────── */
   const { handle } = require(path.join(ROOT, 'server', 'host.js'));
   const viaHost = async (action, payload, token) => {

@@ -793,6 +793,17 @@ function applyIdentity_(action, payload, sess) {
     // an Admin's StaffID into any handler that decides permission with staffById(p.staffId) — e.g. the
     // one-off advance-payment rate. Clear it, so a parent can never be mistaken for staff.
     delete payload.staffId;
+    /* 🔒 A FAMILY READS ITS OWN CHILDREN, NOTHING ELSE (2026-11-28, the eve of the move).
+     * The studentId check below only runs when a studentId is SENT. These routes answer the whole
+     * school (or a class) when none is, or look a row up by another id — and none of them is on any
+     * parent screen (checked against every api() call in webapp/app.js). A crafted request from a
+     * signed-in parent read other families' children through every one of them
+     * (tools/route_sweep_real.js --parent-scope found 14; injuryReport and paymentSlips by hand).
+     * Refused here, in the one door Apps Script and the fast host both run (server/gate.js). */
+    if (PARENT_REFUSED_[action]) throw apiError_('NO_PERMISSION', 'เฉพาะคุณครูหรือแอดมิน');
+    // paymentSlips IS on the parent's payment screen — always with the child's id. Without one it lists
+    // every family's slips, so for a parent the id is required, and then checked just below.
+    if (action === 'paymentSlips' && !payload.studentId) throw apiError_('BAD_INPUT', 'ระบุนักเรียน');
     if (payload.studentId && !parentOwnsStudent_(sess.uid, payload.studentId)) throw apiError_('NO_ACCESS', 'ไม่มีสิทธิ์เข้าถึงข้อมูลนักเรียนนี้');
   } else {
     payload.staffId = sess.linkedId;                                      // teacher/leader act only as themselves
@@ -1164,6 +1175,11 @@ var MUTATING_RE = /^(submit|save|add|remove|delete|set|register|pay|upload|confi
  *     studentCheckinHistory / studentLeaves / getPlans came from.
  * Keep it identical to READ_ONLY in webapp/api.js — tools/test_readonly_sync.js fails if it drifts.
  */
+/** Routes a PARENT session may never call — see applyIdentity_ (2026-11-28). Staff/admin screens only;
+ * each answers other families' children to a parent who asks. tools/test_parent_scope.js pins it. */
+var PARENT_REFUSED_ = { absenceReport: 1, classAssessment: 1, classList: 1, dailyReport: 1, dashboard: 1,
+  holidayAttendList: 1, injuryReports: 1, injuryReport: 1, injurySummary: 1, insuranceList: 1, journalStatus: 1,
+  myStudents: 1, ratedChildCount: 1, studentAlerts: 1, studentOtList: 1 };
 var READ_ONLY_ACTIONS_ = { absenceWatchCount: 1, demoStatus: 1, absenceReport: 1, journalDraftsPending: 1, paymentLog: 1, paymentSlips: 1, payments: 1, payrollConfig: 1,
   payrollReminderDue: 1, prepayTiers: 1, prepayments: 1, staffCheckinLog: 1, studentCheckinHistory: 1,
   // starts with "prepay", so the verb test calls it a write. It only asks which children have
