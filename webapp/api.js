@@ -846,7 +846,13 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
     parentHome: 1, activeAnnouncements: 1, foodPhotos: 1, getQRCodes: 1, schoolConfig: 1,
     parentChildren: 1, studentCheckinHistory: 1, journalHistory: 1, journalInjuries: 1,
     studentVaccines: 1, growthHistory: 1, vaccineSchedule: 1, dspmStatus: 1, studentAllBands: 1,
-    studentBillBase: 1, schoolDay: 1, familyProfile: 1
+    studentBillBase: 1, schoolDay: 1, familyProfile: 1,
+    /* ครู (UAT 28/11/26): หน้าแรก p50 12.8 วิ / p90 35 วิ เพราะก้อนเดียวกันมีตัวที่เส้นเร็วไม่รับ — หน้าแรก
+     * ใบลา ห้องเรียน บาดเจ็บ ขาดเรียน · การอ่านล้วนในเอนจินทั้งหมด · route_sweep_real --from-db ก่อนเปิด */
+    journalDraftsPending: 1, myLeaves: 1, schedule: 1, teamPendingTimeRequests: 1, teamPendingLeaves: 1,
+    pendingInjuries: 1, teamPendingOT: 1, myClassChanges: 1, myTimeRequests: 1, foodItems: 1, mealSlots: 1,
+    injuryReport: 1, injuryReports: 1, leaveQuota: 1, myOT: 1, myStudents: 1, myAttendanceMonth: 1,
+    ratedChildCount: 1, absenceReport: 1, foodMenu: 1
   };
   /* ---- การเขียนที่เส้นเร็วรับ (UAT / คืนย้าย · 2026-11-14) ------------------------------------
    *
