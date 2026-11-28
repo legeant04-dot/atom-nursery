@@ -36,6 +36,14 @@ ok(codeOf(() => gate.identity('parentHome', {}, parent, M)) === 'passed', 'paren
 for (const a of ['classList', 'journalStatus', 'studentAlerts', 'injuryReports'])
   ok(codeOf(() => gate.identity(a, {}, teacher, M)) !== 'NO_PERMISSION', 'teacher still reaches ' + a);
 
+/* 2b — the staff/holiday writes found by --write-scope the same night: admin only, for parents AND teachers.
+ * saveStaff from a parent created a staff row (Role of their choosing); from a teacher it rewrote their own. */
+for (const a of ['saveStaff', 'deleteStaff', 'addHoliday', 'editHoliday', 'removeHoliday']) {
+  ok(codeOf(() => gate.identity(a, { data: { Role: 'Admin' } }, parent, M)) === 'NO_PERMISSION', 'parent refused → ' + a);
+  ok(codeOf(() => gate.identity(a, { data: { Role: 'Admin' } }, teacher, M)) === 'NO_PERMISSION', 'teacher refused → ' + a);
+}
+ok(codeOf(() => gate.identity('saveStaffSelf', {}, teacher, M)) !== 'NO_PERMISSION', 'a teacher still saves their own profile (saveStaffSelf)');
+
 /* 3 — no parent screen calls a refused route */
 const app = fs.readFileSync(path.join(ROOT, 'webapp', 'app.js'), 'utf8').replace(/\r/g, '').split('\n');
 let owner = '?';

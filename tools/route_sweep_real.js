@@ -235,6 +235,89 @@ const norm = r => { if (!r || typeof r !== 'object') return r; const o = Object.
     await c.end(); process.exit(leaks.length ? 1 : 0);
   }
 
+  /* ── --write-scope [--as Parent|Teacher] (2026-11-28): CAN A CALLER CHANGE SOMEBODY ELSE'S ROWS? ──
+   * The read scan above answers "can a family SEE another family". This one answers "can it CHANGE it":
+   * every mutating, non-admin route, aimed at another family's child and at that child's own rows by id
+   * (leave, bill, charge, OT, prepay, slip, injury, application), with and without the studentId.
+   * Judged by EFFECT, not by the reply: every row that belongs to that child is fingerprinted before and
+   * after each call — a row that changed is a write that should have been refused.
+   * Apps Script IN MEMORY only (side A): the workbooks are copies, UrlFetchApp/Drive/LINE are the
+   * harness's stubs — nothing reaches the database, LINE or anybody's phone. */
+  if (argv.includes('--write-scope')) {
+    const AS = String(arg('as', 'Parent'));
+    // --as Admin is the CONTROL: an admin may change anyone, so a run that finds nothing for the admin is a blind test
+    const C = AS === 'Teacher' ? CALLERS.find(x => x[0] === 'ครู') : AS === 'Admin' ? CALLERS.find(x => x[0] === 'แอดมิน') : CALLERS.find(x => x[1].role === 'Parent');
+    if (!C) { console.error('ไม่พบผู้เรียก ' + AS); process.exit(2); }
+    const W = C[1];
+    const store = [H.store[ids.m], H.store[ids.h]];
+    const rowsWhere = (sheet, pred) => { for (const ss of store) { const sh = ss.sheets[sheet]; if (!sh) continue;
+      const head = sh.data[0] || []; return sh.data.slice(1).map(r => { const o = {}; head.forEach((h, i) => { o[h] = r[i]; }); return o; }).filter(pred); } return []; };
+    /* whose rows may this caller change? a parent: their own children. a teacher: the children of their
+     * own classes (the sweep's teacher has Classes set). The victim is a child outside that set who has
+     * the most rows of their own, so the ids below exist. */
+    let mine;
+    if (AS === 'Teacher') {
+      const cls = String((staff.find(s => String(s.StaffID) === String(W.payload.staffId)) || {}).Classes || '').split(/[,;]/).map(x => x.trim()).filter(Boolean);
+      mine = new Set(students.filter(s => cls.includes(String(s.Class))).map(s => String(s.StudentID)));
+    } else {
+      const uid = JSON.parse(Buffer.from(W.token.split('.')[0], 'base64').toString()).uid;
+      mine = new Set(links.filter(l => String(l.UserUID) === String(uid)).map(l => String(l.StudentID)));
+    }
+    const score = sid => ['LEAVE_REQUEST_STD', 'BILLING', 'STUDENT_CHARGES', 'OT_DAILY', 'PREPAYMENTS', 'PAYMENT_SLIPS', 'INJURY_REPORTS', 'DAILY_JOURNAL']
+      .reduce((n, t) => n + (rowsWhere(t, r => String(r.StudentID) === sid).length ? 1 : 0), 0);
+    const victim = students.filter(s => !mine.has(String(s.StudentID))).map(s => [s, score(String(s.StudentID))]).sort((a, b) => b[1] - a[1])[0];
+    if (!victim) { console.error('ไม่พบเด็กนอกขอบเขต'); process.exit(2); }
+    const V = String(victim[0].StudentID);
+    const first = (t, k) => { const r = rowsWhere(t, x => String(x.StudentID) === V)[0]; return r ? r[k] : undefined; };
+    const ids_ = { leaveId: first('LEAVE_REQUEST_STD', 'LeaveID'), billingId: first('BILLING', 'BillingID'), chargeId: first('STUDENT_CHARGES', 'ChargeID'),
+      otId: first('OT_DAILY', 'OTID'), prepayId: first('PREPAYMENTS', 'PrepayID'), slipId: first('PAYMENT_SLIPS', 'SlipID'), injuryId: first('INJURY_REPORTS', 'InjuryID') };
+    ids_.refId = ids_.billingId; ids_.refKind = 'bill';
+    const app = rowsWhere('APPLICATIONS', r => true)[0]; if (app) ids_.appId = app.AppID;
+    const doc = rowsWhere('APPLICATION_DOCS', r => true)[0]; if (doc) ids_.docId = doc.DocID;
+    /* the fingerprint: every row, in every sheet, whose StudentID is the victim's (+ the application rows) */
+    const print = () => { const parts = [];
+      for (const ss of store) for (const [name, sh] of Object.entries(ss.sheets)) {
+        const head = sh.data[0] || []; const si = head.indexOf('StudentID'), ai = head.indexOf('AppID');
+        if (si < 0 && ai < 0) continue;
+        sh.data.slice(1).forEach(r => { if ((si >= 0 && String(r[si]) === V) || (ai >= 0 && app && String(r[ai]) === String(app.AppID))) parts.push(name + JSON.stringify(r)); });
+      }
+      return require('crypto').createHash('md5').update(parts.sort().join('\n')).digest('hex'); };
+    /* ...and every sheet, so a route that writes somewhere ELSE (the school's holidays, a staff record) is
+     * seen too — the audit/activity/notification trail is left out, every write leaves one of those */
+    const sheetsPrint = () => { const o = {};
+      for (const ss of store) for (const [name, sh] of Object.entries(ss.sheets)) o[name] = require('crypto').createHash('md5').update(JSON.stringify(sh.data)).digest('hex');
+      return o; };
+    // every route the app knows (engine handlers + Code.gs ROUTES), mutating, not admin-only
+    const engSrc = fs.readFileSync(path.join(ROOT, 'webapp', 'engine.js'), 'utf8').replace(/\r/g, '');
+    const codeSrc = fs.readFileSync(path.join(ROOT, 'src', 'Code.gs'), 'utf8').replace(/\r/g, '');
+    const nameSet = new Set([...engSrc.matchAll(/\n    (\w+): (?:async )?(?:p|\(p\)|\(\)) =>/g)].map(m => m[1]));
+    [...(((/var ROUTES = \{([\s\S]*?)\n\};/.exec(codeSrc) || [])[1]) || '').matchAll(/\n\s+(\w+)\s*:\s*function/g)].forEach(m => nameSet.add(m[1]));
+    const adm = {}; [...((((/var ADMIN_ONLY = \{([\s\S]*?)\};/.exec(codeSrc) || [])[1]) || '').matchAll(/(\w+)\s*:\s*1/g))].forEach(m => { adm[m[1]] = 1; });
+    H.g.__NAMES = JSON.stringify([...nameSet]);
+    const mut = JSON.parse(H.run(function () { return JSON.stringify(JSON.parse(__NAMES).filter(function (a) { return isMutatingAction_(a); })); }));
+    const routes = mut.filter(a => !adm[a] && !/^(perfLog|auth|demo|claim|register|signOut|lineExchange|google)/.test(a)).sort();
+    console.log('\n✍️  write-scope · ผู้เรียก ' + C[0] + ' · เด็กนอกขอบเขต 1 คน (มีข้อมูล ' + victim[1] + ' ประเภท) · route บันทึก ' + routes.length + ' ตัว × 2 แบบ');
+    console.log('   id ที่ใช้: ' + Object.keys(ids_).filter(k => ids_[k] !== undefined).join(' · '));
+    const hits = [], answered = [];
+    for (const a of routes) {
+      for (const [how, withSid] of [['ใส่ studentId เด็กคนนั้น', true], ['ไม่ใส่ studentId', false]]) {
+        const pl = Object.assign(JSON.parse(JSON.stringify(W.payload)), ids_, { amount: 1, date: TODAY, note: 'scope-test', reason: 'scope-test', text: 'scope-test', comment: 'scope-test' });
+        if (withSid) pl.studentId = V; else delete pl.studentId;
+        const before = print(), wb0 = sheetsPrint();
+        let r; try { r = viaGas(a, pl, W.token); } catch (e) { r = { ok: false, error: { code: 'HARNESS' } }; }
+        const after = print(), wb1 = sheetsPrint();
+        const touched = Object.keys(wb1).filter(k => wb0[k] !== wb1[k] && !/^(AUDIT|ACTIVITY|PERF|LOG|NOTIF|ADMIN_INBOX|LINE_)/.test(k));
+        if (before !== after) hits.push([a, how, r && r.ok ? 'ok' : (r && r.error && r.error.code) || '?']);
+        else if (r && r.ok) answered.push([a, how + (touched.length ? '  แก้ตาราง: ' + touched.join(',') : '  ไม่แก้ตารางไหน')]);
+      }
+    }
+    if (!hits.length) console.log('✅ ไม่มี route ไหนแก้ข้อมูลของเด็กนอกขอบเขตได้');
+    else { console.log('🔴 แก้ข้อมูลของเด็กนอกขอบเขตได้ ' + hits.length + ' กรณี:'); hits.forEach(h => console.log('   ' + h[0].padEnd(28) + h[1].padEnd(24) + h[2])); }
+    if (answered.length) { console.log('·  ตอบ ok แต่ไม่ได้แตะแถวของเด็กคนนั้น (ตรวจด้วยตาว่าแตะอะไร) ' + answered.length + ':');
+      answered.forEach(h => console.log('   ' + h[0].padEnd(28) + h[1])); }
+    await c.end(); process.exit(hits.length ? 1 : 0);
+  }
+
   /* ── side B: the new server ──────────────────────────────────────────────────────────────── */
   const { handle } = require(path.join(ROOT, 'server', 'host.js'));
   const viaHost = async (action, payload, token) => {

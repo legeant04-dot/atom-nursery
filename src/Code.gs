@@ -670,6 +670,13 @@ function applyIdentity_(action, payload, sess) {
      * family's button, and it only marks a payment as waiting for the school to verify. */
     confirmPayment: 1, rejectPayment: 1, addStudentCharge: 1, removeStudentCharge: 1, setPayrollConfig: 1,
     addStaffGroup: 1, deleteStaffGroup: 1, setStaffGroupHours: 1, importStudent: 1, moveStudent: 1, setPerm: 1,
+    /* 🔴 THE SAME HOLE, FOUND AGAIN ON THE EVE OF THE MOVE (2026-11-28, route_sweep_real --write-scope).
+     * saveStaff: a parent (no staffId) CREATED a staff row with whatever Role/LineUID they sent — an admin
+     * account of their own; a teacher (staffId stamped as theirs) could rewrite their own Role and salary.
+     * The holidays decide who may check in and whether a day is paid. Only admin screens call any of them
+     * (A_saveStaff / A_calc / A_finSaveBase, A_addHoliday / A_editHolidaySave / A_removeHoliday); a
+     * teacher's own profile is saveStaffSelf. permMatrix grants none of these screens to anyone. */
+    saveStaff: 1, deleteStaff: 1, addHoliday: 1, editHoliday: 1, removeHoliday: 1,
     parentKidsMap: 1 };  // every parent's children by name — admin-only (PII)
   // Observer reads these too — the role exists to see the whole school. It cannot write: dispatch_
   // has already refused every mutating action for it before this runs.
@@ -1179,7 +1186,9 @@ var MUTATING_RE = /^(submit|save|add|remove|delete|set|register|pay|upload|confi
  * each answers other families' children to a parent who asks. tools/test_parent_scope.js pins it. */
 var PARENT_REFUSED_ = { absenceReport: 1, classAssessment: 1, classList: 1, dailyReport: 1, dashboard: 1,
   holidayAttendList: 1, injuryReports: 1, injuryReport: 1, injurySummary: 1, insuranceList: 1, journalStatus: 1,
-  myStudents: 1, ratedChildCount: 1, studentAlerts: 1, studentOtList: 1 };
+  myStudents: 1, ratedChildCount: 1, studentAlerts: 1, studentOtList: 1,
+  // the school's follow-up on a child's absences — the teacher's and admin's notes (A_followup / A_absTrail)
+  setAbsenceFollowup: 1, absenceFollowupLog: 1 };
 var READ_ONLY_ACTIONS_ = { absenceWatchCount: 1, demoStatus: 1, absenceReport: 1, journalDraftsPending: 1, paymentLog: 1, paymentSlips: 1, payments: 1, payrollConfig: 1,
   payrollReminderDue: 1, prepayTiers: 1, prepayments: 1, staffCheckinLog: 1, studentCheckinHistory: 1,
   // starts with "prepay", so the verb test calls it a write. It only asks which children have
