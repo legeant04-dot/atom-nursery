@@ -20,7 +20,7 @@
  */
 'use strict';
 const path = require('path');
-const WIPE_UNTIL = Date.parse('2026-11-29T21:00:00+07:00');
+const WIPE_UNTIL = Date.parse('2026-11-29T23:30:00+07:00');
 const bkkDay = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
 const argv = process.argv.slice(2);
 const confirm = argv[argv.indexOf('--confirm') + 1];
