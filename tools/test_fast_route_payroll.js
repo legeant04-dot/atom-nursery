@@ -43,7 +43,7 @@ const FIX = {
     st('STF-P', 'ครูพัก', { BaseSalary: 20000, PauseFrom: '2026-11-05', PauseTo: '2026-11-25', PauseSalaryMode: 'HALF', PauseReason: 'ลาคลอด' }),
     st('STF-D', 'ครูรายวัน', { BaseSalary: 0 }), st('STF-J', 'ครูเจ', { ContributionOpening: 0, ContributionAccum: 35800 }),
     st('STF-A', 'แอดมินเอ', { Role: 'Admin', PositionLevel: 'Admin', Position: 'ผู้จัดการ' })],
-  PAYROLL_CONFIG: [{ StaffID: 'STF-T', ChildThreshold: 3, ChildMultiplier: 300, DiligenceAttendanceAmount: 1000, Contribution: 200, SocialSecurityDeduct: 'YES' },
+  PAYROLL_CONFIG: [{ StaffID: 'STF-T', EnableChildRate: 'true', ChildThreshold: 3, ChildMultiplier: 300, DiligenceAttendanceAmount: 1000, Contribution: 200, SocialSecurityDeduct: 'YES' },
     { StaffID: 'STF-D', PayType: 'daily', DailyRate: 500 }],
   /* October was paid with 100 of OT เย็น; 300 was approved for October (one evening approved late) → 200 carried.
    * Its ContributionEmployer is blank — a slip from before the school's half was recorded → rebuilt at the match rate. */

@@ -134,6 +134,8 @@ const result = run(function () {
    * per-teacher with NO school-wide fallback, so there is no ฿300 behind this call any more. This
    * block is testing the arithmetic (5 × 300) and the cap, not what an unset teacher is paid —
    * tools/test_payroll_per_staff.js owns that question. */
+  // a teacher who IS on the child rate — the tick is the agreement (2026-11-29); unticked pays nothing
+  appendObject_(sheet_(HR, 'PAYROLL_CONFIG'), { StaffID: 'STF-T1', EnableChildRate: 'true' });
   const pr = computePayroll({ staffId: 'STF-T1', month: '2026-06', facebookPosted: true,
     socialSecurityDeduct: true, extraChildCount: 5, childThreshold: 31, childMultiplier: 300,
     trainingCertCount: 3 /*capped to 2*/, generatedBy: 'STF-ADM' });

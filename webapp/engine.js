@@ -4213,6 +4213,10 @@ function createAtomAPI(M, GROWTH_STD) {
              * payslip. Now the total and the day-by-day breakdown below it are the same arithmetic. */
             ot += oth;
             if(status==='IN'){ present++; if(lt>0){ lateDays++; lateMin+=lt; } }
+            /* A HALF-DAY LEAVE ON A DAY THEY CAME IN (ผอ. 2026-11-29: ครูก้อย ลากิจครึ่งวัน 6/11, in 06:49 out 12:23).
+             * The clock-in made the day IN and the leave was never looked at again, so the month read "ลา 0"
+             * and the diligence box was ticked for her. The day is both: present, and half a day of leave. */
+            if(status==='IN' && lv && lv.half) leaveDays += 0.5;
             // counted as a day worked, with no clock reading behind it — never late, never absent
             else if(status==='EXEMPT') present++;
             else if(status==='LEAVE') leaveDays += (lv&&lv.half) ? 0.5 : 1;
@@ -4958,13 +4962,15 @@ function createAtomAPI(M, GROWTH_STD) {
        * it is not set, the honest answer is no money and a name on the admin's to-do list.
        * See src/Payroll.gs (childRateFor_) for the full note. */
       const threshold=(p.childThreshold!=null&&p.childThreshold!=='')?Number(p.childThreshold):perStaff(pc.ChildThreshold);
-      const childRateUnset = (threshold==null || childMult==null);
+      // the tick is the agreement (ผอ. 2026-11-29) — unticked = no rate, no count, no line on the slip. src/Payroll.gs says why.
+      const childOn=String(pc.EnableChildRate||'').toLowerCase()==='true';
+      const childRateUnset = (!childOn || threshold==null || childMult==null);
       // leave over the limit → child-rate auto-count drops to 0 (Admin can still type a count to override).
       // FOR THE MONTH BEING PAID. ratedChildCount used to ignore the month entirely and count every
       // absence ever recorded, so an old absence kept a child out of the rate for good.
       const ratedTotal=H.ratedChildCount({month:p.month}).rated;
       const autoChild=(childRateUnset||leaveExceeds)?0:Math.max(0, ratedTotal-(threshold-1));
-      const childCount=p.extraChildCount!=null?Math.max(0,p.extraChildCount):autoChild;
+      const childCount=childRateUnset?0:(p.extraChildCount!=null?Math.max(0,p.extraChildCount):autoChild);
       const ec=childRateUnset?0:childCount*childMult;
       /* THE CERTIFICATE COUNT IS KEPT, not only the money it came to. The slip prints
        * "2 ใบ × ฿100" and the payroll screen refills its box from the saved row, so a row that
@@ -5016,7 +5022,7 @@ function createAtomAPI(M, GROWTH_STD) {
       const prev=M.payroll.find(x=>x.StaffID===p.staffId&&ym(x.Month)===ym(p.month))||null;
       const rec={PayrollID:nextSeqId_(M.payroll,'PayrollID','PR',4),StaffID:p.staffId,Month:p.month,PayType:payType,DailyRate:dailyRate,DaysWorked:daysWorked,BaseSalary:base,DiligenceAttendance:dA,DiligenceFacebook:dF,DiligenceTotal:dT,ExtraChildAmount:ec,ExtraChildCount:childCount,
         // '' not a number when unset — the blank IS the signal the screens read (see Payroll.gs)
-        ChildThreshold:(threshold==null?'':threshold),RatedTotal:ratedTotal,ChildMultiplier:(childMult==null?'':childMult),TrainingCertCount:tcCount,TrainingCertAmount:tc,OTEvening:ot,OTCarry:otCarry,
+        ChildThreshold:(!childOn||threshold==null?'':threshold),RatedTotal:ratedTotal,ChildMultiplier:(!childOn||childMult==null?'':childMult),TrainingCertCount:tcCount,TrainingCertAmount:tc,OTEvening:ot,OTCarry:otCarry,
         /* only what the carry-over arithmetic reads back (month + amount + hours), not the
          * per-evening list the SCREEN shows — see the same trim in src/Payroll.gs. The full detail
          * grows without limit on a teacher with years behind them and the cell has a 50,000-char
@@ -7634,9 +7640,20 @@ function createAtomAPI(M, GROWTH_STD) {
       const abs={}, lv={};
       (M.absenceLog||[]).forEach(a=>{ if(inM(a.Date)) abs[a.StudentID]=(abs[a.StudentID]||0)+1; });
       (M.studentLeaves||[]).forEach(l=>{ if(inM(l.Date)) lv[l.StudentID]=(lv[l.StudentID]||0)+1; });
-      const students=activeStudents().map(s=>{ const a=abs[s.StudentID]||0, l=lv[s.StudentID]||0;
+      /* ONLY CHILDREN WHO WERE HERE THE WHOLE MONTH (ผอ. 2026-11-29, Nov payroll): "การนับจำนวนเด็กที่มา
+       * เต็มเดือนให้คุณครูที่เป็นรายได้พิเศษ กรณีเด็กที่พึ่งมาในระหว่างเดือนจะไม่นับให้ ถึงแม้จะมาทุกวัน"
+       * — and the same for a child who leaves before the month is out. The days before a child's first
+       * day were never "away", so a mid-month joiner sailed under the ขาด+ลา rule (กอบบุญ, ใบเฟิร์น).
+       * Whole month = started on or before the FIRST day the school was open for children that month,
+       * and not ended before the LAST one. */
+      const [yy,mo]=mm.split('-').map(Number); const dim=new Date(yy,mo,0).getDate();
+      const openDays=[]; for(let i=1;i<=dim;i++){ const ds=mm+'-'+String(i).padStart(2,'0'); if(!schoolClosedFor_(ds,true)) openDays.push(ds); }
+      const firstOpen=openDays[0]||(mm+'-01'), lastOpen=openDays[openDays.length-1]||(mm+'-'+String(dim).padStart(2,'0'));
+      const partOf=s=>{ const st=ymd(s.EnrollDate||''), en=ymd(s.EndDate||'');
+        return (st&&st>firstOpen)?'joined':(en&&en<lastOpen)?'left':''; };
+      const students=activeStudents().map(s=>{ const a=abs[s.StudentID]||0, l=lv[s.StudentID]||0, part=partOf(s);
         return {studentId:s.StudentID, name:s.NameTH||s.NameEN||'', nick:s.Nickname||s.NicknameEN||'',
-          class:s.Class||'', absent:a, leave:l, away:a+l, rated:(a+l)<excl}; })
+          class:s.Class||'', absent:a, leave:l, away:a+l, part, rated:(a+l)<excl && !part}; })
         // the ones NOT counted first, most days away first — that is the list an admin came to check
         .sort((x,y)=> (x.rated!==y.rated) ? (x.rated?1:-1) : (y.away-x.away));
       const excluded=students.filter(x=>!x.rated).length;

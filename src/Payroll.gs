@@ -234,6 +234,13 @@ function computePayroll(payload) {
   var childMultiplier = (payload.childMultiplier != null && String(payload.childMultiplier).trim() !== '')
     ? num_(payload.childMultiplier)
     : pcRate.rate;
+  /* 🔴 THE TICK IS THE AGREEMENT (ผอ. 2026-11-29, Nov payroll on live). "เรทจำนวนเด็ก" is ticked per
+   * teacher (EnableChildRate, off by default since 2026-10-29), and NOTHING here read it: the screen hid
+   * the box when unticked but still sent the hidden count and the threshold/baht left in the person's
+   * config, so ครูหนุ่ย — who has no child rate — was paid one, and the admin could not remove it because
+   * the field was hidden. Unticked now means no rate at all: count 0, amount 0, and the slip stores no
+   * rate, which is what tells every slip renderer to leave the line off (ครูแพรว's "6 คน × 0.00"). */
+  if (String(pc.EnableChildRate || '').toLowerCase() !== 'true') { childThreshold = null; childMultiplier = null; }
   /* 🔴 NOT SET → NO MONEY, AND SAID SO. Either half missing and there is no rate to apply: a
    * threshold with no baht figure cannot pay, and baht with no threshold cannot count. */
   var childRateUnset = (childThreshold == null || childMultiplier == null);
@@ -243,7 +250,8 @@ function computePayroll(payload) {
   var ratedTotal = ratedChildTotalFor_(month);
   var autoChildCount = (childRateUnset || leaveExceeds || ratedTotal == null) ? 0
     : Math.max(0, ratedTotal - (childThreshold - 1));
-  var extraChildCount = (payload.extraChildCount != null)
+  // no rate → no count either: a count with no rate is exactly the "6 คน × 0.00" line nobody is paid for
+  var extraChildCount = childRateUnset ? 0 : (payload.extraChildCount != null)
     ? Math.max(0, parseInt(payload.extraChildCount, 10) || 0)
     : autoChildCount;
   var extraChildAmount = childRateUnset ? 0 : extraChildCount * childMultiplier;

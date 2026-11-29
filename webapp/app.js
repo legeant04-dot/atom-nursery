@@ -8628,7 +8628,9 @@
     income.push({ label:E('Diligence bonus — Facebook post','เบี้ยขยัน — โพสต์รูป Facebook'), amount:_n(r.DiligenceFacebook), always:true });
     // BC_NAME(), never the words themselves — the day was renamed once and must stay renamed here too
     if(bigClean>0.005) income.push({ label:`${E('Diligence bonus — ','เบี้ยขยัน — ')}${BC_NAME()}`, amount:bigClean });
-    income.push({ label:E('Child-count allowance','รายได้ตามจำนวนเด็ก'), amount:_n(r.ExtraChildAmount), always:true,
+    /* a teacher with no child rate has no line at all (ผอ. 2026-11-29: ครูแพรว's "6 คน × 0.00"). An unticked
+     * "เรทจำนวนเด็ก" saves no rate (src/Payroll.gs), so "no rate and no money" is the signal to leave it off. */
+    if(childRateSet||_n(r.ExtraChildAmount)>0) income.push({ label:E('Child-count allowance','รายได้ตามจำนวนเด็ก'), amount:_n(r.ExtraChildAmount), always:true,
       note: (childCount&&childRateSet)?`${childCount} ${E('children','คน')} × ${baht(childRate)}`
         /* 🔴 "ยังไม่กำหนด" มาก่อนเหตุผลอื่น — เหตุผลอื่นทุกข้อบอกเป็นนัยว่า "เรทมีอยู่ แต่เดือนนี้
          * ไม่เข้าเงื่อนไข" ซึ่งคนละเรื่องกับ "ยังไม่มีใครกำหนดเรทให้ครูคนนี้" */
@@ -10209,7 +10211,8 @@
       : 'เดือนนี้ไม่มีข้อมูลการลงเวลาของคนนี้ — อาจเป็นคนที่ไม่ต้องลงเวลาเข้างาน'}</small></div>`; return; }
     // the days behind each figure, read back off the same rows the totals were counted from
     const dayOf=st=>(me.days||[]).filter(x=>x.status===st).map(x=>x.date);
-    const absentDays=dayOf('ABSENT'), leaveDays=dayOf('LEAVE');
+    // a half-day leave on a day they came in is still a leave day (ครูก้อย 6/11) — listed with the rest
+    const absentDays=dayOf('ABSENT'), leaveDays=(me.days||[]).filter(x=>x.status==='LEAVE'||(x.status==='IN'&&x.leaveHalf)).map(x=>x.date);
     const lateDays=(me.days||[]).filter(x=>x.status==='IN'&&Number(x.late||0)>0);
     const clean = !me.absent && !me.leaveDays && !me.lateDays && !me.missingOut;
     // min-width:0 — a `1fr` track is minmax(auto,1fr), so without it the longest date list ("44 นาที ·
@@ -10326,11 +10329,11 @@
            The total is the column; the two parts sit under it, because a planned trip and a no-show
            are different things to a teacher even when they cost the same. */''}
       <td style="padding:var(--sp-1) var(--sp-2);text-align:center"><b>${s.away!=null?s.away:(Number(s.absent||0)+Number(s.leave||0))}</b>
-        <br><small class="muted" style="white-space:nowrap">${EN()?'abs':'ขาด'} ${s.absent||0} · ${EN()?'lv':'ลา'} ${s.leave||0}</small></td></tr>`; };
+        <br><small class="muted" style="white-space:nowrap">${EN()?'abs':'ขาด'} ${s.absent||0} · ${EN()?'lv':'ลา'} ${s.leave||0}</small>${s.part?`<br><small style="color:var(--warn);white-space:nowrap">${s.part==='joined'?(EN()?'joined mid-month':'เข้ากลางเดือน'):(EN()?'left mid-month':'ออกกลางเดือน')}</small>`:''}</td></tr>`; };
     modal(`<h3>🧒 ${EN()?'Children counted for the child-rate':'เด็กที่ระบบนับสำหรับเรทจำนวนเด็ก'}</h3>
       <p class="muted" style="font-size:var(--fs-1);margin-top:0">${esc(monthNameYear(r.month||monthStr()))} · ${EN()
-        ?`A child away (absent + leave) ${r.excludeDays||6} days or more in this month is not counted.`
-        :`เด็กที่ <b>หยุดรวม (ขาด + ลา)</b> ตั้งแต่ ${r.excludeDays||6} วันขึ้นไปในเดือนนี้ จะไม่ถูกนับ`}</p>
+        ?`A child away (absent + leave) ${r.excludeDays||6} days or more in this month, or one who joined or left during it, is not counted.`
+        :`เด็กที่ <b>หยุดรวม (ขาด + ลา)</b> ตั้งแต่ ${r.excludeDays||6} วันขึ้นไปในเดือนนี้ และเด็กที่<b>เข้าหรือออกกลางเดือน</b> จะไม่ถูกนับ`}</p>
       <div class="grid3" style="text-align:center;margin-bottom:var(--sp-2)">
         <div class="card" style="padding:var(--sp-2);margin:0"><b style="font-size:var(--fs-3)">${r.total||0}</b><br><small class="muted">${EN()?'active':'เด็กทั้งหมด'}</small></div>
         <div class="card" style="padding:var(--sp-2);margin:0;background:var(--blue-bg)"><b style="font-size:var(--fs-3);color:var(--blue)">${r.rated||0}</b><br><small class="muted">${EN()?'counted':'นับเรทได้'}</small></div>
@@ -10503,7 +10506,7 @@
     // the form is hidden until somebody is chosen, but a payroll write is not a thing to leave
     // guarded only by CSS — an empty staffId would compute against whatever the server resolves
     if(!$('#pStaff').value){ toast(EN()?'Choose a member of staff first':'กรุณาเลือกพนักงานก่อน'); return; }
-    const payType=$('#pType').value; const p={staffId:$('#pStaff').value,month:$('#pMonth').value,payType,baseSalary:+$('#pBase').value,dailyRate:+$('#pDaily').value,daysWorked:+$('#pDays').value,childMultiplier:+$('#pChildMul2').value,childThreshold:+$('#pThreshold').value,diligenceAttend:+$('#pAttendAmt').value,diligenceFb:+$('#pFbAmt').value,socialSecurityDeduct:$('#pSS').checked,facebookPosted:$('#pFb').checked,attendanceEligible:$('#pAtt').checked,extraChildCount:+$('#pChild').value,trainingCertCount:+$('#pCert').value,otEvening:+$('#pOt').value,otHoliday:+(($('#pOtHol')||{}).value||0),holidayBonus:+$('#pHb').value,contribution:+($('#pContrib')||{}).value||0,adjustments:PAY_ADJ.filter(a=>a.label||a.amount)};
+    const payType=$('#pType').value; const p={staffId:$('#pStaff').value,month:$('#pMonth').value,payType,baseSalary:+$('#pBase').value,dailyRate:+$('#pDaily').value,daysWorked:+$('#pDays').value,childMultiplier:+$('#pChildMul2').value,childThreshold:+$('#pThreshold').value,diligenceAttend:+$('#pAttendAmt').value,diligenceFb:+$('#pFbAmt').value,socialSecurityDeduct:$('#pSS').checked,facebookPosted:$('#pFb').checked,attendanceEligible:$('#pAtt').checked,extraChildCount:(($('#pChildOn')&&!$('#pChildOn').checked)?0:+$('#pChild').value),trainingCertCount:+$('#pCert').value,otEvening:+$('#pOt').value,otHoliday:+(($('#pOtHol')||{}).value||0),holidayBonus:+$('#pHb').value,contribution:+($('#pContrib')||{}).value||0,adjustments:PAY_ADJ.filter(a=>a.label||a.amount)};
     // Only override the carry-over when the field is actually on screen. Sending 0 unconditionally
     // would wipe a genuine carry whenever its fetch was still in flight.
     { const c=$('#pOtCarry'); if(c) p.otCarry=+c.value||0; }

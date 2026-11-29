@@ -170,7 +170,7 @@ console.log('\n3) the rest of that person’s pay settings are read too');
  * cannot pay and baht with no threshold cannot count.
  */
 {
-  reset({ ChildThreshold: 31, ChildMultiplier: 400 });
+  reset({ ChildThreshold: 31, ChildMultiplier: 400, EnableChildRate: 'true' });
   eq('ครูที่ตั้งค่าไว้ — ใช้เรทของตัวเอง', run({ extraChildCount: 3 }).ExtraChildAmount, 1200);
   eq('...และสลิปเก็บทั้งสองค่าไว้ว่าใช้เกณฑ์อะไรคิด',
     [run({ extraChildCount: 3 }).ChildThreshold, run({ extraChildCount: 3 }).ChildMultiplier], [31, 400]);
@@ -181,16 +181,27 @@ console.log('\n3) the rest of that person’s pay settings are read too');
   eq('...และสลิปเว้นว่าง ไม่ได้เขียน 31 ลงไป (ว่างคือสัญญาณที่หน้าจออ่าน)',
     [run({ extraChildCount: 3 }).ChildThreshold, run({ extraChildCount: 3 }).ChildMultiplier], ['', '']);
 
-  reset({ ChildThreshold: 31 });
+  reset({ ChildThreshold: 31, EnableChildRate: 'true' });
   eq('🔴 มีเกณฑ์ แต่ไม่มีเรทบาท — ยังคิดเงินไม่ได้', run({ extraChildCount: 3 }).ExtraChildAmount, 0);
-  reset({ ChildMultiplier: 400 });
+  reset({ ChildMultiplier: 400, EnableChildRate: 'true' });
   eq('🔴 มีเรทบาท แต่ไม่มีเกณฑ์ — ยังนับไม่ได้', run({ extraChildCount: 3 }).ExtraChildAmount, 0);
 
   /* ...and the admin is never locked out: typing both figures onto the form pays that month without
    * anything being saved to the person's config first. */
-  reset(null);
+  reset({ EnableChildRate: 'true' });
   eq('แอดมินพิมพ์ทั้งสองค่าบนฟอร์มเอง — จ่ายได้ตามที่พิมพ์',
     run({ extraChildCount: 3, childThreshold: 21, childMultiplier: 100 }).ExtraChildAmount, 300);
+
+  /* 🔴 THE TICK IS THE AGREEMENT (ผอ. 2026-11-29, Nov payroll): ครูหนุ่ย has no child rate and was paid one —
+   * the threshold and baht were still in her config and the hidden count was still sent. Unticked = nothing,
+   * whatever the config holds and whatever the form sends, and the slip stores no rate (no "6 คน × 0.00"). */
+  reset({ ChildThreshold: 30, ChildMultiplier: 300, EnableChildRate: 'false' });
+  eq('🔴 ไม่ติ๊กเรทจำนวนเด็ก — ไม่จ่าย แม้ค่าตั้งค่าเดิมยังอยู่และฟอร์มส่งจำนวนมา',
+    run({ extraChildCount: 6, childThreshold: 30, childMultiplier: 300 }).ExtraChildAmount, 0);
+  eq('...จำนวนเด็กบนสลิปเป็น 0 และไม่มีเรทบนสลิป (บรรทัดนี้จึงไม่แสดง)',
+    (r => [r.ExtraChildCount, r.ChildThreshold, r.ChildMultiplier])(run({ extraChildCount: 6 })), [0, '', '']);
+  reset({ ChildThreshold: 30, ChildMultiplier: 300 });
+  eq('...ไม่เคยติ๊กเลย (ค่าตั้งต้นคือปิด) — ไม่จ่ายเช่นกัน', run({ extraChildCount: 6 }).ExtraChildAmount, 0);
 }
 
 console.log('\n4) OT is unchanged and still correct');
