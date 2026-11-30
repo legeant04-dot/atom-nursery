@@ -17080,12 +17080,18 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     const [rows,staff]=await Promise.all([api('adminOTList',{month:SOT_MONTH}), (A_CACHE.staff&&A_CACHE.staff.length)?Promise.resolve(A_CACHE.staff):api('listStaff')]);
     A_CACHE.staff=staff||A_CACHE.staff;
     const pend=rows.filter(o=>String(o.Status).toUpperCase()==='PENDING_ADMIN');
+    /* 📂 ผอ. 2026-11-30: "รายการอนุมัติแล้วให้พับเก็บเป็นประวัติไม่ต้องนำมาแสดง แสดงเฉพาะรายการที่เป็นคำขอล่าสุด"
+     * The list shows only what still waits for a decision (PENDING_ADMIN · PENDING_LEADER). Everything settled —
+     * approved, holiday lump sums, rejected — folds into a closed ประวัติ section underneath, still editable there.
+     * 🔴 History rows carry NO checkbox: "เลือกทั้งหมด" must never sweep a settled record into a batch it cannot see. */
+    const isOpen=o=>/^PENDING/.test(String(o.Status||'').toUpperCase());
+    const open=rows.filter(isOpen), done=rows.filter(o=>!isOpen(o));
     const pcls=st=>({PENDING_ADMIN:'wait',PENDING_LEADER:'wait',APPROVED:'ok',CONFIRMED:'ok',REJECTED:'bad'}[String(st||'').toUpperCase()]||'ok');
     const plbl=st=>{ const k=String(st||'').toUpperCase()||'APPROVED'; return t('ot.st.'+k)||k; };
-    const row=o=>{ const st=String(o.Status).toUpperCase(); const isPA=st==='PENDING_ADMIN'; const rejected=st==='REJECTED';
+    const row=(o,chk)=>{ const st=String(o.Status).toUpperCase(); const isPA=st==='PENDING_ADMIN'; const rejected=st==='REJECTED';
       const hol=isHolOT(o);
       return `<div class="card" style="padding:var(--sp-2);${rejected?'opacity:.7':''}">
-        <div class="spread"><label style="display:flex;gap:var(--sp-2);align-items:center"><input type="checkbox" class="sotchk" value="${esc(o.OTRecordID)}" style="width:auto" onchange="A_sotSel()"/> <b>${esc(dnick(o))}</b>${hol?` <span class="pill" style="font-size:var(--fs-1)">🎉 ${EN()?'Holiday':'วันหยุด'}</span>`:''}</label><span class="pill ${pcls(st)}" style="font-size:var(--fs-1)">${esc(plbl(st))}</span></div>
+        <div class="spread"><label style="display:flex;gap:var(--sp-2);align-items:center">${chk?`<input type="checkbox" class="sotchk" value="${esc(o.OTRecordID)}" style="width:auto" onchange="A_sotSel()"/> `:''}<b>${esc(dnick(o))}</b>${hol?` <span class="pill" style="font-size:var(--fs-1)">🎉 ${EN()?'Holiday':'วันหยุด'}</span>`:''}</label><span class="pill ${pcls(st)}" style="font-size:var(--fs-1)">${esc(plbl(st))}</span></div>
         ${hol?`<small class="muted">${esc(ddmmyyyy(o.Date))}${o.Note?` · ${esc(o.Note)}`:''}</small>`
              :`<small class="muted">${esc(ddmmyyyy(o.Date))} · ${EN()?'in':'เข้างาน'} <b>${esc(o.CheckIn||'--:--')}</b> → ${EN()?'out':'เลิกงาน'} <b>${esc(o.CheckOutActual||o.ActualOut||'--:--')}</b>${o.PlanOut?` <span class="muted">(${EN()?'plan':'แผน'} ${esc(o.PlanOut)})</span>`:''}</small>`}
         <div class="grid2" style="margin-top:var(--sp-2)"><label class="field"><span>${EN()?'Hours':'ชั่วโมง'}</span><input type="number" min="0" step="1" value="${esc(o.Hours)}" id="sot_h_${o.OTRecordID}" ${hol?'disabled':''}/></label>
@@ -17095,14 +17101,15 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
           ?`<button class="btn sm green" onclick="A_confirmOT('${o.OTRecordID}')">✔ ${esc(t('c.approve'))}</button><button class="btn sm pink" onclick="A_rejectOT('${o.OTRecordID}')">${ic('close')} ${esc(t('c.reject'))}</button>`
           :`<button class="btn sm outline" onclick="A_editOT('${o.OTRecordID}')">${ic('save')} ${esc(t('c.save'))}</button>${rejected?`<button class="btn sm outline" onclick="A_restoreStaffOT('${o.OTRecordID}')">${ic('restore')} ${EN()?'Restore':'คืนค่า'}</button>`:''}`}
           <button class="btn sm pink" onclick="A_deleteOT('${o.OTRecordID}')" aria-label="${EN()?"Delete":"ลบ"}" title="${EN()?"Delete":"ลบ"}">${ic('trash')}</button></div></div>`; };
-    modal(`<h3>⏰ ${esc(t('ot.adminOT'))}</h3>
+    modal(`<h3>${esc(t('ot.adminOT'))}</h3>
       <div class="spread"><label class="field" style="flex:1"><span>${EN()?'Month':'เดือน'}</span><input type="month" id="sotMonth" value="${SOT_MONTH}" onchange="A_staffOT(this.value)"/></label>
         <button class="btn sm" style="align-self:end;margin-bottom:var(--sp-0)" onclick="A_addOTForm()">${esc(t('ot.addOT'))}</button></div>
-      ${rows.length?`<div style="position:sticky;top:0;z-index:2;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:var(--sp-2) var(--sp-2);margin-bottom:var(--sp-2)">
+      ${open.length?`<div style="position:sticky;top:0;z-index:2;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:var(--sp-2) var(--sp-2);margin-bottom:var(--sp-2)">
         <div class="spread"><label style="display:flex;gap:var(--sp-2);align-items:center"><input type="checkbox" id="sotAll" style="width:auto" onchange="A_sotToggleAll(this)"/> ${EN()?'Select all':'เลือกทั้งหมด'} <span class="muted" id="sotN">(0)</span></label></div>
         <div class="row" style="margin-top:var(--sp-2)"><button class="btn sm green" onclick="A_sotBatch('approve')">✔ ${EN()?'Approve all selected':'อนุมัติทั้งหมด'}</button><button class="btn sm pink" onclick="A_sotBatch('reject')">${ic('close')} ${EN()?'Reject all selected':'ยกเลิกทั้งหมด'}</button></div></div>`:''}
       ${pend.length?`<div style="background:var(--warn-bg);border-radius:8px;padding:var(--sp-2);color:var(--warn);font-size:var(--fs-1);margin-bottom:var(--sp-2)">🔔 ${pend.length} ${EN()?'awaiting your confirmation':'รายการรอยืนยัน'}</div>`:''}
-      <div style="max-height:52vh;overflow:auto">${rows.length?rows.map(row).join(''):`<small class="muted">${esc(t('ot.none'))}</small>`}</div>
+      <div style="max-height:52vh;overflow:auto">${open.length?open.map(o=>row(o,true)).join(''):`<small class="muted">${rows.length?(EN()?'No new requests — everything this month is settled':'ไม่มีคำขอใหม่ — รายการเดือนนี้ดำเนินการครบแล้ว'):esc(t('ot.none'))}</small>`}
+        ${done.length?`<details style="margin-top:var(--sp-2)"><summary style="cursor:pointer;padding:var(--sp-2) 0;font-size:var(--fs-1)">${ic('doc')} ${EN()?`History — approved / rejected (${done.length})`:`ประวัติ — อนุมัติแล้ว / ไม่อนุมัติ (${done.length} รายการ)`}</summary>${done.map(o=>row(o,false)).join('')}</details>`:''}</div>
       <button class="btn outline block" style="margin-top:var(--sp-2)" onclick="this.closest('.modal').remove()">${esc(t('c.close'))}</button>`);
   };
   const sotH=id=>{ const e=document.getElementById('sot_h_'+id); return e?e.value:undefined; };
