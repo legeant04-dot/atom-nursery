@@ -199,7 +199,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.518'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.519'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -14634,7 +14634,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     { group:'parent', k:'NotifyParentOt',           th:'⏰ ค่าล่วงเวลา (รับช้า / ย้อนหลัง)',        en:'⏰ Late-pickup charge', hint:{th:'เป็นเรื่องเงินที่ครอบครัวต้องรู้ — ปิดแล้วจะเห็นในแอปอย่างเดียว',en:'Money owed — off means the app only'} },
     { group:'parent', k:'NotifyParentBill',         th:'🧾 แจ้งออกบิลประจำเดือน',                  en:'🧾 Monthly bill issued' },
 
-    { group:'staff',  k:'NotifyStaffArrival',       th:'👶 เด็กในชั้นมาถึง / ถูกรับกลับ',           en:'👶 A child in the class arrived / left', hint:{th:'ส่งถึงคุณครูทุกคนที่ดูแลชั้นนั้น — คูณจำนวนครูเข้าไปด้วย',en:'One push per covering teacher'} },
+    { group:'staff',  k:'NotifyStaffArrival',       th:'👶 เด็กในชั้นมาถึงโรงเรียน',           en:'👶 A child in the class arrived', hint:{th:'ส่งถึงคุณครูทุกคนที่ดูแลชั้นนั้น — คูณจำนวนครูเข้าไปด้วย',en:'One push per covering teacher'} },
     { group:'staff',  k:'NotifyStaffLeave',         th:'🏠 ผู้ปกครองแจ้ง / แก้ / ยกเลิกใบลา',       en:'🏠 Parent filed / changed / cancelled a leave' },
     { group:'staff',  k:'NotifyStaffComment',       th:'💬 ผู้ปกครองแสดงความคิดเห็นในบันทึก',       en:'💬 Parent commented on a journal' },
     { group:'staff',  k:'NotifyStaffApproval',      th:'✅ ผลอนุมัติคำขอของตัวเอง (ลา · OT · ขอลงเวลา)', en:'✅ My own request was approved / rejected' },

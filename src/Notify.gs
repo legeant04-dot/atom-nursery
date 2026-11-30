@@ -109,6 +109,17 @@ function inboxBust_() { try { CacheService.getScriptCache().removeAll(['rows:ADM
 
 /** Append a line to the Admin in-app inbox (best-effort; never throws into the caller).
  *  ref (optional) = a deep-link "kind|studentId|date" so tapping the notification opens that exact item. */
+/* 🔔 THE BELL SHOWS SEVEN DAYS (ผอ. 2026-11-30: "ตกลงเอาแค่ 7 วัน"). Older rows are NOT deleted — they stay in
+ * ADMIN_INBOX as the record — they are simply not shown: every topic in the bell has its own screen (leave,
+ * approval queues, the journal, injury reports) where the history lives. The fast host reads only the last
+ * INBOX_SHOW_DAYS_ + 1 days of the table (server/routes.js RECENT_), so the bell's cost stops growing with it. */
+var INBOX_SHOW_DAYS_ = 7;
+function inboxRecent_(r) {
+  var d = r && r.Date;
+  var ymd = (d instanceof Date) ? dateStr_(d) : String(d || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return true;              // an unreadable date is shown, never silently hidden
+  return ymd >= dateStr_(new Date(Date.now() - INBOX_SHOW_DAYS_ * 86400000));
+}
 var INBOX_DEDUP_MIN_ = 10;   // the same words, to the same person, inside this many minutes = one event
 /**
  * 🔴 ONE READ AND ONE WRITE FOR THE WHOLE GROUP — ไม่ใช่ต่อคน
@@ -274,7 +285,7 @@ function inboxItemsForParent_(p) {
   var mine = {}; inboxStudentsForParent_(p).forEach(function (s) { mine[s] = 1; });
   if (!Object.keys(mine).length) return [];
   return readObjects_(sh).filter(function (r) {
-    return String(r.StudentID || '') !== '' && mine[String(r.StudentID)];
+    return String(r.StudentID || '') !== '' && mine[String(r.StudentID)] && inboxRecent_(r);
   });
 }
 
@@ -298,7 +309,7 @@ function inboxItems_(staffId) {
    * would have been the first to notice rather than a test. A row that names a student belongs to
    * that student's family; see inboxItemsForParent_. */
   return readObjects_(sh).filter(function (r) {
-    return String(r.StaffID || '') === want && String(r.StudentID || '') === '';
+    return String(r.StaffID || '') === want && String(r.StudentID || '') === '' && inboxRecent_(r);
   });
 }
 function handleAdminInbox(p) {

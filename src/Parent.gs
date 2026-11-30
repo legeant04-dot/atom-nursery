@@ -105,9 +105,13 @@ function handleParentCheckin(payload) {
   });
   logAudit(parent.ParentID, 'STUDENT_CHECK' + type, 'CHECKIN_STUDENT', student.StudentID);
 
-  var verb = (type === 'IN') ? 'มาถึงโรงเรียนแล้ว' : 'ผู้ปกครองรับกลับแล้ว';
-  // routine check-in/out: notify covering teachers only — do NOT fall back to the Admin inbox (avoids flooding it)
-  notifyStudentTeacher_(student, '👶 ' + student.Name + ' ' + verb + ' (' + timeStr_(now) + ')', { adminFallback: false, topic: 'staff.arrival' });
+  /* routine ARRIVAL: notify covering teachers only — do NOT fall back to the Admin inbox (avoids flooding it).
+   * 🔕 A PICK-UP TELLS NO TEACHER (ผอ. 2026-11-30: "การแจ้งเตือนรับกลับแล้ว ปิดไปเลย"). It was one bell row per
+   * covering teacher per child per day — most of the 20,000 rows in ADMIN_INBOX, two teachers with 2,500 unread
+   * each. The class screen already shows who has gone home (รับกลับแล้ว); the bell had stopped being read. */
+  if (type === 'IN') {
+    notifyStudentTeacher_(student, '👶 ' + student.Name + ' มาถึงโรงเรียนแล้ว (' + timeStr_(now) + ')', { adminFallback: false, topic: 'staff.arrival' });
+  }
 
   // late pickup → create/refresh the OT charge (it then rolls into this month's bill)
   var ot = null;

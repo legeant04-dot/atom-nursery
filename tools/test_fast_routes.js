@@ -33,14 +33,20 @@ const H = require('./gas_test_harness.js')(FILES);
 
 /* the fixture — the shapes the real writers (inboxAdd_ / inboxAddStudent_) produce */
 const T0 = Date.UTC(2026, 9, 1, 1, 0, 0);
+/* 🔔 the bell shows SEVEN days (Notify.gs INBOX_SHOW_DAYS_, 2026-11-30) — the fixture's rows are dated today,
+ * plus one row per audience from ten days ago that nobody may see */
+const BKK = ms => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date(ms));
+const D0 = BKK(Date.now()), OLD = BKK(Date.now() - 10 * 86400000);
 const inbox = [];
-for (let i = 0; i < 105; i++) inbox.push({ InboxID: 'IN-' + (T0 + i * 60000) + '-' + i, Date: '2026-10-01 08:' + String(i % 60).padStart(2, '0'),
+for (let i = 0; i < 105; i++) inbox.push({ InboxID: 'IN-' + (T0 + i * 60000) + '-' + i, Date: D0 + ' 08:' + String(i % 60).padStart(2, '0'),
   Category: i % 3 ? 'approval' : 'leave', Text: 'แจ้งแอดมิน ' + i, Read: i % 4 ? '' : 'YES', Ref: i % 5 ? '' : 'leave|L-' + i, StaffID: '', StudentID: '' });
-inbox.push({ InboxID: 'IN-legacy-1', Date: '2026-07-22 09:15', Category: 'approval', Text: 'แถวเก่าไม่มีเวลาใน id', Read: '', Ref: '', StaffID: '', StudentID: '' });
-inbox.push({ InboxID: 'IN-' + (T0 + 5e6) + '-7', Date: '2026-10-01 10:23', Category: 'comment', Text: 'ผู้ปกครองส่งข้อความ', Read: '', Ref: 'comment|STD-1', StaffID: 'STF-T', StudentID: '' });
-inbox.push({ InboxID: 'IN-' + (T0 + 6e6) + '-8', Date: '2026-10-01 10:40', Category: 'leave', Text: 'อนุมัติการลาแล้ว', Read: 'YES', Ref: '', StaffID: 'STF-T', StudentID: '' });
-inbox.push({ InboxID: 'IN-' + (T0 + 7e6) + '-9', Date: '2026-10-01 11:00', Category: 'journal', Text: 'สมุดสื่อสารของหนึ่ง', Read: '', Ref: 'journal|STD-1', StaffID: '', StudentID: 'STD-1' });
-inbox.push({ InboxID: 'IN-' + (T0 + 8e6) + '-10', Date: '2026-10-01 11:30', Category: 'checkin', Text: 'สองมาถึงโรงเรียนแล้ว', Read: '', Ref: '', StaffID: '', StudentID: 'STD-2' });
+inbox.push({ InboxID: 'IN-legacy-1', Date: D0 + ' 09:15', Category: 'approval', Text: 'แถวเก่าไม่มีเวลาใน id', Read: '', Ref: '', StaffID: '', StudentID: '' });
+inbox.push({ InboxID: 'IN-' + (T0 + 5e6) + '-7', Date: D0 + ' 10:23', Category: 'comment', Text: 'ผู้ปกครองส่งข้อความ', Read: '', Ref: 'comment|STD-1', StaffID: 'STF-T', StudentID: '' });
+inbox.push({ InboxID: 'IN-' + (T0 + 6e6) + '-8', Date: D0 + ' 10:40', Category: 'leave', Text: 'อนุมัติการลาแล้ว', Read: 'YES', Ref: '', StaffID: 'STF-T', StudentID: '' });
+inbox.push({ InboxID: 'IN-' + (T0 + 7e6) + '-9', Date: D0 + ' 11:00', Category: 'journal', Text: 'สมุดสื่อสารของหนึ่ง', Read: '', Ref: 'journal|STD-1', StaffID: '', StudentID: 'STD-1' });
+for (const [sid, stu, txt] of [['', '', 'แอดมินเก่าเกิน 7 วัน'], ['STF-T', '', 'ครูเก่าเกิน 7 วัน'], ['', 'STD-1', 'ครอบครัวเก่าเกิน 7 วัน']])
+  inbox.push({ InboxID: 'IN-' + (T0 + 9e6) + '-old' + (sid || stu || 'a'), Date: OLD + ' 09:00', Category: 'approval', Text: txt, Read: '', Ref: '', StaffID: sid, StudentID: stu });
+inbox.push({ InboxID: 'IN-' + (T0 + 8e6) + '-10', Date: D0 + ' 11:30', Category: 'checkin', Text: 'สองมาถึงโรงเรียนแล้ว', Read: '', Ref: '', StaffID: '', StudentID: 'STD-2' });
 const parents = [{ ParentID: 'PAR-1', NameTH: 'แม่หนึ่ง', StudentID: 'STD-1', LineUID: 'U-P1' },
                  { ParentID: 'PAR-0', NameTH: 'ไม่มีลูกในระบบ', StudentID: '', LineUID: 'U-P0' }];
 const links = [{ UserUID: 'U-P2', StudentID: 'STD-2', ParentID: 'PAR-2', Relation: 'พ่อ' },
@@ -83,6 +89,8 @@ eq('แอดมินเห็น 100 รายการ (ตัดที่ 10
 /* Apps Script sorts by InboxID as TEXT, so a legacy id with no time ('IN-legacy-…') sorts above every
  * timed one — its quirk, kept: the port answers what live answers, and the parity above says so. */
 eq('ใหม่สุดก่อน (แถวเก่าที่ id ไม่มีเวลาอยู่บนสุด — พฤติกรรมเดิมของ Apps Script)', got['แอดมิน (กล่องรวม)'].slice(0, 2).map(x => x.text), ['แถวเก่าไม่มีเวลาใน id', 'แจ้งแอดมิน 104']);
+ok_('🔔 แถวที่เก่าเกิน 7 วันไม่แสดง — ทั้งแอดมิน ครู และครอบครัว', !Object.keys(got).some(k => got[k].some(x => /เก่าเกิน 7 วัน/.test(x.text))));
+ok_('🔔 โฮสต์อ่านกระดิ่งย้อนหลังอย่างน้อย 7+1 วัน (routes.js RECENT_)', ROUTES.RECENT_.ADMIN_INBOX.days >= 8 && ROUTES.recentOf('ADMIN_INBOX').from <= BKK(Date.now() - 8 * 86400000));
 ok_('🔴 แอดมินไม่เห็นแถวของครูหรือของครอบครัว', !got['แอดมิน (กล่องรวม)'].some(x => /ผู้ปกครองส่ง|สมุด|มาถึง/.test(x.text)));
 eq('ครูเห็นเฉพาะของตัวเอง', got['ครู (กล่องของตัวเอง)'].map(x => x.text), ['อนุมัติการลาแล้ว', 'ผู้ปกครองส่งข้อความ']);
 eq('🔴 ผู้ปกครองเห็นเฉพาะลูกตัวเอง', got['ผู้ปกครองผ่าน PARENTS'].map(x => x.text), ['สมุดสื่อสารของหนึ่ง']);

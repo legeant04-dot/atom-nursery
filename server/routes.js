@@ -711,5 +711,15 @@ function run(action, payload, raw, H, config, sink, line) {
 }
 
 /* the sheets a route is Apps Script's in-place exception to the shrink guard for (host.js) — must also be in `deletes` */
+/* 🔔 SHEETS READ AS A RECENT WINDOW, NOT WHOLE (2026-11-30). ADMIN_INBOX holds every bell row since July (22,834
+ * on 30/11) and every route that rings the bell read all of it — the 4–7 s those writes cost. Nothing in Apps
+ * Script's inbox code looks further back than the bell shows (Notify.gs INBOX_SHOW_DAYS_ = 7; the duplicate check
+ * looks back 10 minutes), so the host reads one day more than that. The rows stay in the table. */
+const RECENT_ = { ADMIN_INBOX: { col: 'Date', days: 8 } };
+const recentOf = (sheet, nowMs) => {
+  const r = RECENT_[sheet]; if (!r) return null;
+  const from = formatDate(new Date((nowMs == null ? Date.now() : nowMs) - r.days * 86400000), 'Asia/Bangkok', 'yyyy-MM-dd');
+  return { col: r.col, from };
+};
 const shrinks = a => { const d = PORTED[a] || {}; return (d.shrinks || []).filter(x => (d.deletes || []).indexOf(x) >= 0); };
-module.exports = { PORTED, has: a => Object.prototype.hasOwnProperty.call(PORTED, a), needs, writable, writes, sendsLine, engineWrites, shrinks, run, formatDate, setClock, FAKE_DATE };
+module.exports = { PORTED, has: a => Object.prototype.hasOwnProperty.call(PORTED, a), needs, writable, writes, sendsLine, engineWrites, shrinks, recentOf, RECENT_, run, formatDate, setClock, FAKE_DATE };
