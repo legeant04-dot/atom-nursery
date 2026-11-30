@@ -120,6 +120,20 @@ const PORTED = {
    * Proven by tools/test_fast_route_line.js: the same steps on Apps Script and here, and after each one
    * the reply, every row AND every LINE message (recipient, text, order) compared. */
   // 1 · the teacher answers a parent's comment → the family's 🔔 and LINE (topic parent.journalReply)
+  /* 0 · THE DAILY REPORT ITSELF (src/Journal.gs, 30/11 — the teachers' slowest write: 15–40 s a child on Apps
+   * Script). Draft or send, one child: the whole row from the payload (JOURNAL_FIELDS), the check-in gate for
+   * today, the lock once sent; on send the family's 🔔 and LINE (parent.journal). A NEW PICTURE (data:image) is
+   * Drive's: the write is refused here (NOT_ON_FAST_HOST) and the app sends that save to Apps Script — 5 of 698
+   * reports in November had one. CONSENTS is not declared on purpose: it is only read when a new picture is
+   * attached, and that save is Apps Script's anyway. Proven by tools/test_fast_route_journal.js (+ _live). */
+  submitJournal: { fn: 'handleSubmitJournal', reads: ['STAFF', 'STUDENTS', 'CLASSES', 'CHECKIN_STUDENT', 'DAILY_JOURNAL', 'PARENTS', 'ADMIN_INBOX'],
+    writes: { DAILY_JOURNAL: ['Date', 'StudentID', 'TeacherID', 'Status', 'UpdatedAt', 'SubmittedAt', 'Mood', 'Health', 'Milk', 'MilkTimes',
+      'Meals', 'MealItems', 'Sleep', 'Toilet', 'Activity', 'Skills', 'Highlight', 'HealthDetail', 'MilkTotal', 'Water', 'Theme', 'MilkUnit',
+      'Photo1', 'Photo2', 'Photo3'] },
+    appends: ['DAILY_JOURNAL', 'ADMIN_INBOX'], line: true },
+  /* ...and several drafts sent at once: three status cells a report, never its content; the families told after */
+  submitJournalsMany: { fn: 'handleSubmitJournalsMany', reads: ['STAFF', 'STUDENTS', 'CLASSES', 'DAILY_JOURNAL', 'PARENTS', 'ADMIN_INBOX'],
+    writes: { DAILY_JOURNAL: ['Status', 'SubmittedAt', 'UpdatedAt'] }, appends: ['ADMIN_INBOX'], line: true },
   saveTeacherReply: { fn: 'handleSaveTeacherReply', reads: ['STUDENTS', 'STAFF', 'PARENTS', 'USER_LINKS', 'ADMIN_INBOX'],
     writes: { DAILY_JOURNAL: ['TeacherReply'] }, appends: ['ADMIN_INBOX'], line: true },
   /* 2 · a parent comments on the day's report → the class teacher(s): 🔔 always, LINE by topic staff.comment.

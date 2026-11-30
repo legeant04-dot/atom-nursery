@@ -79,6 +79,8 @@ const DB_SUITES = new Set(['test_pg_engine.js', 'pg_rls_spike.js', 'test_pg_load
   // 2026-11-11 — W4 3a: the bill routes, BILLING deletes included
   'test_fast_route_bills_live.js', 'test_fast_route_payments_live.js', 'test_fast_route_prepay_live.js',
   'test_fast_route_payroll_live.js',
+  // 2026-11-30 — the daily report (submitJournal / submitJournalsMany) committed to staging, LINE captured
+  'test_fast_route_journal_live.js',
   'test_fast_host_security_live.js']);
 const NEEDS_DB = { test: f => DB_SUITES.has(f) };
 const suites = fs.readdirSync(path.join(ROOT, 'tools'))

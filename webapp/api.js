@@ -882,7 +882,10 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
     // W3 — งานประจำวันที่ใกล้เงิน
     submitLeave: 1, approveLeave: 1, staffCheckin: 1, staffCheckout: 1, parentCheckin: 1, staffStudentCheckin: 1,
     approveOT: 1, submitTimeRequest: 1, approveTimeRequest: 1, parentEditLeave: 1, parentCancelLeave: 1,
-    editStudentAttendance: 1, holidayAttendAdd: 1
+    editStudentAttendance: 1, holidayAttendAdd: 1,
+    /* 30/11 — สมุดบันทึกประจำวัน (งานเขียนที่ครูรอนานที่สุด 15–40 วินาทีต่อเด็ก) · มีรูปใหม่ = Apps Script
+     * (tools/test_fast_route_journal.js + _live) */
+    submitJournal: 1, submitJournalsMany: 1
   };
   const fastWritesOn = () => CONFIG.FAST_WRITES === true && !!CONFIG.FAST_URL;
   const fastHas = a => !!FAST_ACTIONS[a] || (fastWritesOn() && !!FAST_WRITES[a]);

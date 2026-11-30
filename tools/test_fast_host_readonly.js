@@ -105,8 +105,8 @@ const reset = () => { log = []; persisted = []; hydrations = 0; };
   ok_('Observer เขียน → READ_ONLY', code(await call({ action: 'addComment', payload: { studentId: 'STD-001', message: 'x' } }, OBSERVER)) === 'READ_ONLY');
   ok_('ครูขอ addAnnouncement (ADMIN_ONLY) → NO_PERMISSION', code(await call({ action: 'addAnnouncement', payload: { title: 'x', content: 'y' } })) === 'NO_PERMISSION');
   /* staffCheckout, staffStudentCheckin, then submitTimeRequest were the example until each was ported (W3,
-   * 2026-11-10). submitJournal is a teacher write that stays on Apps Script (Drive photos). */
-  ok_('ครูส่งสมุดบันทึก (route ที่อยู่ Apps Script) → NOT_ON_FAST_HOST ไม่ใช่ "สำเร็จ" แล้วหาย', code(await call({ action: 'submitJournal', payload: {} })) === 'NOT_ON_FAST_HOST');
+   * 2026-11-10), then submitJournal (30/11). submitAssessment (DSPM) is a teacher write that stays on Apps Script. */
+  ok_('ครูส่งผลประเมิน DSPM (route ที่อยู่ Apps Script) → NOT_ON_FAST_HOST ไม่ใช่ "สำเร็จ" แล้วหาย', code(await call({ action: 'submitAssessment', payload: {} })) === 'NOT_ON_FAST_HOST');
   /* 2026-11-13: the closed getConfig above is now RECORDED, as Apps Script records it (test_fast_host_audit) —
    * that audit row is the only statement allowed to write; nothing else may */
   ok_('ทั้งหมดข้างบน: ไม่มีคำสั่งเขียนถึงฐานข้อมูล นอกจากบันทึกตรวจสอบของ route ที่ปิด', writesIn().every(s => /^insert into audit_log /i.test(s)) && persisted.length === 0);
