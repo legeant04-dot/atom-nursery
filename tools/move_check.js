@@ -91,17 +91,17 @@ const post = async (url, body) => {
 
   /* ── 3. Apps Script (live) ────────────────────────────────────────────────────────────── */
   console.log('\n③ Apps Script ตัวจริง');
-  const gasUrl = (/GAS_URL: '([^']+)'/.exec(branchFile('moveday', 'webapp/api.js')) || [])[1] || '';
+  const gasUrl = (/GAS_URL: '([^']+)'/.exec(branchFile('main', 'webapp/api.js')) || [])[1] || '';
   ok(/WPBsx-7d\/exec$/.test(gasUrl), 'รุ่นคืนย้ายชี้ deployment ตัวจริงเดิม');
   if (gasUrl) { const g = await post(gasUrl, { action: 'ping' }); ok(!!(g.j && g.j.ok), 'Apps Script ตอบ ping', g.err || (g.ms + ' ms')); }
 
   /* ── 4. the website ───────────────────────────────────────────────────────────────────── */
   console.log('\n④ หน้าเว็บ (GitHub Pages)');
-  const want = (/APP_VERSION = 'Version 1\.(\d+)'/.exec(branchFile('moveday', 'webapp/app.js')) || [])[1] || '?';
+  const want = (/APP_VERSION = 'Version 1\.(\d+)'/.exec(branchFile('main', 'webapp/app.js')) || [])[1] || '?';
   try {
     const html = await (await fetch(SITE + '?mc=' + Date.now())).text();
     const live = (/app\.js\?v=(\d+)/.exec(html) || [])[1] || '?';
-    ok(live === want, 'เว็บเป็นรุ่นคืนย้าย', 'เว็บ v' + live + ' · moveday v' + want + (live !== want ? ' (ปกติจนถึงขั้น 6)' : ''));
+    ok(live === want, 'เว็บเป็นรุ่นเดียวกับ main', 'เว็บ v' + live + ' · main v' + want + (live !== want ? ' (Pages ยัง deploy ไม่เสร็จ?)' : ''));
     if (live === want) {
       const api = await (await fetch(SITE + 'api.js?v=' + live)).text();
       ok(api.includes('atom-fast-prod-120486339414'), 'เว็บชี้โฮสต์ตัวจริง (atom-fast-prod)');
