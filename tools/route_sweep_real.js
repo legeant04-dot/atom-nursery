@@ -130,6 +130,10 @@ const norm = r => { if (!r || typeof r !== 'object') return r; const o = Object.
     parent = parents.find(p => p.LineUID && active.has(String(p.StudentID))) || null;
     kid = parent ? students.find(s => String(s.StudentID) === String(parent.StudentID)) : students[0];
   }
+  /* a REAL injury report, so injuryReport answers its normal path (not NOT_FOUND on both sides) — the
+   * child's own if there is one, so the parent caller reaches it too (added 2026-11-28, teacher routes) */
+  const injuries = (rowsOf('MAIN', 'INJURY_REPORTS') || []).filter(r => r.InjuryID).sort((a, b) => String(a.InjuryID).localeCompare(String(b.InjuryID)));
+  const inj = (kid && injuries.find(r => String(r.StudentID) === String(kid.StudentID))) || injuries[0] || null;
   const NOW = Date.now();
   const who = (role, rec, id) => {
     if (!rec) return null;
@@ -139,6 +143,7 @@ const norm = r => { if (!r || typeof r !== 'object') return r; const o = Object.
     return { role, token: body + '.' + sign_(body, SECRET),
       payload: { role, staffId: role === 'Parent' ? undefined : id, parentId: role === 'Parent' ? id : undefined,
         studentId: kid && kid.StudentID, classId: kid && kid.Class, className: kid && kid.Class, cls: kid && kid.Class,
+        injuryId: inj && inj.InjuryID,
         month: MONTH, ym: MONTH, date: TODAY, day: TODAY } };
   };
   const CALLERS = [
