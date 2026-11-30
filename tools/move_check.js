@@ -81,7 +81,9 @@ const post = async (url, body) => {
     ok(origins.includes('https://legeant04-dot.github.io') && origins.includes('https://atomnurseryapp.com'), 'ALLOWED_ORIGINS มีที่อยู่เดิม + โดเมน');
     try {
       const vers = sh(`gcloud secrets versions list prod-session-secret --project ${PROJECT} --filter=state=enabled --format=value(name)`).trim().split(/\s+/).filter(Boolean);
-      ok(vers.length >= 2, 'prod-session-secret มีรุ่นที่ ผอ. ใส่แล้ว', 'รุ่นที่เปิด ' + vers.length + ' (1 = ยังเป็นค่าชั่วคราว — ขั้น 5b)');
+      // v1 was the placeholder; once the ผอ.'s key (v2+) is in, v1 is disabled — so judge by the newest enabled number, not the count
+      const newest = Math.max(0, ...vers.map(Number).filter(n => n > 0));
+      ok(newest >= 2 && !vers.includes('1'), 'prod-session-secret ใช้รุ่นที่ ผอ. ใส่ (ปิดรุ่นชั่วคราวแล้ว)', 'รุ่นที่เปิด ' + (vers.join(',') || '-'));
     } catch (e) { ok(false, 'อ่านรุ่นของ prod-session-secret'); }
   } catch (e) { ok(false, 'describe atom-fast-prod', String(e.message).slice(0, 60)); }
   const fp = await post(PROD_HOST, { action: 'ping' });
