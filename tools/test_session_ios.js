@@ -172,7 +172,9 @@ const reached = (c, a) => c.__sent.reduce((n, b) =>
       if (b.action === 'auth') { signedIn = true; return { ok: true, data: { role: 'teacher' } }; }
       if (b.action === 'myLeaves' || (b.action === 'batch')) {
         tries++;
-        if (tries === 1 && !signedIn) return { ok: false, error: { code: 'NO_SESSION', message: 'เซสชันหมดอายุ' } };
+        /* both hosts check the same token: NO_SESSION until signed in again, whichever one answers (30/11: myLeaves went fast,
+         * the fast host's NO_SESSION forwards to Apps Script — a stub that refused only the first try let that pass unsigned) */
+        if (!signedIn) return { ok: false, error: { code: 'NO_SESSION', message: 'เซสชันหมดอายุ' } };
       }
       return anyReply(b);
     });

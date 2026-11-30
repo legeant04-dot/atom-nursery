@@ -852,7 +852,8 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
     journalDraftsPending: 1, myLeaves: 1, schedule: 1, teamPendingTimeRequests: 1, teamPendingLeaves: 1,
     pendingInjuries: 1, teamPendingOT: 1, myClassChanges: 1, myTimeRequests: 1, foodItems: 1, mealSlots: 1,
     injuryReport: 1, injuryReports: 1, leaveQuota: 1, myOT: 1, myStudents: 1, myAttendanceMonth: 1,
-    ratedChildCount: 1, absenceReport: 1, foodMenu: 1
+    ratedChildCount: 1, absenceReport: 1, foodMenu: 1,
+    classCoverList: 1   /* 30/11 วันแรก: หน้าจัดชั้นเรียนของหัวหน้าครู ยังเป็นตัวเดียวที่ดึงก้อนไปทางเดิม */
   };
   /* ---- การเขียนที่เส้นเร็วรับ (UAT / คืนย้าย · 2026-11-14) ------------------------------------
    *
