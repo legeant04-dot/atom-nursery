@@ -426,7 +426,7 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
      * the fast host or Apps Script answered — the routing list only says what MAY go fast; one GAS-only
      * call sends a whole batch to Apps Script. One row per round trip the fast host actually answered;
      * a batch says how many calls it carried. The UAT view and the Monday measurement read these. */
-    try { PERF.mark('viaFast', asked === 'batch' ? ('batch×' + ((body.calls || []).length)) : asked, 0); } catch (x) {}
+    try { PERF.mark('viaFast', asked === 'batch' ? ('batch×' + ((body.payload && body.payload.calls || body.calls || []).length)) : asked, 0); } catch (x) {}
     if (asked !== 'batch' || !j.ok || !Array.isArray(j.data)) return j;
 
     /* ── batch: บาง call ทำบนโฮสต์แล้ว บาง call โฮสต์ไม่ได้ทำ ──────────────────────────────
