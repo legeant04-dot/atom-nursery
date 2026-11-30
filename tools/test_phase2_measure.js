@@ -94,7 +94,7 @@ console.log('\n1) the clock stops while the app is off screen');
   // THE REPORTED CASE: open a screen, pocket the phone for seven minutes, come back
   const t = boot();
   t.holdReplies();
-  const p = t.ctx.api('allLeaves', {});
+  const p = t.ctx.api('perfSummary', {});
   await t.settle();
   await t.hide();
   t.advance(7 * 60000);          // in a pocket
@@ -102,7 +102,7 @@ console.log('\n1) the clock stops while the app is off screen');
   t.advance(900);                // the reply actually arrives now
   await t.releaseReplies();
   await p;
-  const row = (await t.flushRows()).find(r => r.a === 'allLeaves');
+  const row = (await t.flushRows()).find(r => r.a === 'perfSummary');
   ok_('the call was recorded at all', !!row);
   ok_('...as under two seconds of waiting, not seven minutes (' + (row && row.ms) + 'ms)', row && row.ms < 2000);
 }
@@ -110,12 +110,12 @@ console.log('\n1) the clock stops while the app is off screen');
   // and a call made entirely while the app is on screen is measured exactly as before
   const t = boot();
   t.holdReplies();
-  const p = t.ctx.api('dashboard', {});
+  const p = t.ctx.api('pinStatus', {});
   await t.settle();
   t.advance(4000);
   await t.releaseReplies();
   await p;
-  const row = (await t.flushRows()).find(r => r.a === 'dashboard');
+  const row = (await t.flushRows()).find(r => r.a === 'pinStatus');
   ok_('a genuinely slow call is still reported as slow (' + (row && row.ms) + 'ms)', row && row.ms >= 4000);
 }
 {
@@ -124,12 +124,12 @@ console.log('\n1) the clock stops while the app is off screen');
   t.advance(5 * 60000);
   await t.show();
   t.holdReplies();
-  const p = t.ctx.api('dashboard', {});
+  const p = t.ctx.api('pinStatus', {});
   await t.settle();
   t.advance(3000);
   await t.releaseReplies();
   await p;
-  const row = (await t.flushRows()).find(r => r.a === 'dashboard');
+  const row = (await t.flushRows()).find(r => r.a === 'pinStatus');
   ok_('time spent hidden BEFORE the call does not leak into it (' + (row && row.ms) + 'ms)', row && row.ms >= 3000 && row.ms < 4000);
 }
 

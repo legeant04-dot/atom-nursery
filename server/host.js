@@ -230,7 +230,8 @@ async function handle(req, res, body) {
       for (const s of ROUTES_PORT.needs(callsIn)) {
         /* SCHOOL_CONFIG was just read for M.config — reuse those rows unless a route may write it (needs ids) */
         if (s === 'SCHOOL_CONFIG' && !mayWrite.has(s)) { raw[s] = cfgRows; continue; }
-        raw[s] = await PG.readSheet(client, tenant, s, { withId: mayWrite.has(s) });
+        /* 🔔 the bell's sheet: only its recent window (routes.js RECENT_) — the rows the bell can show */
+        raw[s] = await PG.readSheet(client, tenant, s, { withId: mayWrite.has(s), since: ROUTES_PORT.recentOf(s) });
       }
       const tHydrate = Date.now() - tH0;
       const before = {};

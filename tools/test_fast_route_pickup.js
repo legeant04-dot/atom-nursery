@@ -174,8 +174,9 @@ eq('💰 15 นาที ไม่เกินผ่อนผัน → ไม�
 at('2026-11-10', '17:22');
 r = step(go('S04', 'OUT'), 'น้องดี (อัตรา 150) รับ 17:22');
 eq('💰 22 นาที → 1 ชม. × 150 = 150', [ot('S04').LateMinutes, ot('S04').Hours, ot('S04').FullAmount, ot('S04').Amount, ot('S04').Status, ot('S04').OTID], [22, 1, 150, 150, 'UNPAID', 'OT-20261110-S04']);
-eq('...ผู้ปกครองได้ LINE ยอดเงิน + ครูได้แจ้งรับกลับ', r.host.line.map(p => p.to), ['Uteacher000001', 'Uparent00000S04']);
-ok_('...ข้อความบอก 1 ชม. × 150 = 150 บาท', /1 ชม\. × 150 = 150 บาท/.test(r.host.line[1].messages[0].text));
+/* 🔕 ผอ. 2026-11-30: a pick-up no longer tells the teachers — only the family hears about the late charge */
+eq('...ผู้ปกครองได้ LINE ยอดเงิน · ครูไม่ได้แจ้งรับกลับแล้ว', r.host.line.map(p => p.to), ['Uparent00000S04']);
+ok_('...ข้อความบอก 1 ชม. × 150 = 150 บาท', !!r.host.line[0] && /1 ชม\. × 150 = 150 บาท/.test(r.host.line[0].messages[0].text));
 at('2026-11-10', '18:05');
 r = step(go('S02', 'OUT'), 'น้องบี (เลิก 18:00 ของตัวเอง) รับ 18:05');
 eq('💰 วัดจาก 18:00 ไม่ใช่ 17:00 → ไม่มีค่า', r.host.data.ot, null);
@@ -183,7 +184,7 @@ r = step(go('S03', 'OUT'), 'น้องซี (รับได้ถึง 18:0
 eq('💰 วัดจาก 18:00 → ไม่มีค่า', r.host.data.ot, null);
 at('2026-11-10', '19:01');
 r = step(go('S09', 'OUT'), 'น้องไอ (ครึ่งวัน เลิก 12:00 · แม่ไม่มี LINE) รับ 19:01');
-eq('💰 421 นาที → 8 ชม. × 100 = 800 · กระดิ่งครอบครัว ไม่มี LINE ผู้ปกครอง', [ot('S09').Hours, ot('S09').Amount, r.host.line.map(p => p.to), db.ADMIN_INBOX.filter(x => x.StudentID === 'S09').length], [8, 800, ['Uteacher000001'], 1]);
+eq('💰 421 นาที → 8 ชม. × 100 = 800 · กระดิ่งครอบครัว ไม่มี LINE ผู้ปกครอง', [ot('S09').Hours, ot('S09').Amount, r.host.line.map(p => p.to), db.ADMIN_INBOX.filter(x => x.StudentID === 'S09').length], [8, 800, [], 1]);   // 🔕 no teacher pick-up notice since 2026-11-30
 
 console.log('\n4) 💰 แถวค่ารับช้าที่มีประวัติ: ส่วนลด · แอดมินยกเลิก · จ่ายแล้ว');
 r = step(go('S10', 'OUT'), 'น้องเจ (มีส่วนลด 100) รับใหม่ 19:01');

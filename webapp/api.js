@@ -853,7 +853,17 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
     pendingInjuries: 1, teamPendingOT: 1, myClassChanges: 1, myTimeRequests: 1, foodItems: 1, mealSlots: 1,
     injuryReport: 1, injuryReports: 1, leaveQuota: 1, myOT: 1, myStudents: 1, myAttendanceMonth: 1,
     ratedChildCount: 1, absenceReport: 1, foodMenu: 1,
-    classCoverList: 1   /* 30/11 วันแรก: หน้าจัดชั้นเรียนของหัวหน้าครู ยังเป็นตัวเดียวที่ดึงก้อนไปทางเดิม */
+    classCoverList: 1,  /* 30/11 วันแรก: หน้าจัดชั้นเรียนของหัวหน้าครู ยังเป็นตัวเดียวที่ดึงก้อนไปทางเดิม */
+    /* 30/11 ค่ำ — หน้าจอแอดมิน (ผอ.: "แอดมินขึ้นเลย"): ทุกการอ่านที่แอดมินใช้จริง 27–30/11 ที่ยังไปทางเดิม
+     * engine ล้วน 30 ตัว + route ที่ย้ายแล้ว 6 ตัว (routes.js) · ตรวจด้วย route_sweep_real --from-db บนฐานจริง
+     * ที่เหลือบน Apps Script: การเขียน/ยืนยันเงิน · PIN · ล็อกอิน · SlipOK · perfSummary */
+    staffMonthlyOT: 1, pendingPayments: 1, dashboard: 1, staffLeaveSummary: 1, opsPending: 1, financeTrend: 1,
+    leaveResetReminder: 1, adminTodo: 1, payrollReminderDue: 1, orphanSlips: 1, announcements: 1, adminOTList: 1,
+    parentLinkDetail: 1, permMatrix: 1, parentKidsMap: 1, staffAttendanceMonth: 1, listExportedStudents: 1,
+    listWithdrawals: 1, endingStudents: 1, getLeaveQuota: 1, allStudentLeaves: 1, pendingAdminTimeRequests: 1,
+    billingGroups: 1, studentOtList: 1, studentLinkedParents: 1, holidayDateCheck: 1, applyInfo: 1,
+    listApplications: 1, classAssessment: 1, applicationAdmin: 1,
+    otCarryOver: 1, getPayslip: 1, pendingLeaves: 1, allLeaves: 1, otWaiveDays: 1, billRunLast: 1
   };
   /* ---- การเขียนที่เส้นเร็วรับ (UAT / คืนย้าย · 2026-11-14) ------------------------------------
    *

@@ -66,7 +66,7 @@ const realCalls = ctx => ctx.__sent.filter(b => b.action !== 'perfLog');
   console.log('\n1) Telemetry adds NO round trips to real work');
   {
     const c = boot();
-    await Promise.all([c.api('dashboard'), c.api('financeSummary')]);
+    await Promise.all([c.api('pinStatus'), c.api('financeSummary')]);
     await wait(30);
     eq('two reads still cost exactly one request', realCalls(c).length, 1);
     eq('...and it is still a batch', realCalls(c)[0].action, 'batch');
@@ -76,7 +76,7 @@ const realCalls = ctx => ctx.__sent.filter(b => b.action !== 'perfLog');
   console.log('\n2) It records latency, action names and the batch size');
   {
     const c = boot();
-    await Promise.all([c.api('dashboard'), c.api('financeSummary')]);
+    await Promise.all([c.api('pinStatus'), c.api('financeSummary')]);
     await wait(30);
     c.__fire('visibilitychange');            // document.hidden is false -> should NOT flush
     eq('a visible page does not flush', perfCalls(c).length, 0);
@@ -84,7 +84,7 @@ const realCalls = ctx => ctx.__sent.filter(b => b.action !== 'perfLog');
     await wait(20);
     eq('hiding the app flushes what it has', perfCalls(c).length, 1);
     const p = perfCalls(c)[0].payload;
-    eq('one row per action', p.rows.filter(r => r.t === 'api').map(r => r.a), ['dashboard', 'financeSummary']);
+    eq('one row per action', p.rows.filter(r => r.t === 'api').map(r => r.a), ['pinStatus', 'financeSummary']);
     eq('batch size recorded', p.rows[0].b, 2);
     eq('marked successful', p.rows[0].ok, 1);
     ok_('a duration was measured', typeof p.rows[0].ms === 'number' && p.rows[0].ms >= 0);
@@ -96,7 +96,7 @@ const realCalls = ctx => ctx.__sent.filter(b => b.action !== 'perfLog');
   console.log('\n3) It records failures WITH the error code — the thing we could never see before');
   {
     const c = boot({ reply: () => ({ ok: false, error: { code: 'NO_SESSION', message: 'หมดอายุ' } }) });
-    await c.api('dashboard').catch(() => {});
+    await c.api('pinStatus').catch(() => {});
     await wait(30);
     c.document.hidden = true; c.__fire('visibilitychange'); await wait(20);
     const rows = perfCalls(c)[0].payload.rows;
@@ -107,9 +107,9 @@ const realCalls = ctx => ctx.__sent.filter(b => b.action !== 'perfLog');
   console.log('\n4) The v186 incident (batch reply not an array) is now recorded, not just survived');
   {
     const c = boot({ reply: (b, okReply) => (b.action === 'batch' ? { ok: true, data: { oops: 1 } } : okReply(b)) });
-    const [a, b] = await Promise.all([c.api('dashboard'), c.api('financeSummary')]);
+    const [a, b] = await Promise.all([c.api('pinStatus'), c.api('financeSummary')]);
     await wait(40);
-    eq('the screen still loads', [a, b], [{ from: 'dashboard' }, { from: 'financeSummary' }]);
+    eq('the screen still loads', [a, b], [{ from: 'pinStatus' }, { from: 'financeSummary' }]);
     c.document.hidden = true; c.__fire('visibilitychange'); await wait(20);
     const rows = perfCalls(c)[0].payload.rows;
     const shape = rows.find(r => r.a === 'batchShape');
@@ -117,17 +117,17 @@ const realCalls = ctx => ctx.__sent.filter(b => b.action !== 'perfLog');
     // can identify the trigger is the INNER shape and which calls shared the batch.
     ok_('the bad shape is captured for diagnosis', !!shape && /data=object/.test(shape.c));
     ok_('...including the inner keys', !!shape && /inner=oops/.test(shape.c));
-    ok_('...and which calls were in the batch', !!shape && /n=2/.test(shape.c) && /dashboard/.test(shape.c));
+    ok_('...and which calls were in the batch', !!shape && /n=2/.test(shape.c) && /pinStatus/.test(shape.c));
     eq('and the resent calls are tagged', rows.filter(r => r.c === 'RESENT').length, 2);
   }
 
   console.log('\n5) A dead telemetry endpoint is invisible to the app');
   {
     const c = boot({ perfDown: true });
-    const r = await c.api('dashboard');
+    const r = await c.api('pinStatus');
     await wait(30);
     c.document.hidden = true; c.__fire('visibilitychange'); await wait(30);
-    eq('the real call still returned its data', r, { from: 'dashboard' });
+    eq('the real call still returned its data', r, { from: 'pinStatus' });
     ok_('telemetry was attempted', perfCalls(c).length >= 1);
     // if the rejection were unhandled, node would have printed a warning / crashed by now
     const r2 = await c.api('somethingElse');
@@ -143,7 +143,7 @@ const realCalls = ctx => ctx.__sent.filter(b => b.action !== 'perfLog');
     c.localStorage.setItem('atom_perf_off', '1');
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'webapp', 'api.js'), 'utf8'), c);
     c.CONFIG.MODE = 'gas'; c.CONFIG.GAS_URL = 'https://example.test/exec';
-    await c.api('dashboard'); await wait(30);
+    await c.api('pinStatus'); await wait(30);
     c.document.hidden = true; c.__fire('visibilitychange'); await wait(20);
     eq('nothing is collected or sent', perfCalls(c).length, 0);
     ok_('but the app itself is unaffected', realCalls(c).length >= 1);
@@ -152,8 +152,8 @@ const realCalls = ctx => ctx.__sent.filter(b => b.action !== 'perfLog');
   console.log('\n7) Cache hits are counted, not logged one by one');
   {
     const c = boot();
-    await c.api('dashboard'); await wait(30);
-    for (let i = 0; i < 25; i++) await c.api('dashboard');   // all served from cache
+    await c.api('pinStatus'); await wait(30);
+    for (let i = 0; i < 25; i++) await c.api('pinStatus');   // all served from cache
     await wait(10);
     c.document.hidden = true; c.__fire('visibilitychange'); await wait(20);
     const p = perfCalls(c)[0].payload;
@@ -169,7 +169,7 @@ const realCalls = ctx => ctx.__sent.filter(b => b.action !== 'perfLog');
     c.localStorage.setItem('atom_session_token', 'body.sig');
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'webapp', 'api.js'), 'utf8'), c);
     c.CONFIG.MODE = 'gas'; c.CONFIG.GAS_URL = 'https://example.test/exec';
-    await c.api('dashboard'); await wait(30);
+    await c.api('pinStatus'); await wait(30);
     c.document.hidden = true; c.__fire('visibilitychange'); await wait(20);
     eq('the token is sent so the SERVER can label the role', perfCalls(c)[0].token, 'body.sig');
     ok_('no role is self-reported by the client', !('role' in perfCalls(c)[0].payload));

@@ -461,8 +461,12 @@ function sheetDecode_(v, pgType) {
 async function readSheet(client, tenantId, sheet, opts) {
   const cols = colsOf(sheet); if (!cols || !cols.length) return [];
   const table = snake(sheet), withId = !!(opts && opts.withId);
+  /* opts.since = { col, from }: only rows whose text column sorts at or after `from` ('YYYY-MM-DD') — the bell's
+   * recent window (server/routes.js RECENT_). The column must be the sheet's own; anything else is refused. */
+  const since = opts && opts.since;
+  if (since && cols.indexOf(since.col) < 0) throw new Error('readSheet: ' + sheet + ' has no column ' + since.col);
   const r = await client.query('select ' + (withId ? 'id::text as "__id",' : '') + cols.map(c => q(snake(c))).join(',') + ' from ' + table +
-    ' where tenant_id = $1 order by seq', [tenantId]);
+    ' where tenant_id = $1' + (since ? ' and ' + q(snake(since.col)) + ' >= $2' : '') + ' order by seq', since ? [tenantId, String(since.from)] : [tenantId]);
   return r.rows.map(row => {
     const o = {}; cols.forEach(c => { o[c] = sheetDecode_(row[snake(c)], typeOf_(table, snake(c))); });
     if (withId) o.__id = row.__id;            // which row to update — server/routes.js strips it before Apps Script code sees it

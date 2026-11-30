@@ -14634,7 +14634,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     { group:'parent', k:'NotifyParentOt',           th:'⏰ ค่าล่วงเวลา (รับช้า / ย้อนหลัง)',        en:'⏰ Late-pickup charge', hint:{th:'เป็นเรื่องเงินที่ครอบครัวต้องรู้ — ปิดแล้วจะเห็นในแอปอย่างเดียว',en:'Money owed — off means the app only'} },
     { group:'parent', k:'NotifyParentBill',         th:'🧾 แจ้งออกบิลประจำเดือน',                  en:'🧾 Monthly bill issued' },
 
-    { group:'staff',  k:'NotifyStaffArrival',       th:'👶 เด็กในชั้นมาถึง / ถูกรับกลับ',           en:'👶 A child in the class arrived / left', hint:{th:'ส่งถึงคุณครูทุกคนที่ดูแลชั้นนั้น — คูณจำนวนครูเข้าไปด้วย',en:'One push per covering teacher'} },
+    { group:'staff',  k:'NotifyStaffArrival',       th:'👶 เด็กในชั้นมาถึงโรงเรียน',           en:'👶 A child in the class arrived', hint:{th:'ส่งถึงคุณครูทุกคนที่ดูแลชั้นนั้น — คูณจำนวนครูเข้าไปด้วย',en:'One push per covering teacher'} },
     { group:'staff',  k:'NotifyStaffLeave',         th:'🏠 ผู้ปกครองแจ้ง / แก้ / ยกเลิกใบลา',       en:'🏠 Parent filed / changed / cancelled a leave' },
     { group:'staff',  k:'NotifyStaffComment',       th:'💬 ผู้ปกครองแสดงความคิดเห็นในบันทึก',       en:'💬 Parent commented on a journal' },
     { group:'staff',  k:'NotifyStaffApproval',      th:'✅ ผลอนุมัติคำขอของตัวเอง (ลา · OT · ขอลงเวลา)', en:'✅ My own request was approved / rejected' },

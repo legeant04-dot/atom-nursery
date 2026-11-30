@@ -384,7 +384,7 @@ function handleLineUsage(p) {
   items[items.length - 1].parent = true;
   // ...and the covering teachers, when StaffLineNotify is on
   var allCheck = count('MAIN', 'CHECKIN_STUDENT', 'Date');
-  push('checkinTeacher', 'แจ้งคุณครูเมื่อเด็กมาถึง / กลับ', allCheck, reachIf('staff.arrival'),
+  push('checkinTeacher', 'แจ้งคุณครูเมื่อเด็กมาถึง', allCheck, reachIf('staff.arrival'),
     lineTopicOn_('staff.arrival') ? ('ส่งหาคุณครูที่ดูแลห้องนั้น ~' + perClass + ' คน') : 'ปิดอยู่ — ไม่เสียโควตา', perClass);
   push('leave', 'ผู้ปกครองแจ้งลานักเรียน', count('MAIN', 'LEAVE_REQUEST_STD', 'Date'), reachIf('staff.leave') + adminReach('leave'),
     lineTopicOn_('staff.leave') ? '' : 'ส่วนของคุณครูปิดอยู่', perClass + oneAll);
