@@ -339,6 +339,9 @@ function handleMarkInboxRead(p) {
   var mine = null;
   if (p.studentIds) { mine = {}; p.studentIds.forEach(function (s) { mine[String(s)] = 1; }); }
   readObjects_(sh).forEach(function (r) {
+    /* only what the bell can show (INBOX_SHOW_DAYS_) — a row nobody can see is not "read" by tapping the bell,
+     * and the fast host reads only that window (server/routes.js RECENT_), so both sides now mark the same rows */
+    if (typeof inboxRecent_ === 'function' && !inboxRecent_(r)) return;
     var sid = String(r.StudentID || '');
     if (mine) { if (!sid || !mine[sid]) return; }
     else if (sid || String(r.StaffID || '') !== own) return;

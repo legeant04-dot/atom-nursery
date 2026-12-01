@@ -97,12 +97,15 @@ function fixture() {
   return M;
 }
 const T0 = NOW - 3 * 86400e3;
+/* 📅 the bell shows 7 days (Notify.gs INBOX_SHOW_DAYS_, 30/11) — the rows are dated three days ago, not on a fixed
+ * day that ages out of the window (a fixed '2026-11-02' turned this suite red on 1 Dec) */
+const D0 = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date(T0));
 const INBOX = [];
-for (let i = 0; i < 12; i++) INBOX.push({ InboxID: 'IN-' + (T0 + i * 61000) + '-' + i, Date: '2026-11-02 08:' + String(i).padStart(2, '0'), Category: i % 2 ? 'approval' : 'leave', Text: 'แจ้งแอดมิน ' + i, Read: i % 3 ? '' : 'YES', Ref: i % 4 ? '' : 'leave|L-' + i, StaffID: '', StudentID: '' });
+for (let i = 0; i < 12; i++) INBOX.push({ InboxID: 'IN-' + (T0 + i * 61000) + '-' + i, Date: D0 + ' 08:' + String(i).padStart(2, '0'), Category: i % 2 ? 'approval' : 'leave', Text: 'แจ้งแอดมิน ' + i, Read: i % 3 ? '' : 'YES', Ref: i % 4 ? '' : 'leave|L-' + i, StaffID: '', StudentID: '' });
 INBOX.push({ InboxID: 'IN-legacy-1', Date: '2026-07-22 09:15', Category: 'approval', Text: 'แถวเก่า', Read: '', Ref: '', StaffID: '', StudentID: '' });
-INBOX.push({ InboxID: 'IN-' + (T0 + 5e6) + '-20', Date: '2026-11-02 10:23', Category: 'comment', Text: 'ผู้ปกครองส่งข้อความ', Read: '', Ref: 'comment|STD-1', StaffID: 'STF-T', StudentID: '' });
-INBOX.push({ InboxID: 'IN-' + (T0 + 7e6) + '-21', Date: '2026-11-02 11:00', Category: 'journal', Text: 'สมุดสื่อสารของหนึ่ง', Read: 'YES', Ref: 'journal|STD-1', StaffID: '', StudentID: 'STD-1' });
-INBOX.push({ InboxID: 'IN-' + (T0 + 8e6) + '-22', Date: '2026-11-02 11:30', Category: 'checkin', Text: 'สองมาถึงโรงเรียนแล้ว', Read: '', Ref: '', StaffID: '', StudentID: 'STD-2' });
+INBOX.push({ InboxID: 'IN-' + (T0 + 5e6) + '-20', Date: D0 + ' 10:23', Category: 'comment', Text: 'ผู้ปกครองส่งข้อความ', Read: '', Ref: 'comment|STD-1', StaffID: 'STF-T', StudentID: '' });
+INBOX.push({ InboxID: 'IN-' + (T0 + 7e6) + '-21', Date: D0 + ' 11:00', Category: 'journal', Text: 'สมุดสื่อสารของหนึ่ง', Read: 'YES', Ref: 'journal|STD-1', StaffID: '', StudentID: 'STD-1' });
+INBOX.push({ InboxID: 'IN-' + (T0 + 8e6) + '-22', Date: D0 + ' 11:30', Category: 'checkin', Text: 'สองมาถึงโรงเรียนแล้ว', Read: '', Ref: '', StaffID: '', StudentID: 'STD-2' });
 
 async function viaHost(msg, who) {
   let out = '';
@@ -152,7 +155,7 @@ const q = s => '"' + s + '"';
       const want = JSON.parse(H.run(function () { return JSON.stringify({ ok: true, data: handleNotifications(JSON.parse(__P)) }); }));
       const got = await viaHost({ action: 'notifications', payload: WHO[k].ask }, WHO[k]);
       const g = JSON.stringify({ ok: got.ok, data: got.data }), w = JSON.stringify(want);
-      if (k === 'แอดมิน') ok_('แอดมินเห็นกล่องรวม 13 รายการ (ไม่ใช่ 0 — ข้อมูลทดสอบถูกใช้จริง)', (want.data || []).length === 13);
+      if (k === 'แอดมิน') ok_('แอดมินเห็นกล่องรวม 12 รายการ (ไม่ใช่ 0 — ข้อมูลทดสอบถูกใช้จริง · แถว ก.ค. เก่ากว่า 7 วัน ไม่แสดง)', (want.data || []).length === 12);
       ok_(k + ' (' + (want.data || []).length + ' รายการ)' + (g === w ? '' : '\n         host=' + g.slice(0, 300) + '\n          gas=' + w.slice(0, 300)), g === w);
     }
 
@@ -207,13 +210,13 @@ const q = s => '"' + s + '"';
         (JSON.stringify(now) === JSON.stringify(g) ? '' : '\n         pg=' + JSON.stringify(now).slice(0, 300) + '\n        gas=' + JSON.stringify(g).slice(0, 300)),
         JSON.stringify(now) === JSON.stringify(g));
     }
-    ok_('🔴 ข้อเท็จจริง: ทุกแถวที่ยังไม่อ่านถูกอ่านแล้ว (การเทียบข้างบนไม่ใช่ว่างกับว่าง)', (await readCol()).every(x => /=YES$/.test(x)));
+    ok_('🔴 ข้อเท็จจริง: ทุกแถวในกระดิ่ง (7 วัน) ถูกอ่านแล้ว · แถว ก.ค. ที่ไม่มีใครเห็นไม่ถูกแตะ (การเทียบข้างบนไม่ใช่ว่างกับว่าง)', (await readCol()).every(x => /^IN-legacy-1=$/.test(x) || /=YES$/.test(x)) && (await readCol()).indexOf('IN-legacy-1=') >= 0);
     {
       /* the batch the app sends when the bell is opened: mark, then read again — the read sees the write */
       await c.query("update admin_inbox set \"read\" = '' where tenant_id = $1 and staff_id = 'STF-T'", [TENANT]);
       const b2 = await viaHost({ action: 'batch', payload: { calls: [{ action: 'markNotifsRead', payload: WHO['ครู'].ask }, { action: 'notifications', payload: WHO['ครู'].ask }] } }, WHO['ครู']);
       ok_('batch [อ่านแล้ว, กระดิ่ง] → กระดิ่งเห็นว่าอ่านแล้ว', b2.ok && b2.data[0].ok && b2.data[1].ok && b2.data[1].data.length === 1 && b2.data[1].data[0].read === true);
-      ok_('...และบันทึกจริงใน Postgres', (await readCol()).every(x => /=YES$/.test(x)));
+      ok_('...และบันทึกจริงใน Postgres', (await readCol()).every(x => /^IN-legacy-1=/.test(x) || /=YES$/.test(x)));
     }
     {
       /* a family cannot reach another family's row, or the admin's: the gate stamps its identity */
