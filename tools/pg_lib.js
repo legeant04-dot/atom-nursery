@@ -135,6 +135,16 @@ async function checkout_(pool) {
   let c;
   try { c = await pool.connect(); }
   catch (e) { throw new Error('เชื่อมต่อฐานข้อมูลไม่สำเร็จ: ' + POOL_SCRUB_((e && e.message) || e)); }
+  /* 🔴 2026-12-01: pool.on('error') only covers IDLE clients — pg-pool detaches its listener while a
+   * client is checked out, so a connection the server drops mid-request (ECONNRESET) emitted 'error'
+   * with nobody listening and node died (atom-fast-prod 09:56:55, 503). Every client gets its own
+   * listener once; the connection is marked broken and release() destroys it instead of reusing it. */
+  if (!c.__atomErrL && typeof c.on === 'function') {
+    c.__atomErrL = true;
+    c.on('error', e => { c.__atomBroken = true;
+      try { console.log('pool: การเชื่อมต่อถูกตัดระหว่างใช้งาน — ' + POOL_SCRUB_((e && e.message) || e)); } catch (x) {} });
+  }
+  if (c.__atomBroken) { try { c.release(true); } catch (x) {} return null; }
   try {
     if (!c.__atomTz) { await c.query("set time zone 'Asia/Bangkok'"); c.__atomTz = true; }
     else if (Date.now() - (c.__atomUsed || 0) > POOL_IDLE_PING_MS_) await c.query('select 1');
@@ -156,7 +166,7 @@ async function acquire() {
     release(bad) {
       if (done) return; done = true;
       const st = typeof c.getTransactionStatus === 'function' ? c.getTransactionStatus() : 'I';
-      const clean = !bad && (st === 'I' || st == null);
+      const clean = !bad && !c.__atomBroken && (st === 'I' || st == null);
       if (clean) c.__atomUsed = Date.now();
       try { c.release(clean ? undefined : true); } catch (e) {}
     }
