@@ -105,6 +105,31 @@ const res = JSON.parse(H.run(new Function('return (' + function () {
   o.afterReset = code(call('pinVerify', { pin: '739204' }, A));
   o.teacherPinSet = code(call('pinSet', { pin: '482916' }, T));
   o.audit = readObjects_(sheet_(hr, 'AUDIT_LOG')).map(function (r) { return r.Action; }).filter(function (a) { return /^PIN_/.test(a); });
+  // 6b — 🎛️ switched off per school (SCHOOL_CONFIG PinForMoney), and back on
+  var paTok = issueSession_('U-A9', 'Admin', 'STF-A9', undefined, { pa: Date.now() });
+  o.offNoPin = code(call('setConfigVal', { key: 'PinForMoney', value: 'off' }, A));
+  o.offWithPin = code(call('setConfigVal', { key: 'PinForMoney', value: 'off' }, paTok));
+  o.offSchoolCfg = code(call('setSchoolConfig', { values: { PinForMoney: 'off' } }, paTok));
+  _configCache = null; try { CacheService.getScriptCache().removeAll(['cfg']); } catch (e) {}
+  o.offStillOn = pinFeatureOn_();
+  setConfigValue_('PinForMoney', 'off');      // Orvia, server-side
+  _configCache = null; try { CacheService.getScriptCache().removeAll(['cfg']); } catch (e) {}
+  o.offNow = pinFeatureOn_();
+  o.offSlip = code(call('confirmSlip', { slipId: 'SL-X' }, A));
+  o.offSalary = code(call('saveStaff', { staffId: 'STF-T9', data: { BaseSalary: 15000 } }, A));
+  o.offStatus = call('pinStatus', {}, A).d.enabled;
+  o.offTeacher = code(call('confirmSlip', { slipId: 'SL-X' }, T));
+  o.backOnSchool = code(call('setConfigVal', { key: 'PinForMoney', value: 'on' }, A));
+  setConfigValue_('PinForMoney', 'ON');        // Orvia switches it back
+  _configCache = null; try { CacheService.getScriptCache().removeAll(['cfg']); } catch (e) {}
+  o.backOnSlip = code(call('confirmSlip', { slipId: 'SL-X' }, A));
+  o.backOnStatus = call('pinStatus', {}, A).d.enabled;
+  setConfigValue_('PinForMoney', ' Off '); _configCache = null; try { CacheService.getScriptCache().removeAll(['cfg']); } catch (e) {}
+  o.offLoose = pinFeatureOn_();
+  setConfigValue_('PinForMoney', 'of'); _configCache = null; try { CacheService.getScriptCache().removeAll(['cfg']); } catch (e) {}
+  o.typoStaysOn = pinFeatureOn_();
+  setConfigValue_('PinForMoney', ''); _configCache = null; try { CacheService.getScriptCache().removeAll(['cfg']); } catch (e) {}
+  o.blankOn = pinFeatureOn_();
   // 7 — sessions
   o.ttl = { Parent: sessionTtlFor_('Parent'), Teacher: sessionTtlFor_('Teacher'), Admin: sessionTtlFor_('Admin'), Observer: sessionTtlFor_('Observer'), Leader: sessionTtlFor_('Leader'), guest: sessionTtlFor_('guest') };
   var now = Date.now(), day = 24 * 3600 * 1000;
@@ -180,6 +205,23 @@ C('...หลังรีเซ็ต ต้องตั้งใหม่', res.
 C('ครูเรียก pinSet', res.teacherPinSet, 'NO_PERMISSION');
 ok_('บันทึกตรวจสอบ HR: ตั้ง · ผิด · ล็อก · เปลี่ยน · รีเซ็ต  → ' + [...new Set(res.audit)].join(' '),
   ['PIN_SET', 'PIN_WRONG', 'PIN_LOCKED', 'PIN_OK', 'PIN_CHANGED', 'PIN_RESET'].every(a => res.audit.indexOf(a) >= 0));
+
+console.log('\n6b) 🎛️ ปิด PIN รายโรงเรียน (SCHOOL_CONFIG PinForMoney) — โค้ดยังอยู่ เปิดกลับได้');
+C('🔴 แอดมินโรงเรียนปิดเอง (ไม่มี PIN) → ไม่ได้', res.offNoPin, 'PIN_REQUIRED');
+C('🔴 แอดมินโรงเรียนปิดเอง (ยืนยัน PIN แล้ว) → ไม่อยู่ใน whitelist', res.offWithPin, 'BAD_INPUT');
+C('🔴 ผ่าน setSchoolConfig → ถูกข้ามเงียบ ๆ', res.offSchoolCfg, 'OK');
+C('...ทั้งหมดนั้นแล้ว PIN ยังเปิดอยู่จริง', res.offStillOn, true);
+C('Orvia ปิดฝั่งเซิร์ฟเวอร์ → ปิดแล้วจริง', res.offNow, false);
+ok_('ปิดแล้ว: ยืนยันสลิปไม่ถาม PIN  → ' + res.offSlip, res.offSlip !== 'PIN_REQUIRED');
+ok_('ปิดแล้ว: แก้เงินเดือนไม่ถาม PIN  → ' + res.offSalary, res.offSalary !== 'PIN_REQUIRED');
+C('ปิดแล้ว: pinStatus บอกแอป enabled=false', res.offStatus, false);
+C('ปิดแล้ว: ครูยังทำรายการเงินไม่ได้ (สิทธิ์ไม่เกี่ยวกับ PIN)', res.offTeacher, 'NO_PERMISSION');
+C('แอดมินโรงเรียนเปิดเองก็ไม่ได้ (Orvia เป็นคนคุม)', res.backOnSchool, 'BAD_INPUT');
+C('...เปิดแล้วถาม PIN อีก', res.backOnSlip, 'PIN_REQUIRED');
+C('...pinStatus enabled=true', res.backOnStatus, true);
+C('" Off " (เว้นวรรค/ตัวใหญ่) = ปิด', res.offLoose, false);
+C('พิมพ์ผิด "of" → ยังเปิด (ผิดแล้วปลอดภัย)', res.typoStaysOn, true);
+C('ค่าว่าง → เปิด (โรงเรียนใหม่ได้ PIN เสมอ)', res.blankOn, true);
 
 console.log('\n7) session 90 วัน · ต่ออายุวันละครั้ง');
 const D90 = 90 * 24 * 3600;

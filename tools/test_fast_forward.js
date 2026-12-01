@@ -17,6 +17,8 @@
  *   6  a write refused READ_ONLY_HOST (nothing saved) → sent to GAS exactly once
  *   7  🔴 a batch where the host already SAVED a write: that write is never sent again
  *   8  BUSY / WRITE_GUARD are not forwarded — GAS shares the lock and the rule, it would say the same
+ *   9  🔴 a replay-safe WRITE (parentCheckin) waits out the host's 25s write lock (32s) instead of the
+ *      15s read cut-off that called a lock wait "host down" and re-queued it on Apps Script (2026-12-01)
  */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -46,7 +48,7 @@ function boot(opts) {
   const mkStore = () => ({ getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); },
     removeItem: k => { delete store[k]; }, key: i => Object.keys(store)[i], get length() { return Object.keys(store).length; } });
   const ctx = {
-    console, setTimeout, clearTimeout, clearInterval, Promise, JSON, Math, Date, Object, Array, String, Number, isFinite,
+    AbortController: opts.delays ? AbortController : undefined, console, setTimeout: opts.delays ? (fn, ms, ...a) => { opts.delays.push(ms); return setTimeout(fn, ms, ...a); } : setTimeout, clearTimeout, clearInterval, Promise, JSON, Math, Date, Object, Array, String, Number, isFinite,
     setInterval: () => 0, Blob: function () {},
     localStorage: mkStore(), sessionStorage: mkStore(),
     navigator: { userAgent: 'Mozilla/5.0 (iPhone)', connection: { effectiveType: '4g' }, sendBeacon: null, maxTouchPoints: 5 },
@@ -185,6 +187,15 @@ for (const code of ['BUSY', 'WRITE_GUARD', 'READ_ONLY']) {
   let err = null;
   await t.api('addComment', { text: 'x' }).catch(e => { err = e; });
   eq(code + ' → ถึงหน้าจอ ไม่ส่งไป Apps Script', [err && err.code, t.sent.gas.length], [code, 0]);
+}
+
+console.log('\n9) 🔴 การเขียนที่ส่งซ้ำได้รอพ้นล็อกของโฮสต์ (25s) — ไม่ตัดที่ 15s แล้วตีว่าโฮสต์ล่ม (2026-12-01 08:13)');
+for (const [a, want] of [['parentCheckin', 32000], ['staffStudentCheckin', 32000], ['classList', 15000]]) {
+  const delays = [];
+  const t = boot({ pilot: HOST, delays, addFast: [a] });
+  await t.api(a, {});
+  const long = delays.filter(d => d >= 10000);
+  ok_(a + ' → ตัดที่ ' + want + 'ms  (ตั้งเวลา: ' + long.join(',') + ')', long.indexOf(want) >= 0 && (want === 15000 || long.indexOf(15000) < 0));
 }
 
 await settle();

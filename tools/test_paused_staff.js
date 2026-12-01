@@ -88,8 +88,8 @@ console.log('\n2) ...proved over the wire, on the live route');
         LinkedID: id, Status: 'ACTIVE' });
     };
     // Esther's real shape: last working day yesterday, on leave from today until December
-    add('STF-PAUSE', 'เอสเธอร์', d(0), '2026-12-01');
-    add('STF-SOON',  'จะลา',     d(3), '2026-12-01');   // a pause booked, not started
+    add('STF-PAUSE', 'เอสเธอร์', d(0), d(60));
+    add('STF-SOON',  'จะลา',     d(3), d(60));   // a pause booked, not started
     add('STF-BACK',  'กลับแล้ว', '2026-08-01', d(0));   // PauseTo is TODAY → back at work today
     add('STF-OK',    'ปกติ',     '', '');
     /* THE GATES ARE DORMANT UNLESS SESSIONS ARE ENFORCED — applyIdentity_ returns on its first line

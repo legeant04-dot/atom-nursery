@@ -60,7 +60,17 @@
   let _busyN = 0, _busyEl = null, _busyFail = false, _busyOkT = null;
   function _busyEnsure(){ if(!_busyEl){ _busyEl=document.createElement('div'); _busyEl.id='busyOverlay';
       _busyEl.innerHTML='<div class="busy-box"><div class="busy-spin"></div><div class="busy-check">✓</div><div class="busy-txt"></div></div>';
+      if(_busySusp>0) _busyEl.classList.add('susp');
       document.body.appendChild(_busyEl); } return _busyEl; }
+  /* 🔴 THE SAVE IS WAITING ON A QUESTION — LET THE PERSON ANSWER IT (ผอ. 2026-12-01 08:13).
+   * confirmSlip raised "ระบบกำลังดำเนินการ" (pointer-events blocked), the server answered PIN_REQUIRED,
+   * and api.js asked for the PIN — UNDER the overlay, because the save that raised it is still the one
+   * in flight (it is repeated once the PIN is right). The PIN could be typed (the box had focus) but
+   * ยืนยัน could not be tapped. While a prompt is open the overlay steps aside; the prompt's own button
+   * is the double-tap guard meanwhile, and the overlay comes back the moment the prompt closes. */
+  let _busySusp = 0;
+  window.__busySuspend = on => { _busySusp = Math.max(0, _busySusp + (on ? 1 : -1));
+    if (_busyEl) _busyEl.classList.toggle('susp', _busySusp > 0); };
   function _busyShow(){ if(++_busyN!==1) return; clearTimeout(_busyOkT); const el=_busyEnsure();
     el.classList.remove('ok'); el.querySelector('.busy-txt').textContent=_busyTxt(); el.classList.add('on'); }
   // On the LAST in-flight mutation finishing: flash a green ✓ "สำเร็จ" for feedback (unless something failed),
@@ -2643,10 +2653,15 @@
     let st;
     try { st = await api('pinStatus', {}); } catch (e) { err(e); return false; }
     if (st && st.locked) { toast((EN() ? 'PIN locked — try again in ' : 'PIN ถูกล็อก — ลองใหม่ในอีก ') + (st.lockedMinutes || 15) + (EN() ? ' min' : ' นาที')); return false; }
+    // switched off for this school (SCHOOL_CONFIG PinForMoney=off): the server no longer asks, so a
+    // PIN_REQUIRED here is stale — repeating the call is the right answer, not a prompt
+    if (st && st.enabled === false) return true;
     const first = !(st && st.hasPin);
+    if (window.__busySuspend) window.__busySuspend(true);
     return new Promise(resolve => {
       let done = false;
-      const finish = ok => { if (done) return; done = true; try { m.remove(); } catch (x) {} resolve(ok); };
+      const finish = ok => { if (done) return; done = true; try { m.remove(); } catch (x) {}
+        if (window.__busySuspend) window.__busySuspend(false); resolve(ok); };
       const m = modal(`<h3>🔐 ${first ? (EN() ? 'Set your PIN for money' : 'ตั้งรหัส PIN สำหรับรายการเงิน') : (EN() ? 'Confirm your PIN' : 'ยืนยันรหัส PIN')}</h3>
         <p class="muted" style="font-size:var(--fs-1)">${first
           ? (EN() ? 'Money actions ask for your own 6-digit PIN once every 12 hours on each device. Nobody else can read it — not even other admins.'
@@ -2663,13 +2678,14 @@
         const a = pinVal(m, 'pin1');
         if (a.length !== 6) { msg(EN() ? 'PIN must be 6 digits' : 'PIN ต้องเป็นตัวเลข 6 หลัก'); return; }
         if (first && a !== pinVal(m, 'pin2')) { msg(EN() ? 'The two PINs differ' : 'PIN สองช่องไม่ตรงกัน'); return; }
-        const b = m.querySelector('#pinOk'); b.disabled = true;
+        const b = m.querySelector('#pinOk'); if (b.disabled) return; b.disabled = true;
+        const bTxt = b.textContent; b.textContent = EN() ? 'Checking…' : 'กำลังตรวจสอบ…';
         try {
           const r = await api(first ? 'pinSet' : 'pinVerify', { pin: a });
           if (r && r.token && window.__atomSetSession) __atomSetSession(r.token);
           finish(true);
         } catch (e) {
-          b.disabled = false;
+          b.disabled = false; b.textContent = bTxt;
           const box = m.querySelector('#pin1'); if (box) { box.value = ''; box.focus(); }
           msg((e && e.message) || String(e));
           if (e && e.code === 'PIN_LOCKED') setTimeout(() => finish(false), 1800);
@@ -2685,6 +2701,7 @@
    * the admin has no profile screen of their own. Forgotten → another admin resets it from the staff record. */
   window.PIN_CHANGE = async () => {
     let st; try { st = await api('pinStatus', {}); } catch (e) { err(e); return; }
+    if (st && st.enabled === false) { toast(EN() ? 'The money PIN is switched off for this school' : 'โรงเรียนนี้ปิดการใช้ PIN รายการเงินไว้'); return; }
     if (!(st && st.hasPin)) { if (await window.__atomPinPrompt()) confirmSaved(EN() ? 'PIN set' : 'ตั้ง PIN แล้ว'); return; }
     const m = modal(`<h3>🔐 ${EN() ? 'Change PIN' : 'เปลี่ยน PIN'}</h3>
       <p class="muted" style="font-size:var(--fs-1)">${EN()

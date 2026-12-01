@@ -171,7 +171,11 @@ console.log('\n4) 🪪 คนที่ไม่ต้องลงเวลา �
   eq('...ไม่สายด้วย (ไม่มีเวลาให้สาย)', [t2.lateDays, t2.lateMinutes], [0, 0]);
   /* CONTROL — the teacher who DOES clock in and has not, is still absent. Without this, "T2 has no
    * absences" would be satisfied just as well by code that never marks anybody absent. */
-  ok_('CONTROL: คนที่ต้องลงเวลาแต่ไม่ได้ลง ยังขึ้นว่าขาดตามเดิม', t1.absent > 0 && t1.present === 0);
+  /* 📅 On the FIRST working day of a month no day has ended yet, so nobody can be absent — the control
+   * then checks that (failed every 1st until 2026-12-01). Any other day it must find T1 absent. */
+  const ended = (d.requiredDates || []).filter(ds => ds < TODAY).length;
+  ok_('CONTROL: คนที่ต้องลงเวลาแต่ไม่ได้ลง ยังขึ้นว่าขาดตามเดิม (วันที่จบแล้ว ' + ended + ')',
+    t1.present === 0 && (ended > 0 ? t1.absent > 0 : t1.absent === 0));
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
