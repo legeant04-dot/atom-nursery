@@ -836,6 +836,10 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
    * — pg_sync เป็นการซิงก์ทางเดียวนอกเส้นทาง request โดยตั้งใจ (ดูหัวไฟล์ tools/pg_sync.js)
    * การเขียนจะย้ายมาตอนสัปดาห์ที่ 2 พร้อมกับที่ GAS เลิกอ่านชีต */
   const FAST_ACTIONS = {
+    /* 🔑 เข้าสู่ระบบด้วย LINE (2026-12-01) — บน Apps Script p50 13–20 วิ · โฮสต์ถาม LINE เองแล้วรัน handleAuth
+     * ตัวเดียวกัน (server/routes.js PORTED.auth · tools/test_fast_route_auth_live.js) · ส่งซ้ำได้ (RETRY_SAFE)
+     * LINE ติดต่อไม่ได้จากโฮสต์ → NOT_ON_FAST_HOST → Apps Script ตัดสินแทน · อยู่ใน batch → โฮสต์ไม่รัน ส่งต่อเช่นกัน */
+    auth: 1,
     // รายชื่อ/โครงของโรงเรียน — เปลี่ยนนาน ๆ ครั้ง และเป็นของที่ทุกหน้าจอขอ
     classList: 1, listStudents: 1, listStaff: 1, listParents: 1, listClasses: 1, listDepartments: 1,
     /* 🔴 `departments` กับ `staffGroups` เคยอยู่ตรงนี้ — **ไม่ใช่ route จริงทั้งคู่**
