@@ -52,7 +52,7 @@ const SEED = {
   STUDENTS: ['K1', 'K2', 'K3', 'K4', 'K5'].map(kid),
   ABSENCE_LOG: [3, 4, 5].map(d => ({ StudentID: 'K5', Date: '2026-11-0' + d, Type: 'ABSENT' })),
   LEAVE_REQUEST_STD: [9, 10, 11].map(d => ({ LeaveID: 'SL-' + d, StudentID: 'K5', Date: '2026-11-' + String(d).padStart(2, '0'), Status: 'APPROVED', Type: 'sick' })),
-  PAYROLL_CONFIG: [{ StaffID: 'STF-T', ChildThreshold: 3, ChildMultiplier: 300, DiligenceAttendanceAmount: 1000, Contribution: 200, SocialSecurityDeduct: 'YES' }],
+  PAYROLL_CONFIG: [{ StaffID: 'STF-T', EnableChildRate: 'true', ChildThreshold: 3, ChildMultiplier: 300, DiligenceAttendanceAmount: 1000, Contribution: 200, SocialSecurityDeduct: 'YES' }],
   PAYROLL: [pr('PR-0001', 'STF-T', '2026-10', { OTEvening: 100, Contribution: 200, SlipSent: 'YES', PaidDate: '2026-10-31' }),
     pr('PR-0002', 'STF-J', '2026-07', { Contribution: 200, ContributionEmployer: 200, PaidDate: '2026-07-31', SlipSent: 'YES' }),
     pr('PR-0003', 'STF-J', '2026-07', { GrossIncome: 0, NetPay: 0, BaseSalary: 0 }),

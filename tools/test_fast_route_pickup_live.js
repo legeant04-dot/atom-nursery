@@ -197,7 +197,7 @@ const norm = (name, rows) => rows.map(r => { const o = Object.assign({}, r); del
     r = await step('น้องดี (อัตรา 150) รับ 17:22', go('S04', 'OUT'), P4);
     { const o = await ot('S04');
       ok_('💰 Postgres: 22 นาที → 1 ชม. × 150 = 150 · UNPAID', Number(o.LateMinutes) === 22 && Number(o.Hours) === 1 && Number(o.FullAmount) === 150 && Number(o.Amount) === 150 && o.Status === 'UNPAID' && o.OTID === 'OT-20261110-S04');
-      ok_('...จด LINE 2 ข้อความ (ครู · แม่)', r.got.__line.length === 2); }
+      ok_('...จด LINE 1 ข้อความ (แม่ — รับกลับไม่แจ้งครูแล้ว ตั้งแต่ v519 · ผอ. 30 พ.ย.)', r.got.__line.length === 1); }
     at('2026-11-10', '19:01');
     r = await step('น้องไอ (ครึ่งวัน เลิก 12:00) รับ 19:01', go('S09', 'OUT'), P9);
     ok_('💰 421 นาที → 8 ชม. × 100 = 800', Number((await ot('S09')).Amount) === 800 && Number((await ot('S09')).Hours) === 8);
