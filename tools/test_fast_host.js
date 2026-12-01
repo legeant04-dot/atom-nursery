@@ -203,7 +203,7 @@ console.log('\n8) การสลับปลายทางฝั่ง client'
   eq('🔴 ไม่มี action ที่เขียนข้อมูลอยู่ในรายชื่อ', writes, []);
 
   /* และของที่ต้องใช้ Drive / LINE / trigger ต้องไม่หลุดเข้ามา เพราะโฮสต์ใหม่ยังไม่มี */
-  const NEEDS_GAS = ['uploadSlip', 'submitInjury', 'notifyBills', 'computePayroll', 'backupNow', 'auth', 'ping'];
+  const NEEDS_GAS = ['uploadSlip', 'submitInjury', 'notifyBills', 'computePayroll', 'backupNow', 'ping'];   // auth: on the host since 2026-12-01 (PORTED.auth · test_fast_route_auth_live)
   eq('ของที่ต้องใช้ Apps Script ไม่อยู่ในรายชื่อ', NEEDS_GAS.filter(n => names.indexOf(n) >= 0), []);
 }
 

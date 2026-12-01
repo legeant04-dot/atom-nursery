@@ -139,6 +139,26 @@ async function auditClosed_(tenant, list) {
   finally { if (h) h.release(bad); }
 }
 
+/* ── 🔑 SIGN-IN: ASK LINE WHO THIS TOKEN BELONGS TO (2026-12-01) ─────────────────────────────────
+ * Src/Line.gs verifyLineAccessToken_, the same endpoint and the same reading of it: 200 → the profile,
+ * anything else → not verified (handleAuth then answers INVALID_TOKEN, exactly as Apps Script does).
+ * A network failure or a timeout is NOT "invalid" — that would sign a real person out because LINE was
+ * slow — so it answers `down` and the app asks Apps Script instead (NOT_ON_FAST_HOST).
+ * `LINE_PROFILE_FETCH` is replaceable for the tests only; nothing in production sets it. */
+const LINE_PROFILE_API = 'https://api.line.me/v2/profile';
+let lineProfileFetch = (tok) => fetch(LINE_PROFILE_API, { headers: { Authorization: 'Bearer ' + tok }, signal: AbortSignal.timeout(6000) });
+async function lineProfileOf(tok) {
+  try {
+    const r = await lineProfileFetch(tok);
+    if (r.status >= 500 || r.status === 429) return { down: true };
+    if (r.status !== 200) return { profile: null };
+    const p = JSON.parse(await r.text());
+    if (!p || !p.userId) return { profile: null };
+    return { profile: { userId: p.userId, displayName: p.displayName, pictureUrl: p.pictureUrl } };
+  } catch (e) { return { down: true }; }
+}
+const notHere = (res, action, why) => reply(res, action, { ok: false, error: { code: 'NOT_ON_FAST_HOST', message: why } });
+
 async function handle(req, res, body) {
   const t0 = Date.now();
   let msg;
@@ -151,9 +171,29 @@ async function handle(req, res, body) {
   /* ── ใครเป็นคนถาม ──────────────────────────────────────────────────────────────────
    * 🔴 ตรวจก่อนแตะฐานข้อมูล · ~1ms และไม่ต้องคิวรีอะไรเลย
    * ดู server/session.js ว่าทำไมถึงเป็นแบบนี้ได้ */
-  const sess = verifySession(msg.token, SECRET);
+  let sess = verifySession(msg.token, SECRET);
 
-  /* ทุกคำขอต้องมี session — action สาธารณะของ GAS (auth · lineExchange …) ยังทำบน Apps Script
+  /* 🔑 THE ONE PUBLIC DOOR HERE: `auth`, on its own (never inside a batch), with a LINE token.
+   * Whatever token came with it is ignored — a sign-in decides identity from LINE alone, as on Apps Script.
+   * Every other public action (lineExchange, Google …) still goes to Apps Script. */
+  let authCtx = null;
+  if (action === 'auth') {
+    if (!TENANT || !SECRET) return notHere(res, action, 'host has no tenant/secret for sign-in');
+    if (!payload.accessToken) {
+      /* the ROUTES.auth rule (Code.gs): a LINE UID alone is a claim, not a proof */
+      return reply(res, action, { ok: false, error: { code: 'NO_IDENTITY', message: 'ต้องเข้าสู่ระบบผ่าน LINE หรือ Google' } });
+    }
+    const lp = await lineProfileOf(String(payload.accessToken));
+    if (lp.down) return notHere(res, action, 'LINE could not be reached from the host');
+    /* 🔴 LINE does not know this token: answered here, before the database is touched — handleAuth's own
+     * first refusal, same code and words. A stranger posting junk tokens costs one call to LINE, no reads. */
+    if (!lp.profile) return reply(res, action, { ok: false, error: { code: 'INVALID_TOKEN', message: 'LINE access token ไม่ถูกต้องหรือหมดอายุ' } });
+    authCtx = { lineToken: String(payload.accessToken), lineProfile: lp.profile, secret: SECRET };
+    delete payload.lineUid;
+    sess = { uid: '', role: 'signing-in', linkedId: '' };      // no exp → never renewed, never an Observer
+  }
+
+  /* ทุกคำขออื่นต้องมี session — action สาธารณะของ GAS (lineExchange · google …) ยังทำบน Apps Script
    * เท่านั้น · เข้มกว่าของจริง และเป็นด้านที่ถูกต้องที่จะผิด · ด่านที่เหลือทั้งหมดอยู่ใน server/gate.js */
   if (!sess) return reply(res, action, { ok: false, error: { code: 'NO_SESSION', message: 'ต้องเข้าสู่ระบบใหม่' } });
 
@@ -252,6 +292,14 @@ async function handle(req, res, body) {
         if (a === 'batch' || GATE.isClosed(a)) return err('UNKNOWN_ACTION', 'ไม่รู้จัก action: ' + a);
         if (isObs && GATE.isMutating(a) && a !== OWN_SESSION) return err('READ_ONLY', GATE.observerMessage());
         if (frozen && GATE.isMutating(a)) return err('WRITE_FROZEN', WRITE_FROZEN_MSG);
+        /* 🔑 a sign-in has no session to stamp — it is the step that makes one (authCtx above) */
+        if (authCtx && !isBatch && a === 'auth') {
+          try { return { ok: true, data: ROUTES_PORT.run(a, (c && c.payload) || {}, raw, H, M.config, routeWrites, lineOut, authCtx) }; }
+          catch (e) {
+            if (e && e.keptOnRefusal) keptOnRefusal.add(ci);           // LOGIN_DENIED_* stays, as on Apps Script
+            return err((e && (e.apiCode || e.code)) || 'INTERNAL', (e && e.message) || String(e));
+          }
+        }
         let pl;
         try { pl = GATE.identity(a, (c && c.payload) || {}, sess, M); }
         catch (e) { return err((e && (e.apiCode || e.code)) || 'INTERNAL', (e && e.message) || String(e)); }
@@ -295,7 +343,7 @@ async function handle(req, res, body) {
         return { refused: { ok: false, error: Object.assign({ code, message }, extra || {}) }, t };
       };
       const writers = calls.map((c, i) => ({ a: String((c && c.action) || ''), r: results[i], i }))
-        .filter(x => GATE.isMutating(x.a) && (x.r.ok || keptOnRefusal.has(x.i)));
+        .filter(x => (GATE.isMutating(x.a) || (authCtx && x.a === 'auth')) && (x.r.ok || keptOnRefusal.has(x.i)));
       /* a ported Code.gs route is governed by its own declaration in server/routes.js (enforced as it runs) */
       const routeDeclared = a => ROUTES_PORT.has(a) && ROUTES_PORT.writes(a);
       const notProven = writers.filter(x => !WRITE_PROVEN[x.a] && !routeDeclared(x.a)).map(x => x.a);
@@ -440,7 +488,9 @@ if (require.main === module) {
   server.listen(PORT, () => console.log('atom-fast-host :' + PORT + '  tenant=' + (TENANT || '(จาก token)')));
 }
 
-module.exports = { server, handle, corsFor, ALLOWED_ORIGINS };
+module.exports = { server, handle, corsFor, ALLOWED_ORIGINS,
+  /** tests only — replace the call to LINE's profile endpoint */
+  __setLineProfileFetch: f => { lineProfileFetch = f; } };
 
 /* ═══════════════════════════════════════════════════════════════════════════════════════════
  * 🔴 ยังไม่ครบ — รายการนี้คือหนี้ที่รู้ตัว ไม่ใช่ของที่ลืม

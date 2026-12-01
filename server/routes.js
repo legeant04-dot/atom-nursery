@@ -47,6 +47,18 @@ const PAYROLL_COLS_ = ['StaffID', 'Month', 'BaseSalary', 'DiligenceAttendance', 
   'LeaveDays', 'LeaveLimit', 'LeaveExceeds', 'PauseSalaryMode', 'PauseFrom', 'PauseTo', 'PauseReason',
   'GeneratedDate', 'GeneratedBy', 'Approved', 'ApprovedBy', 'ApprovedAt', 'PayrollID'];
 const PORTED = {
+  /* 🔑 SIGN-IN (2026-12-01). On Apps Script a login took p50 13–20 s — the platform, not the work: LINE says
+   * who the token belongs to in ~0.3 s. Auth.gs's handleAuth runs here unchanged. Three things are supplied
+   * by the host instead of Apps Script (run() `ext`, server/host.js authCtx):
+   *   · verifyLineAccessToken_ — LINE's profile endpoint is asked by the HOST, asynchronously, before this
+   *     synchronous sandbox runs; the sandbox only gets the answer for THAT exact token (null otherwise)
+   *   · the session signature — issueSession_ with the same SESSION_SECRET (the gate.js renew shims)
+   *   · nothing else: a lineUid without a LINE token is refused by the host before it gets here (the
+   *     ROUTES.auth wrapper's rule — handleAuth's test fallback must never be reachable from outside)
+   * Writes: the audit row (always — LOGIN / LOGIN_GUEST_UNREGISTERED / LOGIN_DENIED_*), and a parent's LINE
+   * picture when it changed. The parent's home core rides back through the engine, as on Apps Script. */
+  auth: { fn: 'handleAuth', reads: ['USERS', 'PARENTS', 'STAFF', 'USER_LINKS', 'STUDENTS', 'STUDENT_TERMS'],
+    writes: { PARENTS: ['LinePictureUrl'] }, signsIn: true, keepOnRefusal: ['AUDIT_LOG'] },   // LOGIN_DENIED_* is written before the refusal, as on Apps Script
   // the 🔔 bell — Admin inbox · a staff member's inbox · a family's inbox (src/Notify.gs)
   notifications: { fn: 'handleNotifications', reads: ['ADMIN_INBOX', 'PARENTS', 'USER_LINKS', 'APPLICATIONS'] },
   // ...and "mark as read": the same three audiences, the same three sheets, one cell (Read = 'YES')
@@ -480,9 +492,12 @@ const FAKE_DATE = '(function (ms) { var R = Date; function F(a, b, c, d, e, f, g
   ' if (!(this instanceof F)) return new R(ms).toString();' +
   ' return n === 0 ? new R(ms) : n === 1 ? new R(a) : new R(a, b, n > 2 ? c : 1, d || 0, e || 0, f || 0, g || 0); }' +
   ' F.prototype = R.prototype; F.now = function () { return ms; }; F.parse = R.parse; F.UTC = R.UTC; Date = F; })';
-function run(action, payload, raw, H, config, sink, line) {
+function run(action, payload, raw, H, config, sink, line, ext) {
   const def = PORTED[action];
   if (!def) throw new Error('routes: ' + action + ' is not ported');
+  if (def.signsIn && !(ext && ext.secret && 'lineProfile' in ext && ext.lineToken)) {
+    const e = new Error('routes: ' + action + ' needs the host-verified LINE profile and the session secret'); e.apiCode = 'NOT_ON_FAST_HOST'; throw e;
+  }
   /* 🔴 Apps Script's code reads the hour and the weekday with Date.getHours()/getDay(), in Asia/Bangkok.
    * On a clock that is not UTC+7 the same code answers differently — lateness, OT and "is the school shut"
    * — and nothing would look wrong. So a host on any other clock does not run a ported route at all: the
@@ -631,6 +646,22 @@ function run(action, payload, raw, H, config, sink, line) {
     if (missing.length) breach('routes: ' + nameOf(s) + ' has no column ' + missing.join(',') + ' in Postgres');
   };
   b.Utilities = { formatDate };
+  if (def.signsIn) {
+    /* the two signature calls issueSession_ makes — byte-for-byte Apps Script's (the gate.js renew shims,
+     * proven against Auth.gs verifySession_ by test_pin §8) — and the secret the host already holds */
+    b.Utilities.base64EncodeWebSafe = v => (Array.isArray(v) ? Buffer.from(v.map(x => x & 255)) : Buffer.from(String(v), 'utf8'))
+      .toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
+    b.Utilities.computeHmacSha256Signature = (v, k) => Array.from(require('crypto').createHmac('sha256', String(k)).update(String(v), 'utf8').digest())
+      .map(x => (x > 127 ? x - 256 : x));
+    b.sessionSecret_ = () => ext.secret;
+    /* 🔴 ONLY the token the host asked LINE about gets its profile — any other string is "not verified" */
+    b.verifyLineAccessToken_ = tok => (tok && String(tok) === String(ext.lineToken) && ext.lineProfile) ? clone(ext.lineProfile) : null;
+  } else {
+    /* set on EVERY run: resetBox keeps a load-time function as it last was, so a sign-in's secret must not
+     * outlive its own call — no other route may mint a session or vouch for a LINE token */
+    b.sessionSecret_ = refuseWrite('sessionSecret_');
+    b.verifyLineAccessToken_ = refuseWrite('verifyLineAccessToken_');
+  }
   /* 🔴 A FULL BACKUP OF BOTH WORKBOOKS (src/Backup.gs) is Apps Script's — contributionReset and deletePayrollRow
    * take one before they change a figure. Refused here, so the whole call goes to Apps Script, backup first. */
   b.dailyBackup = refuseWrite('dailyBackup');
