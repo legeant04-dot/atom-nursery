@@ -1367,7 +1367,8 @@ var PIN_MONEY_CONFIG_KEYS_ = {
   OTRatePerHour: 1, OTGraceMinutes: 1, OTRoundUpMinutes: 1, StaffOTHourlyRate: 1, LateGraceMinutes: 1,
   DefaultCheckInTime: 1, DefaultCheckOutTime: 1, BigCleaningAmount: 1, ParentPrepayEnabled: 1, RequireSalarySlip: 1,
   ContributionMatchRate: 1, DiligenceAttendanceAmount: 1, DiligenceFacebookAmount: 1, TrainingCertRate: 1,
-  TrainingCertMaxPerMonth: 1, SocialSecurityRate: 1, SocialSecurityMax: 1, AbsenceRateExcludeDays: 1, HolidayCareFee: 1
+  TrainingCertMaxPerMonth: 1, SocialSecurityRate: 1, SocialSecurityMax: 1, AbsenceRateExcludeDays: 1, HolidayCareFee: 1,
+  PinForMoney: 1
 };
 var PIN_MONEY_STAFF_FIELDS_ = ['BaseSalary', 'BankName', 'BankAccount', 'ContributionOpening', 'ContributionAccum',
   'ContributionLocked', 'NoPayroll', 'PauseSalaryMode', 'PauseSalaryAmount'];
@@ -1401,8 +1402,22 @@ function pinRequiredFor_(action, payload) {
   }
   return false;
 }
+/* 🎛️ A FEATURE THE SCHOOL MAY NOT WANT, SWITCHED PER SCHOOL — NOT DELETED (2026-12-01).
+ * ผอ.: one person does all the money work, so a PIN every 12 hours protects nothing and costs a step.
+ * SCHOOL_CONFIG `PinForMoney` = 'off' turns the gate off for that school only; anything else (or no row)
+ * keeps it ON, so a new school and a typo both stay protected. The code, the PIN rows and the routes all
+ * stay: switching it back on needs no deploy and every admin's PIN still works.
+ * 🔴 WHO MAY FLIP IT: Orvia, not the school. It is deliberately NOT on the setConfigVal / setSchoolConfig
+ * whitelists (Staff.gs), so no admin screen or crafted request can switch their own PIN off; it is set
+ * server-side (setConfigValue_ / the tenant's school_config row). Also listed in PIN_MONEY_CONFIG_KEYS_
+ * so that, if it is ever whitelisted, turning it off still needs the PIN. The first switch of the Orvia
+ * per-school feature control. */
+function pinFeatureOn_() {
+  return String(getConfig_('PinForMoney', 'on')).trim().toLowerCase() !== 'off';
+}
 /** Throw PIN_REQUIRED unless this admin confirmed their PIN within PIN_CONFIRM_MS_ (on this device). */
 function pinGate_(action, payload, sess) {
+  if (!pinFeatureOn_()) return;
   if (!pinRequiredFor_(action, payload)) return;
   var pa = Number(sess && sess.pa) || 0, now = Date.now();
   if (pa > 0 && pa <= now + 60000 && now - pa < PIN_CONFIRM_MS_) return;

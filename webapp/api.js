@@ -348,6 +348,12 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
   const FAST_PILOT_RE = /^https:\/\/atom-fast-120486339414\.asia-southeast1\.run\.app\/?$/;
   const FAST_DOWN_MS = 5 * 60000;
   const FAST_READ_TIMEOUT = 15000;     // p50 ของโฮสต์ ~0.13 วินาที · เกินนี้ถาม GAS ดีกว่ารอ
+  /* 🔴 การเขียนที่ส่งซ้ำได้ (เช็คอิน · สมุดบันทึก) ต้องรอนานกว่าล็อกการเขียนของโฮสต์ (lock_timeout 25s
+   * ใน server/host.js) — 2026-12-01 08:13–08:19: ผู้ปกครองกดเช็คอินขณะมีการบันทึกอื่นถือล็อกอยู่
+   * โฮสต์กำลังรอล็อกตามปกติ แต่แอปตัดที่ 15 วินาที ตีว่า "โฮสต์ล่ม" (ไม่ใช้เส้นเร็ว 5 นาที) แล้วส่งซ้ำไป
+   * Apps Script ซึ่งต้องรอล็อกตัวเดียวกัน *อีกสองชั้น* → BUSY ที่ 31–49 วินาที ×7 และไปแย่งคิวกับ
+   * การยืนยันสลิปของแอดมิน · การรอล็อกไม่ใช่โฮสต์เสีย: รอให้พ้น 25s แล้วโฮสต์จะตอบเอง (สำเร็จ หรือ BUSY) */
+  const FAST_WRITE_WAIT = 32000;
   let _fastDownUntil = 0;
   function fastUrl() {
     if (Date.now() < _fastDownUntil) return '';
@@ -390,7 +396,11 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
     const read = canRepeat(body);
     const ac = (typeof AbortController !== 'undefined') ? new AbortController() : null;
     let timedOut = false;
-    const killer = ac ? setTimeout(() => { timedOut = true; try { ac.abort(); } catch (x) {} }, read ? FAST_READ_TIMEOUT : REQ_TIMEOUT) : null;
+    const pureRead = asked === 'batch'
+      ? (((body.payload || {}).calls) || []).every(c => RETRY_SAFE(c.action))
+      : RETRY_SAFE(asked);
+    const killer = ac ? setTimeout(() => { timedOut = true; try { ac.abort(); } catch (x) {} },
+      pureRead ? FAST_READ_TIMEOUT : read ? FAST_WRITE_WAIT : REQ_TIMEOUT) : null;
     let j = null, status = 0;
     try {
       const r = await fetch(url, Object.assign({ method: 'POST', body: payload }, ac ? { signal: ac.signal } : {}));

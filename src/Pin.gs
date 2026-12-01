@@ -83,7 +83,8 @@ function handlePinStatus(p) {
   var row = pinRow_(pinSheet_(), key);
   var pa = Number(p.__pa) || 0;
   var until = pa ? pa + PIN_CONFIRM_MS_ : 0;
-  return { hasPin: !!(row && row.PinHash), locked: pinLockedFor_(row) > 0, lockedMinutes: pinLockedFor_(row),
+  return { enabled: (typeof pinFeatureOn_ === 'function') ? pinFeatureOn_() : true,
+           hasPin: !!(row && row.PinHash), locked: pinLockedFor_(row) > 0, lockedMinutes: pinLockedFor_(row),
            confirmedUntil: until > Date.now() ? until : 0 };
 }
 
