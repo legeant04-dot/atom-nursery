@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.522'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.523'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -2348,23 +2348,36 @@
       applyLangNow();
     }catch(e){ err(e); }
   };
-  let _lineWebReady = null;
-  function lineWebReady(){
-    if (_lineWebReady === null) {
-      _lineWebReady = false;
-      api('lineLoginReady', {}, { quiet: true }).then(r => { _lineWebReady = !!(r && r.ready);
-        /* ไม่มีปุ่มลอยให้สลับ hidden อีกแล้ว — LOGIN_HELP() อ่านค่านี้ตอนกดเปิด
-         * ถ้าแผงช่วยเหลือเปิดค้างอยู่พอดีตอนคำตอบมาถึง ให้วาดใหม่เพื่อไม่ให้แสดงของเก่า */
+  /* 🔴 THE ANSWER IS REMEMBERED ON THE DEVICE (2026-12-02).
+   *
+   * lineLoginReady is an Apps Script call: 11 s on average, 58 s worst, over the week before. On a
+   * cold start the answer was still `false` when the parent tapped — so preferBrowserLogin() said no,
+   * and a device that had ALREADY failed the hand-off was sent down it again. One iPhone reached
+   * fails=48 that way: the switch that should have moved it after two never once got its answer in
+   * time. The school's setting changes about never; last time's answer is a far better guess than
+   * "no", and the live ask still runs to correct it. */
+  const LINE_WEB_KEY = 'atom_line_web_ready';
+  let _lineWebReady = (() => { try { return localStorage.getItem(LINE_WEB_KEY) === '1' ? true : null; } catch (e) { return null; } })();
+  let _lineWebAsk = null, _lineWebAsked = false;
+  /** Ask the server (once per page) — resolves true/false; a failed ask resolves with what we had. */
+  function lineWebReadyAsk(){
+    if (!_lineWebAsk) {
+      _lineWebAsk = api('lineLoginReady', {}, { quiet: true }).then(r => {
+        _lineWebReady = !!(r && r.ready); _lineWebAsked = true;
+        try { localStorage.setItem(LINE_WEB_KEY, _lineWebReady ? '1' : '0'); } catch (e) {}
         if (document.querySelector('.modal .lgrow')) { const m=document.querySelector('.modal'); if(m){ m.remove(); LOGIN_HELP(); } }
-      })
-      /* A question we could not ask is not an answer of "no". Left as false, one failed ask — a
-       * blip, a request cancelled by the app going to the background — would hide the route for the
-       * rest of the session, on exactly the device that needs it. Back to "unknown" so the next
-       * render or tap asks again. */
-      .catch(() => { _lineWebReady = null; });
+        return _lineWebReady;
+      }).catch(() => { _lineWebAsk = null; return !!_lineWebReady; });
     }
-    return _lineWebReady;
+    return _lineWebAsk;
   }
+  function lineWebReady(){
+    if (!_lineWebAsked && !_lineWebAsk) lineWebReadyAsk();
+    return !!_lineWebReady;
+  }
+  /* (the old ask) A question we could not ask is not an answer of "no" — a failed ask leaves the
+   * remembered answer alone and the next render or tap asks again (lineWebReadyAsk's catch). The help
+   * panel is redrawn if it is open when the answer lands (ไม่มีปุ่มลอยให้สลับ hidden อีกแล้ว). */
   /* ---- SIGN IN WITH GOOGLE ------------------------------------------------------------------------
    *
    * The second key to the SAME door. The server resolves a Google account to the LineUID already on
@@ -2896,6 +2909,24 @@
        * else is untouched: the hand-off is one tap and no LINE password, and it works for almost
        * everybody (see the note on LIFF_FAILS). */
       if (preferBrowserLogin()) { LINE_BROWSER_LOGIN(); return; }
+      /* FAILED HERE BEFORE, AND THE SERVER HAS NOT ANSWERED YET — wait for it rather than guess. A
+       * guess of "no" is what sent one iPhone down the broken hand-off 48 times (see LINE_WEB_KEY).
+       * Bounded: if the answer does not come in 12 s the hand-off is tried, as before. */
+      if (liffFails() >= 2 && !_lineWebAsked) {
+        _liffBusy = true; signingInScreen();
+        Promise.race([lineWebReadyAsk(), new Promise(r => setTimeout(() => r(null), 12000))])
+          .then(() => { _liffBusy = false; if (preferBrowserLogin()) LINE_BROWSER_LOGIN(); else LIFF_HANDOFF_(); });
+        return;
+      }
+      LIFF_HANDOFF_();
+      return;
+    }
+    if (!CONFIG.DEMO_MODE) { toast(EN()?'Please open via LINE to sign in':'กรุณาเปิดผ่าน LINE เพื่อเข้าสู่ระบบ'); return; }
+    PROVIDER('LINE');
+  };
+  /** The LIFF hand-off itself: to LINE and (normally) back. Only reached from LIFF_LOGIN. */
+  function LIFF_HANDOFF_(){
+    {
       _liffBusy = true;
       signingInScreen();                            // the tap is acknowledged instantly, before any network
       setLiffPending(true);
@@ -2918,11 +2949,8 @@
           liff.login();                             // leaves the page; nothing after this runs
         })
         .catch(e => { if (e && e._handled) return; bail('⚠️ ' + ((e && e.message) || e)); });
-      return;
     }
-    if (!CONFIG.DEMO_MODE) { toast(EN()?'Please open via LINE to sign in':'กรุณาเปิดผ่าน LINE เพื่อเข้าสู่ระบบ'); return; }
-    PROVIDER('LINE');
-  };
+  }
   window.PROVIDER = (id) => { PENDING_PROVIDER = id; accountStage(); };
   // After a guest registers, re-auth to swap the limited guest token for a full Parent token
   // (so data screens work). No-op outside gas+LIFF.
@@ -2932,6 +2960,90 @@
     }
   };
 
+  /* ═══ 🔄 ทุกเครื่องต้องได้รุ่นล่าสุด (2026-12-02) ═══════════════════════════════════════════
+   *
+   * The service worker's update (index.html) only exists where there IS a service worker. On
+   * 01–02/12 the phones still running v1.516–1.521 were almost all iPhones opening the app inside
+   * LINE (pwa=0): LINE's browser keeps its own copy of index.html, has no service worker to replace
+   * it, and the old index keeps asking for the old app.js?v=NN. Nothing told it a release existed.
+   *
+   * So the app asks, itself: index.html fetched past every cache, its app.js?v=NN read, compared
+   * with what is running. Newer → drop our caches and load the page again under a new URL (?u=NN),
+   * which no cache on the phone has seen. Only:
+   *   · at boot (after the first paint) and when the app comes back to the front, at most every 5 min
+   *   · never mid-sign-in (LINE's ?code / a hand-off in flight) — reloading would lose it
+   *   · never while somebody is typing, a dialog is open, or a save is on screen — next resume instead
+   *   · ONCE per target per tab (sessionStorage): if the reload still runs the old build, it is
+   *     reported (updateStuck) instead of looping.
+   *   · when it cannot reload now, a bar says so with an อัปเดต button (bar())
+   * tools/test_version_gate.js pins all of that. */
+  (() => {
+    const RUN = Number((/(\d+)\s*$/.exec(APP_VERSION) || [])[1]) || 0;
+    const TRY_KEY = 'atom_upd_try';
+    try { const u = new URL(location.href);                 // the ?u=NN did its job — keep the URL clean
+      if (u.searchParams.has('u')) { u.searchParams.delete('u'); u.searchParams.delete('t'); history.replaceState(history.state, '', u.href); } } catch (e) {}
+    let last = 0, checking = false;
+    const midSignIn = () => { try { const q = new URLSearchParams(location.search || '');
+      return q.has('code') || q.has('liff.state') || _liffBusy || liffPending(); } catch (e) { return true; } };
+    const occupied = () => { const a = document.activeElement;
+      if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
+      if (_busyN > 0 || document.querySelector('.modal')) return true;
+      return false; };
+    async function latest(){
+      const u = new URL('index.html', location.href); u.searchParams.set('vc', String(Date.now()));
+      const r = await fetch(u.href, { cache: 'no-store', credentials: 'same-origin' });
+      if (!r.ok) return 0;
+      const m = /app\.js\?v=(\d+)/.exec(await r.text());
+      return m ? Number(m[1]) : 0;
+    }
+    async function check(force){
+      if (checking || !RUN || !/^https?:$/.test(location.protocol)) return;
+      if (!force && Date.now() - last < 5 * 60 * 1000) return;
+      checking = true; last = Date.now();
+      try {
+        const L = await latest();
+        if (!L || L <= RUN) return;
+        let tried = ''; try { tried = sessionStorage.getItem(TRY_KEY) || ''; } catch (e) {}
+        if (tried === String(L)) { try { window.__atomPerfErr && __atomPerfErr('updateStuck', RUN + '→' + L); } catch (e) {}
+          bar(L); return; }                                  // reloading did not do it — the person can try
+        if (midSignIn()) { last = 0; return; }               // not now — the next resume asks again
+        if (occupied()) { last = 0; bar(L); return; }        // ...and meanwhile say so, with a button
+        await go(L, 'update');
+      } catch (e) { /* offline / blocked: the app keeps running what it has */ }
+      finally { checking = false; }
+    }
+    /** Drop our caches and load the page under a URL no cache has seen. */
+    async function go(L, why){
+      try { sessionStorage.setItem(TRY_KEY, String(L)); } catch (e) {}
+      try { window.__atomPerfMark && __atomPerfMark(why, RUN + '→' + L, 0); } catch (e) {}
+      try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (e) {}
+      try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch (e) {}
+      const u = new URL(location.href); u.searchParams.set('u', String(L));
+      if (why === 'updateTap') u.searchParams.set('t', String(Date.now()));   // a second try must be a NEW url too
+      location.replace(u.href);
+    }
+    /* THE OTHER WAY TO HEAR ABOUT IT (ผอ. 2026-12-02): a bar with a button, for whenever the app
+     * cannot reload by itself — somebody is typing or saving, or it already reloaded and is still old.
+     * The tap is the person's own decision, so it goes even mid-form. Closed with × until next check. */
+    let _barFor = 0;
+    function bar(L){
+      if (_barFor === L && document.getElementById('updBar')) return;
+      _barFor = L;
+      const old = document.getElementById('updBar'); if (old) old.remove();
+      const en = typeof EN === 'function' && EN();
+      const el = document.createElement('div'); el.id = 'updBar'; el.setAttribute('role', 'status');
+      el.innerHTML = '<div class="ut"><b>' + (en ? 'Update available' : 'มีเวอร์ชันใหม่') + '</b><br><small>'
+        + (en ? 'Version 1.' + L + ' is ready' : 'เวอร์ชัน 1.' + L + ' พร้อมใช้งาน') + '</small></div>'
+        + '<button class="btn sm" type="button">' + (en ? 'Update' : 'อัปเดต') + '</button>'
+        + '<button class="ux" type="button" aria-label="' + (en ? 'Close' : 'ปิด') + '">×</button>';
+      el.querySelector('.btn').onclick = () => { el.querySelector('.btn').disabled = true; go(L, 'updateTap'); };
+      el.querySelector('.ux').onclick = () => el.remove();
+      document.body.appendChild(el);
+    }
+    window.__atomVersionCheck = check;                       // tests, and a manual nudge
+    setTimeout(() => check(true), 4000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(false); });
+  })();
   // ---- after provider: new vs existing user ----
   function accountStage(){ USER=null; AUTH_RENDER=accountStage; setHeader(); nav.hidden=true;
     app.innerHTML = `<div class="rolewrap"><img src="assets/logo.png" class="logo-lg" alt="logo"/>

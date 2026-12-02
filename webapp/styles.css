@@ -1201,3 +1201,13 @@ input::placeholder,textarea::placeholder{color:var(--ink-3);}
 /* a signature is ink on paper in both themes: a white sheet, dark ink (the canvas strokes rgb(20,30,60)) */
 .ap-sig{background:var(--paper,#fff);border:1px dashed var(--line);border-radius:10px;}
 .ap-req{color:var(--bad);font-style:normal;display:inline;}
+
+/* 🔄 แถบ "มีเวอร์ชันใหม่" (2026-12-02) — ขึ้นเมื่อแอปโหลดรุ่นใหม่เองไม่ได้ตอนนี้ (กำลังพิมพ์/บันทึก
+ * หรือโหลดแล้วยังค้างรุ่นเก่า) · กดอัปเดตได้เอง · อยู่เหนือหน้าต่าง (.modal 60) แต่ไม่บังการกด */
+#updBar{position:fixed;left:var(--sp-2);right:var(--sp-2);top:calc(env(safe-area-inset-top,0px) + var(--sp-2));z-index:70;
+  max-width:560px;margin:0 auto;background:var(--surface);color:var(--ink-1,inherit);border:1.5px solid var(--brand);
+  border-radius:14px;padding:var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3);display:flex;align-items:center;gap:var(--sp-2);
+  box-shadow:0 6px 20px rgba(0,0,0,.14);}
+#updBar .ut{flex:1;min-width:0;line-height:1.3;}
+#updBar .ut small{color:var(--ink-2);}
+#updBar .ux{border:none;background:transparent;font-size:var(--fs-4);line-height:1;padding:var(--sp-1) var(--sp-2);color:var(--ink-2);cursor:pointer;}
