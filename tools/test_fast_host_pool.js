@@ -17,6 +17,8 @@
  *      6  the database cannot be reached → acquire() THROWS (the request answers INTERNAL) — never process.exit
  *      7  size: PG_POOL_MAX (default 4, clamped 1..20) · allowExitOnIdle · an 'error' listener (else a
  *         dropped idle connection crashes node)
+ *      8  🔴 a connection dropped WHILE checked out (ECONNRESET) emits 'error' on the client, where the
+ *         pool's idle listener is not attached → its own listener; node survives, the client is destroyed
  *   B  the real host handle(), with acquire() stubbed
  *      8  a normal request releases clean · a request that throws releases bad · a closed route's audit
  *         releases its own · every acquire is released exactly once
@@ -31,8 +33,8 @@ const ROOT = path.join(__dirname, '..');
 
 /* ── a fake `pg` that records what happens to each physical connection ─────────────────────────── */
 let pools = [], nextId = 0, connectFails = false, tzFails = false;
-class FakeClient {
-  constructor() { this.id = ++nextId; this.sql = []; this.tx = 'I'; this.dead = false; this.destroyed = false; this.out = false; }
+class FakeClient extends require('events').EventEmitter {
+  constructor() { super(); this.id = ++nextId; this.sql = []; this.tx = 'I'; this.dead = false; this.destroyed = false; this.out = false; }
   async query(sql) {
     const s = String(sql); this.sql.push(s);
     if (this.dead) throw new Error('Connection terminated unexpectedly');
@@ -159,6 +161,25 @@ const LIB = require(path.join(ROOT, 'tools', 'pg_lib.js'));
   delete process.env.PG_POOL_MAX;
   const st = LIB.poolStats();
   ok_('poolStats บอกจำนวน (ไม่มีข้อมูลการเชื่อมต่อ)', st && typeof st.total === 'number' && !JSON.stringify(st).includes('pooler'));
+
+  console.log('\nA8) 🔴 การเชื่อมต่อถูกตัดระหว่างใช้งาน (ECONNRESET) → เครื่องไม่ดับ · ไม่ใช้ตัวนั้นซ้ำ');
+  const h12 = await LIB.acquire(); const c12 = h12.client;
+  ok_("การเชื่อมต่อที่ยืมออกไปมีตัวรับ 'error' ของตัวเอง", c12.listenerCount('error') === 1);
+  let crashed = null, logged2 = ''; const realLog2 = console.log; console.log = s => { logged2 += s; };
+  try { c12.emit('error', Object.assign(new Error('read ECONNRESET pw-fake'), { code: 'ECONNRESET' })); } catch (e) { crashed = e; }
+  console.log = realLog2;
+  ok_('emit error ระหว่างใช้งาน → ไม่ throw (node ไม่ดับ)', crashed === null);
+  ok_('...บันทึกโดยไม่พิมพ์รหัสผ่าน', /ECONNRESET/.test(logged2) && !/pw-fake/.test(logged2));
+  h12.release();                                         // the caller thinks it went fine
+  ok_('release() ปกติ → ตัวที่ขาดถูกทิ้ง ไม่กลับ pool', c12.destroyed === true && !pools[pools.length - 1].idle.includes(c12));
+  const h13 = await LIB.acquire(); h13.release(); const h14 = await LIB.acquire();
+  ok_('ยืม-คืนซ้ำ → ตัวรับไม่ซ้อน (ยังมีตัวเดียว)', h14.client === h13.client && h14.client.listenerCount('error') === 1);
+  h14.release();
+  const h15 = await LIB.acquire(); const c15 = h15.client; h15.release();
+  c15.emit('error', new Error('idle drop'));             // broke while idle and still in our fake pool
+  const h16 = await LIB.acquire();
+  ok_('ตัวที่ขาดตอนว่างแต่ยังอยู่ใน pool → ไม่ถูกส่งต่อ', h16.client !== c15 && c15.destroyed === true);
+  h16.release();
 
   /* ── B: the real host ─────────────────────────────────────────────────────────────────────── */
   console.log('\nB8) host.js คืนการเชื่อมต่อทุกครั้ง และทิ้งเมื่อพัง');

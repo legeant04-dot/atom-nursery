@@ -534,7 +534,50 @@ const THAI_LINE_FAIL = /เชื่อมต่อ LINE ไม่สำเร�
     /* A QUESTION WE COULD NOT ASK IS NOT AN ANSWER OF "NO". Left as false, one failed ask — a blip,
      * or a request iOS cancelled when the app went to the background — would hide the route for the
      * rest of the session, on exactly the device that needs it. */
-    ok_('a failed readiness ask goes back to "unknown", not to "no"', /\.catch\(\(\) => \{ _lineWebReady = null; \}\)/.test(src));
+    ok_('a failed readiness ask keeps what we knew and lets the next tap ask again',
+      /\.catch\(\(\) => \{ _lineWebAsk = null; return !!_lineWebReady; \}\)/.test(src));
+  }
+  /* 9b) 2026-12-02 — ONE IPHONE REACHED fails=48. The switch above needs the server's "browser route
+   * is set up", which is an Apps Script call (11 s average). Every cold-start tap came first, the
+   * answer was still "no", and the broken hand-off was tried again. Remembered on the device now,
+   * and a device that has failed before waits for the answer instead of guessing. */
+  console.log('\n9b) the answer is not a race the parent loses');
+  {
+    const b = boot({ localStorage: { atom_liff_fails: '48', atom_line_web_ready: '1' } });
+    let asked = 0; b.ctx.api = a => { b.log.push('api:' + a); asked++; return new Promise(() => {}); };  // the server never answers in time
+    b.ctx.LIFF_LOGIN(); await settle();
+    ok_('remembered "set up" → the first tap goes to the browser route, no server wait',
+      (b.log.find(x => x.indexOf('goto:https://access.line.me') === 0) || '') !== '');
+    eq('...and the broken hand-off is not tried', b.log.filter(x => x === 'redirect-to-LINE'), []);
+  }
+  {
+    const b = boot({ localStorage: { atom_liff_fails: '3' } });
+    let answer; b.ctx.api = a => { b.log.push('api:' + a); return a === 'lineLoginReady' ? new Promise(r => { answer = r; }) : Promise.resolve({}); };
+    b.ctx.LIFF_LOGIN(); await settle();
+    eq('not known yet → waits on the signing-in screen, nothing sent anywhere',
+      b.log.filter(x => /^goto:|redirect-to-LINE/.test(x)), []);
+    ok_('...showing that it is working', b.log.indexOf('screen:SIGNING_IN') >= 0);
+    b.ctx.LIFF_LOGIN(); await settle();
+    eq('...a second tap while waiting does not start another sign-in', b.log.filter(x => x === 'api:lineLoginReady').length, 1);
+    answer({ ready: true }); await settle();
+    ok_('the answer arrives → browser route', (b.log.find(x => x.indexOf('goto:https://access.line.me') === 0) || '') !== '');
+    eq('...not the hand-off', b.log.filter(x => x === 'redirect-to-LINE'), []);
+    eq('...and the answer is remembered for the next cold start', b.ctx.localStorage.getItem('atom_line_web_ready'), '1');
+  }
+  {
+    const b = boot({ localStorage: { atom_liff_fails: '3' } });
+    b.ctx.api = a => { b.log.push('api:' + a); return Promise.resolve(a === 'lineLoginReady' ? { ready: false } : {}); };
+    b.ctx.LIFF_LOGIN(); await settle();
+    ok_('a school without the browser route → still the hand-off (the only way it has)', b.log.indexOf('redirect-to-LINE') > 0);
+    eq('...remembered as "no"', b.ctx.localStorage.getItem('atom_line_web_ready'), '0');
+  }
+  {
+    // healthy phones: no failures, nothing remembered → straight to the hand-off, never wait
+    const b = boot();
+    b.ctx.api = a => { b.log.push('api:' + a); return new Promise(() => {}); };
+    b.ctx.LIFF_LOGIN(); await settle();
+    ok_('a phone that never failed does not wait on the question', b.log.indexOf('redirect-to-LINE') > 0);
+    ok_('the wait is bounded (12 s), then the hand-off as before', /setTimeout\(\(\) => r\(null\), 12000\)/.test(srcCode));
   }
   {
     /* THE WAY IN THAT NEEDS NO FAILURE FIRST.
