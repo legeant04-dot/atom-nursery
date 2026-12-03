@@ -476,12 +476,19 @@ const server = http.createServer((req, res) => {
     return jsonOut(res, { service: 'atom-fast-host', status: 'up', time: new Date().toISOString() });
   }
   if (req.method !== 'POST') { jsonOut(res, { ok: false, error: { code: 'BAD_METHOD' } }, 405); return; }
-  let body = '';
-  req.on('data', c => { body += c; if (body.length > 2e6) req.destroy(); });
-  req.on('end', () => { handle(req, res, body).catch(e => {
+  /* 🔴 ใหญ่เกิน → ตอบว่า "ไม่ใช่ของฉัน" ไม่ใช่ตัดสาย (2026-12-03) · req.destroy() ทำให้โทรศัพท์เห็นแค่
+   * "Failed to fetch" แล้วตีว่าโฮสต์ล่ม (พักเส้นเร็ว) — สมุดบันทึกที่มีรูปเกิน 2 MB ทำแบบนั้นทุกครั้ง · NOT_ON_FAST_HOST
+   * คือรหัสที่แอปส่งต่อไป Apps Script ให้เองโดยไม่พักเส้นเร็ว · ไม่มีอะไรถูกอ่านหรือเขียน (handler ไม่ได้รัน) */
+  let body = '', tooBig = false;
+  req.on('data', c => { if (tooBig) return; body += c; if (body.length > MAX_BODY) { tooBig = true; body = ''; } });
+  req.on('end', () => {
+    if (tooBig) { jsonOut(res, { ok: false, error: { code: 'NOT_ON_FAST_HOST', message: 'คำขอใหญ่เกินสำหรับเส้นเร็ว — ส่งต่อ Apps Script' } }, 413); return; }
+    handle(req, res, body).catch(e => {
     try { jsonOut(res, { ok: false, error: { code: 'INTERNAL', message: String(e) } }, 500); } catch (x) {}
   }); });
 });
+
+const MAX_BODY = 2e6;
 
 if (require.main === module) {
   if (!SECRET) { console.error('host: ต้องตั้ง SESSION_SECRET (ค่าเดียวกับ Script Property ของ GAS)'); process.exit(1); }

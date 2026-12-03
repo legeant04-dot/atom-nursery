@@ -197,6 +197,18 @@ const settle = () => new Promise(r => setTimeout(r, 20));
     ok_('แถบอยู่เหนือหน้าต่าง (.modal z 60) และพ้นรอยบากจอ', /#updBar\{[^}]*z-index:70/.test(css) && /#updBar\{[^}]*safe-area-inset-top/.test(css));
   }
 
+  {
+    const t = make({ latest: 524 });
+    let flushed = 0; t.ctx.__atomPerfFlush = () => { flushed++; t.log.push('flush'); };
+    await t.ctx.__atomVersionCheck(true);
+    const iF = t.log.indexOf('flush'), iR = t.log.findIndex(x => /^replace:/.test(x));
+    ok_('ส่งข้อมูลวัดผล (update) ออกไปก่อนโหลดหน้าใหม่', flushed === 1 && iF >= 0 && iF < iR);
+  }
+  {
+    const api = fs.readFileSync(path.join(__dirname, '..', 'webapp', 'api.js'), 'utf8');
+    ok_('การส่งตอนหน้ากำลังปิด ไม่ถูกข้ามเพราะมีการส่งค้างอยู่', /\(sending && !beacon\)\) return;/.test(api));
+  }
+
   console.log('\nC) โค้ด');
   ok_('บล็อกนี้อยู่นอกส่วนที่ test_line_login รันใน vm (ไม่อ้าง APP_VERSION ที่นั่น)',
     src.indexOf('ทุกเครื่องต้องได้รุ่นล่าสุด') > src.indexOf('window.PROVIDER ='));

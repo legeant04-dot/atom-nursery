@@ -143,7 +143,12 @@ console.log('\n5) โฮสต์ปฏิเสธก่อนบันทึ�
 {
   const t = boot({ fastUrl: UATHOST, writes: true, host: () => ({ ok: false, error: { code: 'NOT_ON_FAST_HOST', message: 'image' } }) });
   const d = await t.api('submitInjury', { photos: ['data:image/png;base64,x'] });
-  eq('คำตอบมาจาก Apps Script · ส่งครั้งเดียว', [d && d.from, t.sent.host.length, t.sent.gas.length], ['gas', 1, 1]);
+  // 2026-12-03: a NEW photo never goes to the host (it refuses images; >2 MB it used to cut the line and
+  // the app rested the fast path) — straight to Apps Script, once (test_fast_forward section 10)
+  eq('มีรูปใหม่ → Apps Script ตรง ๆ ครั้งเดียว (ไม่อัปโหลดให้โฮสต์ก่อน)', [d && d.from, t.sent.host.length, t.sent.gas.length], ['gas', 0, 1]);
+  const u = boot({ fastUrl: UATHOST, writes: true, host: () => ({ ok: false, error: { code: 'NOT_ON_FAST_HOST', message: 'x' } }) });
+  const d2 = await u.api('submitInjury', { photos: ['https://drive.example/old.jpg'] });
+  eq('โฮสต์ปฏิเสธก่อนบันทึก (ไม่มีรูปใหม่) → Apps Script ครั้งเดียว', [d2 && d2.from, u.sent.host.length, u.sent.gas.length], ['gas', 1, 1]);
 }
 
 console.log('\n6) 🔴 โฮสต์ล่ม: การเขียนไม่ถูกส่งซ้ำไป Apps Script (ยกเว้นตัวที่ server กันซ้ำเอง)');
