@@ -339,14 +339,17 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
    * โฮสต์ใหม่รับ-ตอบ "ซองเดียวกันทุกตัวอักษร" กับ Code.gs จึงสลับได้ที่นี่ที่เดียว ไม่ต้องแก้หน้าจอ
    *
    * 🔴 สวิตช์ถอยต้องอยู่ฝั่งเรา ไม่ใช่ฝั่งโฮสต์ใหม่
-   * `FAST_URL` ว่าง = ใช้ GAS เหมือนเดิมทุกประการ ซึ่งเป็นค่าวันนี้ · โฮสต์ติดต่อไม่ได้ = พัก 5 นาทีแล้วใช้ GAS
+   * `FAST_URL` ว่าง = ใช้ GAS เหมือนเดิมทุกประการ ซึ่งเป็นค่าวันนี้ · โฮสต์ติดต่อไม่ได้ = พัก 1 นาทีแล้วใช้ GAS (FAST_DOWN_MS)
    *
    * 🔴 สลับเฉพาะ action ที่ประกาศใน `FAST_ACTIONS` — ไม่เดาจากชื่อ ของที่ไม่อยู่ในรายชื่อไป GAS
    *
    * เครื่องทดสอบ: ตั้ง localStorage `atom_fast_pilot` เป็น URL ของโฮสต์ = เครื่องนี้เครื่องเดียวใช้เส้นเร็ว
    * รับเฉพาะ URL ของบริการเราเอง (FAST_PILOT_RE) — token ของผู้ใช้ต้องไม่ถูกส่งไปที่อื่นได้ด้วยการตั้งค่า */
   const FAST_PILOT_RE = /^https:\/\/atom-fast-120486339414\.asia-southeast1\.run\.app\/?$/;
-  const FAST_DOWN_MS = 5 * 60000;
+  /* 🔴 1 นาที ไม่ใช่ 5 (2026-12-03) · ข้อมูล 1–2/12: "เส้นเร็วล่ม" ทุกครั้งคือสัญญาณมือถือหลุด (Load failed /
+   * Failed to fetch) ขณะที่ Cloud Run ไม่มี error เลยสองวัน · พัก 5 นาทีเพราะสัญญาณหลุดครั้งเดียว = ทุกหน้าที่เปิด
+   * ใน 5 นาทีนั้นไปรอ Apps Script 12–27 วินาที · โฮสต์ล่มจริงก็เสียแค่ลองใหม่นาทีละครั้ง (อ่านตัดที่ 15 วินาที) */
+  const FAST_DOWN_MS = 60000;
   const FAST_READ_TIMEOUT = 15000;     // p50 ของโฮสต์ ~0.13 วินาที · เกินนี้ถาม GAS ดีกว่ารอ
   /* 🔴 การเขียนที่ส่งซ้ำได้ (เช็คอิน · สมุดบันทึก) ต้องรอนานกว่าล็อกการเขียนของโฮสต์ (lock_timeout 25s
    * ใน server/host.js) — 2026-12-01 08:13–08:19: ผู้ปกครองกดเช็คอินขณะมีการบันทึกอื่นถือล็อกอยู่
@@ -391,6 +394,11 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
     const asked = String(body && body.action || '');
     const payload = JSON.stringify(Object.assign({ token: _session }, body));
     if (payload.length > MAX_POST) return postGas(body, 0, 0, true);   // ข้อความ TOO_LARGE มาจากทางเดิม
+    /* 🖼️ รูปใหม่ไป Apps Script ตรงๆ (2026-12-03) — โฮสต์ปฏิเสธรูปเสมอ (เก็บใน Drive ได้แค่ Apps Script)
+     * แต่เราเคยอัปโหลดรูปไปให้โฮสต์ก่อน แล้วค่อยส่งซ้ำไป GAS: ครูบนเน็ต 4G อัปโหลดสองรอบ · และสมุดที่มีรูป
+     * เกิน 2 MB โฮสต์ตัดการเชื่อมต่อ → แอปตีว่า "โฮสต์ล่ม" แล้วพักเส้นเร็ว → ทุกหน้าที่เปิดต่อจากนั้นไปรอ
+     * Apps Script 12–27 วินาที (ครูคนหนึ่ง 13:00–13:35 วันที่ 2/12: 17 ครั้ง) · ไม่นับเป็นโฮสต์ล่ม */
+    if (payload.indexOf('"data:image/') >= 0) return viaGas(body, 'image:' + asked);
     const url = fastUrl();
     if (!url) return postGas(body, 0, 0, true);
     const read = canRepeat(body);
@@ -542,7 +550,9 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
     let hits = 0, misses = 0;
 
     function flush(beacon) {
-      if ((!buf.length && !hits && !misses) || sending) return;
+      /* a page that is LEAVING cannot wait for the fetch in flight: that skip is why the app's own
+       * `update` rows (sent the instant before it reloads itself) never reached the report (2026-12-03) */
+      if ((!buf.length && !hits && !misses) || (sending && !beacon)) return;
       const rows = buf; buf = [];
       const h = hits, m = misses; hits = 0; misses = 0;
       clearTimeout(timer); timer = null;
@@ -613,6 +623,7 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
   // app.js reports screen render time and the version string through these
   window.__atomPerfMark = (type, name, ms) => { try { PERF.mark(type, name, ms); } catch (e) {} };
   window.__atomPerfErr = (kind, msg) => { try { PERF.err(kind, msg); } catch (e) {} };
+  window.__atomPerfFlush = () => { try { PERF.flush(true); } catch (e) {} };   // before the page leaves on purpose
 
   // ---- client read cache: persistent (localStorage) + stale-while-revalidate ----
   // Perceived zero-lag: a read paints instantly from the last-known value stored on the

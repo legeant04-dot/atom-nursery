@@ -12,13 +12,16 @@
  *   2  the per-device pilot accepts ONLY our own service's URL — a token cannot be sent elsewhere
  *   3  a single "not mine" → asked again on Apps Script, the screen gets Apps Script's answer
  *   4  a batch with some calls "not mine" → ONLY those go to Apps Script, answers land in place
- *   5  host unreachable: a read falls back to GAS and the host is rested 5 minutes;
+ *   5  host unreachable: a read falls back to GAS and the host is rested 1 minute (was 5 — phone blips);
  *      🔴 a WRITE is NOT re-sent (it may have been saved) and the person is told to check first
  *   6  a write refused READ_ONLY_HOST (nothing saved) → sent to GAS exactly once
  *   7  🔴 a batch where the host already SAVED a write: that write is never sent again
  *   8  BUSY / WRITE_GUARD are not forwarded — GAS shares the lock and the rule, it would say the same
  *   9  🔴 a replay-safe WRITE (parentCheckin) waits out the host's 25s write lock (32s) instead of the
  *      15s read cut-off that called a lock wait "host down" and re-queued it on Apps Script (2026-12-01)
+ *  10  🔴 a save carrying a NEW PHOTO goes straight to Apps Script — the host refuses images anyway; sending
+ *      it there first uploaded it twice on 4G, and over 2 MB the host cut the connection, which the app read
+ *      as "host down" and sent every read for 5 minutes to Apps Script (one teacher, 02/12 13:00–13:35)
  */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -144,7 +147,7 @@ console.log('\n5) โฮสต์ติดต่อไม่ได้');
   const d = await t.api('classList');
   eq('การอ่าน → Apps Script ตอบแทน', d && d.from, 'gas');
   await t.api('payments'); await t.api('holidays');
-  eq('พักเส้นเร็ว 5 นาที: คำขอถัดไปไป Apps Script ตรง ๆ', [t.sent.host.length, t.sent.gas.length], [1, 3]);
+  eq('พักเส้นเร็ว 1 นาที: คำขอถัดไปไป Apps Script ตรง ๆ', [t.sent.host.length, t.sent.gas.length], [1, 3]);
 }
 {
   const t = boot({ pilot: HOST, host: () => 'down', addFast: ['addComment'] });
@@ -196,6 +199,38 @@ for (const [a, want] of [['parentCheckin', 32000], ['staffStudentCheckin', 32000
   await t.api(a, {});
   const long = delays.filter(d => d >= 10000);
   ok_(a + ' → ตัดที่ ' + want + 'ms  (ตั้งเวลา: ' + long.join(',') + ')', long.indexOf(want) >= 0 && (want === 15000 || long.indexOf(15000) < 0));
+}
+
+console.log('\n10) 🖼️ รูปใหม่ไป Apps Script ตรง ๆ — ไม่อัปโหลดสองรอบ ไม่ทำให้เส้นเร็วถูกพัก');
+{
+  const t = boot({ pilot: HOST, addFast: ['submitJournal'] });
+  const pic = 'data:image/jpeg;base64,' + 'A'.repeat(5000);
+  const d = await t.api('submitJournal', { studentId: 'S1', photos: [pic] });
+  eq('สมุดที่มีรูปใหม่ → ไม่ถึงโฮสต์เลย', t.sent.host.length, 0);
+  eq('...ไป Apps Script ครั้งเดียว', t.sent.gas.map(b => b.action), ['submitJournal']);
+  eq('...หน้าจอได้คำตอบ', d && d.from, 'gas');
+  const r = await t.api('classList');
+  eq('การอ่านถัดไปยังใช้เส้นเร็ว (ไม่ถูกพัก)', [r && r.from, t.sent.host.length], ['host', 1]);
+  const u = boot({ pilot: HOST, addFast: ['submitJournal'] });
+  await u.api('submitJournal', { studentId: 'S1', photos: ['https://drive.example/old.jpg'], note: 'data:image ในข้อความไม่ใช่รูป' });
+  eq('รูปเดิม (ลิงก์) ไม่มีรูปใหม่ → เส้นเร็วตามปกติ', [u.sent.host.length, u.sent.gas.length], [1, 0]);
+}
+{
+  const t = boot({ pilot: HOST, addFast: ['submitJournal'] });
+  const big = Promise.all([t.api('classList'), t.api('submitJournal', { photos: ['data:image/png;base64,xx'] })]);
+  await big;
+  eq('batch ที่มีรูปใหม่ปนอยู่ → ทั้ง batch ไป Apps Script (ลำดับเขียน-อ่านเดิม)', [t.sent.host.length, t.sent.gas.map(b => b.action)], [0, ['batch']]);
+}
+console.log('\n10b) โฮสต์ตอบคำขอใหญ่เกินว่า "ไม่ใช่ของฉัน" (413) → ส่งต่อ ไม่พักเส้นเร็ว');
+{
+  const t = boot({ pilot: HOST, host: b => b.action === 'staffSelf' && !t.__n ? (t.__n = 1, { ok: false, error: { code: 'NOT_ON_FAST_HOST', message: 'คำขอใหญ่เกิน' } }) : null });
+  const d = await t.api('staffSelf');
+  eq('ได้คำตอบจาก Apps Script', d && d.from, 'gas');
+  const r = await t.api('classList');
+  eq('...และเส้นเร็วยังใช้ได้ต่อ', r && r.from, 'host');
+  const host = fs.readFileSync(path.join(__dirname, '..', 'server', 'host.js'), 'utf8');
+  ok_('host.js ไม่ตัดสาย (req.destroy) เมื่อใหญ่เกิน แต่ตอบ NOT_ON_FAST_HOST', !/length > \S+\) req\.destroy/.test(host) && /tooBig[\s\S]{0,200}NOT_ON_FAST_HOST/.test(host));
+  ok_('api.js พักเส้นเร็ว 1 นาที', /const FAST_DOWN_MS = 60000;/.test(srcFile));
 }
 
 await settle();
