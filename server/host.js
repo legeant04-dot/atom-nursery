@@ -240,7 +240,12 @@ async function handle(req, res, body) {
       }
       const tH0 = Date.now();
       const callsIn = calls.map(c => String((c && c.action) || ''));
-      const canNarrow = !locked && callsIn.length > 0 && callsIn.every(a => NARROW_SAFE[a]);
+      const narrowReads = callsIn.length > 0 && callsIn.every(a => NARROW_SAFE[a]);
+      /* 📒 a journal save (routes.js day) never reads the engine's journals or check-ins — it reads its own one-day
+       * window below. With only those and today-safe reads in the request, the locked pass loads today too (2026-12-04) */
+      const daySave = locked && callsIn.length > 0 && callsIn.some(a => ROUTES_PORT.dayScoped(a))
+        && callsIn.every(a => NARROW_SAFE[a] || ROUTES_PORT.dayScoped(a));
+      const canNarrow = (!locked && narrowReads) || daySave;
       const scope = canNarrow ? { journals: today, checkinStudent: today } : {};
       const { M, snapshot } = await PG.hydrateFast(client, tenant, ALL_KEYS, { scope });
       const cfgRows = [];                 // SCHOOL_CONFIG as a sheet, from the same query — for server/routes.js
@@ -267,11 +272,14 @@ async function handle(req, res, body) {
       /* LINE the routes wrote down in THIS attempt — an attempt that is retried, refused or rolled back
        * takes its list with it; only the attempt that commits gets to send (W2) */
       const lineOut = { ready: LINE.ready(), allowed: uid => LINE.allowed(uid), out: [] };
+      /* 📒 ...and a journal save reads its own day of DAILY_JOURNAL / CHECKIN_STUDENT, not every day since July */
+      const dayWin = ROUTES_PORT.dayWindow(calls);
       for (const s of ROUTES_PORT.needs(callsIn)) {
         /* SCHOOL_CONFIG was just read for M.config — reuse those rows unless a route may write it (needs ids) */
         if (s === 'SCHOOL_CONFIG' && !mayWrite.has(s)) { raw[s] = cfgRows; continue; }
         /* 🔔 the bell's sheet: only its recent window (routes.js RECENT_) — the rows the bell can show */
-        raw[s] = await PG.readSheet(client, tenant, s, { withId: mayWrite.has(s), since: ROUTES_PORT.recentOf(s) });
+        raw[s] = await PG.readSheet(client, tenant, s, { withId: mayWrite.has(s),
+          since: ROUTES_PORT.recentOf(s) || (dayWin[s] ? { col: 'Date', from: dayWin[s] } : null) });
       }
       const tHydrate = Date.now() - tH0;
       const before = {};

@@ -142,10 +142,10 @@ const PORTED = {
     writes: { DAILY_JOURNAL: ['Date', 'StudentID', 'TeacherID', 'Status', 'UpdatedAt', 'SubmittedAt', 'Mood', 'Health', 'Milk', 'MilkTimes',
       'Meals', 'MealItems', 'Sleep', 'Toilet', 'Activity', 'Skills', 'Highlight', 'HealthDetail', 'MilkTotal', 'Water', 'Theme', 'MilkUnit',
       'Photo1', 'Photo2', 'Photo3'] },
-    appends: ['DAILY_JOURNAL', 'ADMIN_INBOX'], line: true },
+    appends: ['DAILY_JOURNAL', 'ADMIN_INBOX'], line: true, day: ['DAILY_JOURNAL', 'CHECKIN_STUDENT'] },
   /* ...and several drafts sent at once: three status cells a report, never its content; the families told after */
   submitJournalsMany: { fn: 'handleSubmitJournalsMany', reads: ['STAFF', 'STUDENTS', 'CLASSES', 'DAILY_JOURNAL', 'PARENTS', 'ADMIN_INBOX'],
-    writes: { DAILY_JOURNAL: ['Status', 'SubmittedAt', 'UpdatedAt'] }, appends: ['ADMIN_INBOX'], line: true },
+    writes: { DAILY_JOURNAL: ['Status', 'SubmittedAt', 'UpdatedAt'] }, appends: ['ADMIN_INBOX'], line: true, day: ['DAILY_JOURNAL'] },
   saveTeacherReply: { fn: 'handleSaveTeacherReply', reads: ['STUDENTS', 'STAFF', 'PARENTS', 'USER_LINKS', 'ADMIN_INBOX'],
     writes: { DAILY_JOURNAL: ['TeacherReply'] }, appends: ['ADMIN_INBOX'], line: true },
   /* 2 · a parent comments on the day's report → the class teacher(s): 🔔 always, LINE by topic staff.comment.
@@ -752,5 +752,42 @@ const recentOf = (sheet, nowMs) => {
   const from = formatDate(new Date((nowMs == null ? Date.now() : nowMs) - r.days * 86400000), 'Asia/Bangkok', 'yyyy-MM-dd');
   return { col: r.col, from };
 };
+/* 📒 SHEETS READ AS ONE DAY, NOT WHOLE (2026-12-04). A daily report is about ONE child on ONE day: handleSubmitJournal
+ * finds the row by (StudentID, Date) and the check-in gate looks at that same Date; handleSubmitJournalsMany finds
+ * each row by (StudentID, Date). Neither looks at another day. Yet every save read all of DAILY_JOURNAL (the largest
+ * table) and all of CHECKIN_STUDENT. A route declares day: [sheet…] for the sheets it only ever reads by the
+ * payload's date (payload.date, or today when there is none, exactly as the handlers default).
+ *
+ * dayWindow(calls) → { sheet: 'YYYY-MM-DD' } — the date to read FROM (readSheet's since, which is >=), one day
+ * BEFORE the asked day, so a clock or timezone edge only ever reads MORE. A sheet gets a window only when EVERY
+ * route in the request that touches it declares it in day and they all name the same day with a valid date; any
+ * other route, a bad date or two different days → no window, the whole sheet, as before.
+ * 🔴 Never removes rows: these routes do not delete, and the shrink guard counts only what was read. */
+const DAY_RE_ = /^\d{4}-\d{2}-\d{2}$/;
+function dayWindow(calls, nowMs) {
+  const list = (calls || []).map(c => ({ a: String((c && c.action) || ''), p: (c && c.payload) || {} })).filter(x => PORTED[x.a]);
+  const today = formatDate(new Date(nowMs != null ? nowMs : (CLOCK_MS != null ? CLOCK_MS : Date.now())), 'Asia/Bangkok', 'yyyy-MM-dd');
+  const out = {};
+  needs(list.map(x => x.a)).forEach(sheet => {
+    let day = null, ok = true;
+    list.forEach(x => {
+      if (!ok) return;
+      const d = PORTED[x.a];
+      const touches = ALWAYS_READ.concat(d.reads || [], Object.keys(d.writes || {}), d.deletes || []).indexOf(sheet) >= 0;
+      if (!touches) return;
+      if ((d.day || []).indexOf(sheet) < 0) { ok = false; return; }
+      const want = (x.p.date == null || x.p.date === '') ? today : String(x.p.date).slice(0, 10);
+      if (!DAY_RE_.test(want) || (day && day !== want)) { ok = false; return; }
+      day = want;
+    });
+    if (ok && day) {
+      const t = new Date(day + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - 1);
+      out[sheet] = t.toISOString().slice(0, 10);
+    }
+  });
+  return out;
+}
+/* a day-scoped route that never touches the engine — the host may narrow the engine's journals/check-ins for it too */
+const dayScoped = a => !!(PORTED[a] && PORTED[a].day && PORTED[a].day.length && !PORTED[a].engine && !PORTED[a].engineRead);
 const shrinks = a => { const d = PORTED[a] || {}; return (d.shrinks || []).filter(x => (d.deletes || []).indexOf(x) >= 0); };
-module.exports = { PORTED, has: a => Object.prototype.hasOwnProperty.call(PORTED, a), needs, writable, writes, sendsLine, engineWrites, shrinks, recentOf, RECENT_, run, formatDate, setClock, FAKE_DATE };
+module.exports = { PORTED, has: a => Object.prototype.hasOwnProperty.call(PORTED, a), needs, writable, writes, sendsLine, engineWrites, shrinks, recentOf, RECENT_, dayWindow, dayScoped, run, formatDate, setClock, FAKE_DATE };
