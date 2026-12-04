@@ -420,7 +420,16 @@ async function handle(req, res, body) {
       return { results, t, saved, line: lineOut.out };
     };
 
-    let r = await attempt(false);
+    /* ⚡ A DECLARED WRITER STARTS UNDER THE LOCK (2026-12-04). The unlocked first pass exists so READS never
+     * queue behind each other — but for a save it is pure waste: it hydrates the whole school (~1.3 s on prod),
+     * runs, sees a change, throws it all away and does it again locked. The teachers' daily report paid that
+     * twice per child (4.4 s p50 on 3/12, reads 1.2 s). Only routes that DECLARE writes (routes.js writes /
+     * appends / deletes) skip it — never a name-based guess (a read called "absence…" would then queue behind
+     * every save: BUSY in UAT 28/11). Locking a call that turns out not to change anything is harmless: same
+     * attempt the retry runs, it just commits nothing. Sign-in is excluded: it rarely writes and must not queue. */
+    const declaredWriter = calls.some(c => { const a = String((c && c.action) || '');
+      return a !== 'auth' && ROUTES_PORT.has(a) && ROUTES_PORT.writable([a]).length > 0; });
+    let r = await attempt(declaredWriter);
     if (r.retry) {
       try { r = await attempt(true); }
       catch (e) { await client.query('rollback').catch(() => {}); throw e; }
