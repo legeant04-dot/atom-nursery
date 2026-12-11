@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.527'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.528'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -4246,8 +4246,17 @@
     const _multi = kids.length > 1;
     const slRows = groupLeaveRuns_(kids.flatMap((k,i)=>(slAll[i]||[]).map(l=>Object.assign({}, l, {_kid:k})))
       .sort((a,b)=>String(b.Date).localeCompare(String(a.Date))));
-    const slHtml = slRows.map(l=>P_leaveRow(l, _multi)).join('')
-      ||`<small class="muted">${EN()?'No leave reported':'ไม่มีรายการ'}</small>`;
+    /* NOW, AND HISTORY (asked 2026-12-11). The whole list used to sit in one fold, so a parent who
+     * reported today and then changed their mind had to know to open it to find the cancel button.
+     * Anything whose last day is today or later is shown OPEN, soonest first; only days already
+     * past go into the fold, newest first, as the record. */
+    const _today = todayStr();
+    const slNow  = slRows.filter(l=>String(l._to||l.Date||'').slice(0,10) >= _today)
+      .sort((a,b)=>String(a._from||a.Date).localeCompare(String(b._from||b.Date)));
+    const slPast = slRows.filter(l=>String(l._to||l.Date||'').slice(0,10) <  _today);
+    const slNowHtml = slNow.map(l=>P_leaveRow(l, _multi)).join('')
+      ||`<small class="muted">${EN()?'No leave today or coming up':'ไม่มีรายการลาวันนี้หรือที่กำลังจะถึง'}</small>`;
+    const slHtml = slPast.map(l=>P_leaveRow(l, _multi)).join('');
     // the edit dialog needs the row it is editing, and an onclick can only carry an id
     window._P_LEAVES = slRows;
     app.innerHTML = `<div class="spread"><h2 class="page">${esc(t('p.greeting'))}${esc(greetName)} 👋</h2><div class="row">${refreshBtn()}${profileBtn}${addBtn}</div></div>
@@ -4273,10 +4282,10 @@
       <div class="card"><div class="spread" style="gap:var(--sp-2)">
           <h3 style="margin:0;flex:1;min-width:0">🏠 ${EN()?'Report your child absent':'แจ้งลาบุตรหลาน'}</h3>
           <button class="btn sm outline" style="flex:0 0 auto" onclick="P_absence()">+ ${EN()?'Report':'แจ้งลา'}</button></div>
-        <details style="margin-top:var(--sp-2)"${slRows.length?'':' open'}>
-          <summary style="cursor:pointer;font-size:var(--fs-1);color:var(--muted)">${EN()?'Leave already reported':'รายการที่แจ้งลาไว้'}${
-            slRows.length?` <b style="color:var(--ink)">${slRows.length}</b>`:''}</summary>
-          <div style="margin-top:var(--sp-1)">${slHtml}</div></details></div>
+        <div style="margin-top:var(--sp-2)">${slNowHtml}</div>
+        ${slPast.length?`<details style="margin-top:var(--sp-2)">
+          <summary style="cursor:pointer;font-size:var(--fs-1);color:var(--muted)">${EN()?'Leave history':'ประวัติการลา'} <b style="color:var(--ink)">${slPast.length}</b></summary>
+          <div style="margin-top:var(--sp-1)">${slHtml}</div></details>`:''}</div>
       <div id="svCard"></div>
 <!-- the food-menu card was here. Removed on the owner's call: the day's meals are already on the
            child's daily journal, where a parent reads what their child actually ATE rather than what
@@ -4537,8 +4546,13 @@
     const when = run
       ? `${esc(ddmmyyyy(l._from||l.Date))} – ${esc(ddmmyyyy(l._to))} <span class="pill info" style="font-size:var(--fs-1)">${l._days} ${EN()?'days':'วัน'}</span>`
       : esc(ddmmyyyy(l.Date));
+    // "วันนี้" / "พรุ่งนี้" — the rows a parent may still want to call off, named in words
+    const _td=todayStr(), _fr=String(l._from||l.Date||'').slice(0,10), _tt=String(l._to||l.Date||'').slice(0,10);
+    const _tm=(()=>{ const d=new Date(_td+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+1); return d.toISOString().slice(0,10); })();
+    const tag = (_fr<=_td && _tt>=_td) ? ` <span class="pill warn" style="font-size:var(--fs-1)">${EN()?'today':'วันนี้'}</span>`
+      : (_fr===_tm ? ` <span class="pill info" style="font-size:var(--fs-1)">${EN()?'tomorrow':'พรุ่งนี้'}</span>` : '');
     return `<div class="list-item" style="align-items:center;gap:var(--sp-2)">
-      <span style="flex:1;min-width:0">${when} · <b>${esc(stdLeaveDesc(l))}</b>${
+      <span style="flex:1;min-width:0">${when}${tag} · <b>${esc(stdLeaveDesc(l))}</b>${
         showKid&&l._kid?`<br><small class="muted">${esc(dispNick(l._kid))}</small>`:''}</span>
       <span class="acts" style="flex:0 0 auto;display:flex;gap:var(--sp-2);align-items:center">${acts}</span></div>`;
   }
