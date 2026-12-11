@@ -147,13 +147,14 @@ console.log('\n5) โฮสต์ติดต่อไม่ได้');
   const d = await t.api('classList');
   eq('การอ่าน → Apps Script ตอบแทน', d && d.from, 'gas');
   await t.api('payments'); await t.api('holidays');
-  eq('พักเส้นเร็ว 1 นาที: คำขอถัดไปไป Apps Script ตรง ๆ', [t.sent.host.length, t.sent.gas.length], [1, 3]);
+  eq('ลองเส้นเร็วซ้ำ 1 ครั้งแล้วจึงพัก 1 นาที: คำขอถัดไปไป Apps Script ตรง ๆ', [t.sent.host.length, t.sent.gas.length], [2, 3]);
 }
 {
   const t = boot({ pilot: HOST, host: () => 'down', addFast: ['addComment'] });
   let err = null;
   await t.api('addComment', { text: 'x' }).catch(e => { err = e; });
   eq('🔴 การเขียน → ไม่ส่งซ้ำไป Apps Script', t.sent.gas.length, 0);
+  eq('...และไม่ลองซ้ำที่เส้นเร็วด้วย (อาจบันทึกไปแล้ว)', t.sent.host.length, 1);
   ok_('...และบอกให้ตรวจก่อนทำซ้ำ เพราะอาจบันทึกไปแล้ว', !!err && /อาจบันทึกไปแล้ว/.test(err.message));
 }
 
@@ -232,6 +233,36 @@ console.log('\n10b) โฮสต์ตอบคำขอใหญ่เกิน
   ok_('host.js ไม่ตัดสาย (req.destroy) เมื่อใหญ่เกิน แต่ตอบ NOT_ON_FAST_HOST', !/length > \S+\) req\.destroy/.test(host) && /tooBig[\s\S]{0,200}NOT_ON_FAST_HOST/.test(host));
   ok_('api.js พักเส้นเร็ว 1 นาที', /const FAST_DOWN_MS = 60000;/.test(srcFile));
 }
+
+console.log('\n11) 📶 เน็ตหลุดแวบเดียว → ลองเส้นเร็วซ้ำ 1 ครั้งก่อนพัก (2026-12-11)');
+{
+  let n = 0;
+  const t = boot({ pilot: HOST, host: () => (n++ === 0 ? 'down' : null) });
+  const d = await t.api('classList');
+  eq('หลุดครั้งแรก → ลองซ้ำได้คำตอบจากเส้นเร็ว', [d && d.from, t.sent.host.length, t.sent.gas.length], ['host', 2, 0]);
+  const r = await t.api('holidays');
+  eq('...เส้นเร็วไม่ถูกพัก คำขอถัดไปยังไปเส้นเร็ว', [r && r.from, t.sent.host.length, t.sent.gas.length], ['host', 3, 0]);
+}
+{
+  let n = 0;
+  const t = boot({ pilot: HOST, addFast: ['submitJournal'], host: () => (n++ === 0 ? 'down' : null) });
+  const d = await t.api('submitJournal', { studentId: 'S1', Mood: 'happy' });
+  eq('การเขียนที่ส่งซ้ำได้ (สมุด) หลุดครั้งแรก → ลองซ้ำที่เส้นเร็ว ไม่ไป Apps Script', [d && d.from, t.sent.host.length, t.sent.gas.length], ['host', 2, 0]);
+}
+{
+  const delays = [];
+  const t = boot({ pilot: HOST, host: () => 'down', delays });
+  await t.api('classList');
+  ok_('รอก่อนลองซ้ำไม่เกิน 1 วินาที', delays.indexOf(700) >= 0 && !delays.some(ms => ms > 1000 && ms < 15000));
+}
+{
+  let n = 0;
+  const t = boot({ pilot: HOST, host: () => (n++ < 1 ? 'down' : null) });
+  await Promise.all([t.api('classList'), t.api('holidays')]);
+  ok_('batch ที่หลุดครั้งแรก → ลองซ้ำทั้ง batch ครั้งเดียว', t.sent.host.length === 2 && t.sent.gas.length === 0);
+}
+ok_('หมดเวลา (15 วินาที) ไม่ลองซ้ำ — โฮสต์ช้าจริงไป GAS เลย', /if \(read && !backgrounded && !timedOut && !retried\)/.test(srcFile));
+ok_('ลองซ้ำได้ครั้งเดียว (retried ส่งต่อ)', /return postFast\(body, resumes, true\);/.test(srcFile));
 
 await settle();
 console.log('\n' + (fail ? '❌ ' : '✅ ') + pass + ' passed, ' + fail + ' failed');

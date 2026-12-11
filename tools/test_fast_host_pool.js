@@ -32,7 +32,7 @@ function ok_(label, cond) { console.log((cond ? '  ok   ' : '  FAIL ') + label);
 const ROOT = path.join(__dirname, '..');
 
 /* ── a fake `pg` that records what happens to each physical connection ─────────────────────────── */
-let pools = [], nextId = 0, connectFails = false, tzFails = false;
+let pools = [], nextId = 0, connectFails = false, tzFails = false, fullFor = 0, fullTries = 0;
 class FakeClient extends require('events').EventEmitter {
   constructor() { super(); this.id = ++nextId; this.sql = []; this.tx = 'I'; this.dead = false; this.destroyed = false; this.out = false; }
   async query(sql) {
@@ -50,6 +50,7 @@ class FakePool {
   on(ev, fn) { this.listeners[ev] = fn; return this; }
   async connect() {
     if (connectFails) throw new Error('getaddrinfo ENOTFOUND db');
+    if (fullFor > 0) { fullFor--; fullTries++; throw new Error('(EMAXCONNSESSION) max clients reached in session mode - max clients are limited to pool_size: 15 pw-fake'); }
     let c = this.idle.shift();
     if (!c) { c = new FakeClient(); this.all.push(c); }
     c.out = true;
@@ -180,6 +181,33 @@ const LIB = require(path.join(ROOT, 'tools', 'pg_lib.js'));
   const h16 = await LIB.acquire();
   ok_('ตัวที่ขาดตอนว่างแต่ยังอยู่ใน pool → ไม่ถูกส่งต่อ', h16.client !== c15 && c15.destroyed === true);
   h16.release();
+
+  console.log('\nA9) 🔴 ที่นั่งของฐานข้อมูลเต็ม (EMAXCONNSESSION, 11 ธ.ค. 07:41) → รอแล้วลองใหม่ · ที่ว่างคืนเร็ว');
+  const quiet = fn => async () => { const rl = console.log; console.log = () => {}; try { return await fn(); } finally { console.log = rl; } };
+  await LIB.closePool();
+  fullFor = 2; fullTries = 0;
+  const t0 = Date.now(); let h17 = null, e17 = null;
+  await quiet(async () => { try { h17 = await LIB.acquire(); } catch (e) { e17 = e; } })();
+  ok_('เต็ม 2 ครั้งแล้วว่าง → ได้การเชื่อมต่อ ไม่ error', !!h17 && !e17 && fullTries === 2);
+  ok_('...รอรวมไม่ถึง 2 วินาที  got=' + (Date.now() - t0) + 'ms', Date.now() - t0 < 2000);
+  if (h17) h17.release();
+  fullFor = 99; fullTries = 0; let e18 = null; const t1 = Date.now();
+  await quiet(async () => { try { await LIB.acquire(); } catch (e) { e18 = e; } })();
+  fullFor = 0;
+  ok_('เต็มตลอด → ลอง ' + (LIB.POOLER_FULL_WAITS_MS_.length + 1) + ' ครั้งแล้วยอมแพ้ (ไม่ค้างตลอดไป)  tries=' + fullTries, !!e18 && fullTries === LIB.POOLER_FULL_WAITS_MS_.length + 1);
+  ok_('...รอรวมไม่เกิน 5 วินาที (แอปยังมีเวลาส่งต่อ)  got=' + (Date.now() - t1) + 'ms', Date.now() - t1 <= 5000);
+  ok_('...ข้อความไทยเดิม · ไม่มีรหัสผ่าน', /เชื่อมต่อฐานข้อมูลไม่สำเร็จ/.test(e18 && e18.message) && !/pw-fake|u\.fake/.test(e18 && e18.message));
+  connectFails = true; fullTries = 0; let e19 = null; const t2 = Date.now();
+  try { await LIB.acquire(); } catch (e) { e19 = e; }
+  connectFails = false;
+  ok_('error อื่น (ฐานข้อมูลล่ม) → ไม่รอ ไม่ลองซ้ำ', !!e19 && Date.now() - t2 < 200);
+  ok_('ที่ว่างคืนหลังว่าง 30 วินาที (เดิม 5 นาที)', pools[pools.length - 1].opts.idleTimeoutMillis === 30000);
+  for (const [v, want] of [['60000', 60000], ['10', 5000], ['abc', 30000], ['9999999', 600000]]) {
+    await LIB.closePool(); process.env.PG_POOL_IDLE_MS = v;
+    const h = await LIB.acquire(); h.release();
+    ok_('PG_POOL_IDLE_MS=' + v + ' → ' + want, pools[pools.length - 1].opts.idleTimeoutMillis === want);
+  }
+  delete process.env.PG_POOL_IDLE_MS;
 
   /* ── B: the real host ─────────────────────────────────────────────────────────────────────── */
   console.log('\nB8) host.js คืนการเชื่อมต่อทุกครั้ง และทิ้งเมื่อพัง');

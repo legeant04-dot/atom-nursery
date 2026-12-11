@@ -350,7 +350,8 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
    * Failed to fetch) ขณะที่ Cloud Run ไม่มี error เลยสองวัน · พัก 5 นาทีเพราะสัญญาณหลุดครั้งเดียว = ทุกหน้าที่เปิด
    * ใน 5 นาทีนั้นไปรอ Apps Script 12–27 วินาที · โฮสต์ล่มจริงก็เสียแค่ลองใหม่นาทีละครั้ง (อ่านตัดที่ 15 วินาที) */
   const FAST_DOWN_MS = 60000;
-  const FAST_READ_TIMEOUT = 15000;     // p50 ของโฮสต์ ~0.13 วินาที · เกินนี้ถาม GAS ดีกว่ารอ
+  const FAST_RETRY_GAP = 700;          // เน็ตหลุดแวบเดียว → ลองเส้นเร็วซ้ำหลังเท่านี้ ก่อนพักไป GAS
+  const FAST_READ_TIMEOUT = 15000;    // p50 ของโฮสต์ ~0.13 วินาที · เกินนี้ถาม GAS ดีกว่ารอ
   /* 🔴 การเขียนที่ส่งซ้ำได้ (เช็คอิน · สมุดบันทึก) ต้องรอนานกว่าล็อกการเขียนของโฮสต์ (lock_timeout 25s
    * ใน server/host.js) — 2026-12-01 08:13–08:19: ผู้ปกครองกดเช็คอินขณะมีการบันทึกอื่นถือล็อกอยู่
    * โฮสต์กำลังรอล็อกตามปกติ แต่แอปตัดที่ 15 วินาที ตีว่า "โฮสต์ล่ม" (ไม่ใช้เส้นเร็ว 5 นาที) แล้วส่งซ้ำไป
@@ -389,7 +390,7 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
     try { PERF.mark('fastFwd', why || String(body && body.action || ''), 0); } catch (x) {}
     return postGas(body, 0, 0, true);
   };
-  async function postFast(body, resumes) {
+  async function postFast(body, resumes, retried) {
     resumes = resumes || 0;
     const asked = String(body && body.action || '');
     const payload = JSON.stringify(Object.assign({ token: _session }, body));
@@ -417,6 +418,16 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
       if (!j || typeof j !== 'object' || (j.a && j.a !== asked)) throw new Error('not our reply');
     } catch (e) {
       const backgrounded = (typeof document !== 'undefined' && document.hidden);
+      /* 📶 ลองเส้นเร็วอีกครั้งก่อนพัก (2026-12-11) · ข้อมูล 6–11/12: "เส้นเร็วล่ม" 147 ครั้ง ทุกครั้งคือ iPhone
+       * หลุดเน็ตแวบเดียวช่วงรับ-ส่งเด็ก (07–08 · 18 น.) ขณะที่ Cloud Run ไม่มี 5xx เลย · การพัก 1 นาทีทำให้ทุกหน้า
+       * ในนาทีนั้นไปรอ Apps Script 20–54 วินาที · ลองซ้ำครั้งเดียวหลัง 0.7 วินาที เฉพาะคำขอที่ส่งซ้ำได้อยู่แล้ว
+       * (การอ่าน + การเขียนที่ส่งซ้ำได้ เช่นเช็คอิน/สมุด — ซึ่งปกติก็ส่งซ้ำไป GAS อยู่แล้ว) · หมดเวลา 15 วินาที
+       * ไม่ลองซ้ำ (โฮสต์ช้าจริง ไป GAS เลย) · ลองแล้วยังไม่ได้ → พักและไป GAS เหมือนเดิม */
+      if (read && !backgrounded && !timedOut && !retried) {
+        try { PERF.mark('fastRtry', asked, 0); } catch (x) {}
+        await new Promise(r => setTimeout(r, FAST_RETRY_GAP));
+        return postFast(body, resumes, true);
+      }
       // ถูกพักเพราะแอปไปอยู่เบื้องหลัง ไม่ใช่โฮสต์เสีย — ไม่ต้องพักเส้นเร็ว
       if (!backgrounded) {
         _fastDownUntil = Date.now() + FAST_DOWN_MS;

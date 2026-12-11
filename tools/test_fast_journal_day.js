@@ -81,7 +81,7 @@ const T = Date.parse('2026-12-04T09:00:00+07:00');
   ok_('DAILY_JOURNAL อ่านตั้งแต่ 03/12', !!reads.DAILY_JOURNAL && reads.DAILY_JOURNAL.col === 'Date' && reads.DAILY_JOURNAL.from === '2026-12-03');
   ok_('CHECKIN_STUDENT อ่านตั้งแต่ 03/12', !!reads.CHECKIN_STUDENT && reads.CHECKIN_STUDENT.from === '2026-12-03');
   ok_('STUDENTS ยังอ่านทั้งชีต', 'STUDENTS' in reads && reads.STUDENTS === null);
-  ok_('ADMIN_INBOX ยังเป็นหน้าต่างของกระดิ่ง (ไม่ใช่หน้าต่างวันของสมุด)', !!reads.ADMIN_INBOX && reads.ADMIN_INBOX.from !== '2026-12-03');
+  ok_('ADMIN_INBOX ยังเป็นหน้าต่างของกระดิ่ง (ไม่ใช่หน้าต่างวันของสมุด)', !!reads.ADMIN_INBOX && reads.ADMIN_INBOX.from === R.recentOf('ADMIN_INBOX').from);
   ok_('engine โหลดสมุด/เช็คอินแค่วันนี้ (โหลดครั้งเดียว)', scopes.length === 1 && scopes[0].journals === today && scopes[0].checkinStudent === today);
 
   console.log('\n4) โฮสต์: route ที่ไม่ได้ประกาศ day → อ่านเต็มเหมือนเดิม');
