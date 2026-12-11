@@ -76,7 +76,9 @@ function atomStaffHours_(o) {
   var outT = hhmm(o.bigCleaning ? (o.bigCleanOut || o.checkOut) : o.checkOut) || '17:00';
   var grace = Math.max(0, Number(o.grace) || 0);
   var win = (o.window == null || o.window === '') ? 15 : Math.max(0, Number(o.window) || 0);
-  var res = { checkIn: inT, checkOut: outT, grace: grace, dayOff: false, reopened: false, openFrom: '', holEnd: '' };
+  /* offDay: not one of THIS person's working days (atomWorkday_) — they may still clock in; nothing is late,
+   * early or owed. Carried through untouched so every caller reads it off the same answer. */
+  var res = { checkIn: inT, checkOut: outT, grace: grace, dayOff: false, reopened: false, openFrom: '', holEnd: '', offDay: !!o.offDay };
 
   var hs = hhmm(o.holStart), he = hhmm(o.holEnd);
   if (!hs && !he) return res;                       // no window on this day (or a whole-day holiday)
@@ -95,6 +97,131 @@ function atomStaffHours_(o) {
   res.openFrom = win > 0 ? addMin(he, -win) : he;   // clocking in opens before the school does
   res.grace = Math.max(grace, win);                 // ...and the same minutes are forgiven after
   return res;
+}
+
+/* ===========================================================================================
+ * 🗓️ DOES THIS PERSON WORK ON THIS DAY — ตารางทำงานรายคน (ผอ. 27 พ.ย. 2569 · docs/STAFF_SCHEDULE_SPEC.md)
+ *
+ * Until December "a working day" was one fact for everybody: Monday to Friday, plus a Big Cleaning
+ * day. ครูเอสเธอร์ works Monday to Thursday, 09:30–13:30, and does not come on a Big Cleaning day. So a
+ * person may now carry their own week (STAFF.WorkDays, 0 = Sunday … 6 = Saturday), their own hours
+ * (WorkStartTime / WorkEndTime) and "not on a Big Cleaning day" (WorkSkipBigCleaning), from a date
+ * (WorkStartDate — the days before it are measured exactly as they were).
+ *
+ * PURE, LIKE atomStaffHours_ ABOVE — facts in, answer out — and for the same reason: the Apps Script
+ * routes (Checkin.gs, Leave.gs) and the engine's screens must give ONE answer. The caller decodes the
+ * times (a Sheets time cell is a Date; Postgres gives 'HH:mm:ss') and passes plain strings.
+ *
+ *   o.date          'YYYY-MM-DD'
+ *   o.workDays      '1,2,3,4' (blank = this person has no week of their own)
+ *   o.workFrom      'YYYY-MM-DD' or blank (blank = from always)
+ *   o.workIn/Out    'HH:mm' or blank (blank = the group's hours, as before)
+ *   o.skipBigClean  'YES' / true
+ *   o.bigCleaning   is this date a Big Cleaning day
+ *
+ * -> { custom, works, why, checkIn, checkOut }
+ *    custom   this person's own week applies on this date
+ *    works    a day they are expected in (a school holiday is the CALLER's business — it closes the
+ *             day for everybody, own week or not)
+ *    why      '' | 'WEEKEND' | 'OFFDAY' (not one of their days) | 'BIGCLEAN_OFF' (Big Cleaning, excused)
+ *    checkIn/checkOut  their own hours when they have them, else '' (= the group's, unchanged)
+ *
+ * Coming in on a day off is allowed and recorded — "เช็คอินได้ บันทึกเวลาอย่างเดียว" (ผอ. ข้อ 2): the
+ * callers make it no lateness and no early-leave, and OT only if this person's OT is switched on.
+ * ========================================================================================== */
+function atomWorkday_(o) {
+  o = o || {};
+  var hhmm = function (v) { var s = String(v == null ? '' : v).trim();
+    var m = /^(\d{1,2}):(\d{2})/.exec(s); return m ? (('0' + m[1]).slice(-2) + ':' + m[2]) : ''; };
+  var ds = String(o.date || '').slice(0, 10);
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ds);
+  // the weekday by arithmetic (Sakamoto), not by a Date: no timezone can move it, and nothing that
+  // stands in for Date (a test's fixed clock) can break it. 0 = Sunday … 6 = Saturday.
+  var dow = -1;
+  if (m) { var y = +m[1], mo = +m[2], d = +m[3], T = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+    if (mo < 3) y -= 1;
+    dow = (y + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400) + T[mo - 1] + d) % 7; }
+  var days = atomWorkDaysList_(o.workDays);
+  var from = String(o.workFrom == null ? '' : o.workFrom).slice(0, 10);
+  var custom = days.length > 0 && !!m && (!/^\d{4}-\d{2}-\d{2}$/.test(from) || ds >= from);
+  var skip = o.skipBigClean === true || /^(YES|TRUE|1)$/i.test(String(o.skipBigClean == null ? '' : o.skipBigClean).trim());
+  var res = { custom: custom, works: true, why: '', checkIn: '', checkOut: '' };
+  if (custom) { res.checkIn = hhmm(o.workIn); res.checkOut = hhmm(o.workOut); }
+  if (o.bigCleaning) {
+    // a Big Cleaning day is a working day for everybody, at its own hours — unless this person is excused
+    if (custom && skip) { res.works = false; res.why = 'BIGCLEAN_OFF'; }
+    return res;
+  }
+  if (custom) {
+    if (days.indexOf(dow) < 0) { res.works = false; res.why = 'OFFDAY'; }
+    return res;
+  }
+  if (dow === 0 || dow === 6) { res.works = false; res.why = 'WEEKEND'; }
+  return res;
+}
+/** '1,2,3,4' / 'จ,อ' / [1,2] → [1,2,3,4] — the days 0 (Sunday) … 6 (Saturday), sorted, no repeats */
+function atomWorkDaysList_(v) {
+  var raw = Array.isArray(v) ? v : String(v == null ? '' : v).split(/[,\s]+/);
+  var out = [];
+  raw.forEach(function (x) { var n = parseInt(String(x).trim(), 10);
+    if (n >= 0 && n <= 6 && String(n) === String(x).trim() && out.indexOf(n) < 0) out.push(n); });
+  return out.sort(function (a, b) { return a - b; });
+}
+/** ☑ คิด OT — blank means ON (everybody had OT before the box existed); only an explicit no turns it off */
+function atomOtEnabled_(staff) {
+  var v = staff ? staff.EnableOT : '';
+  if (v === false) return false;
+  return !/^(NO|FALSE|0|OFF)$/i.test(String(v == null ? '' : v).trim());
+}
+/** the refusal when somebody whose OT is off is given OT — one sentence, on both sides */
+function atomOtOffMsg_(staff) {
+  var n = staff ? (staff.Nickname || staff.NameTH || staff.Name || staff.StaffID || '') : '';
+  return (n ? n + ' ' : '') + 'ไม่คิด OT — เปิดได้ที่ข้อมูลพนักงาน › ☑ คิด OT';
+}
+/** this person's own OT rate (฿/hr), or null = use the school's. A blank, zero or nonsense cell is null —
+ *  never ฿0, which would quietly pay nothing for hours somebody was told they would be paid for. */
+function atomOwnOtRate_(staff) {
+  var v = staff ? staff.OTRate : '';
+  if (v == null || String(v).trim() === '') return null;
+  var n = Number(String(v).replace(/,/g, ''));
+  return (isFinite(n) && n > 0) ? Math.round(n * 100) / 100 : null;
+}
+/**
+ * The admin's staff form → the seven columns above, checked and normalised IN PLACE on `d`. Only the
+ * keys that are present are touched, so a save that does not carry them (staff-self, old clients)
+ * changes nothing. Returns '' when fine, else the one sentence to show. Used by handleSaveStaff
+ * (src/Staff.gs) and the engine's saveStaff so the two cannot disagree.
+ */
+function atomStaffWorkPatch_(d) {
+  if (!d) return '';
+  var hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (d.WorkDays !== undefined) d.WorkDays = atomWorkDaysList_(d.WorkDays).join(',');
+  ['WorkStartTime', 'WorkEndTime'].forEach(function (k) {
+    if (d[k] === undefined) return;
+    var s = String(d[k] == null ? '' : d[k]).trim();
+    var m = /^(\d{1,2}):(\d{2})/.exec(s);
+    d[k] = m ? (('0' + m[1]).slice(-2) + ':' + m[2]) : s;
+  });
+  if (d.WorkStartTime && !hhmm.test(d.WorkStartTime)) return 'เวลาเข้างานไม่ถูกต้อง (ชช:นน)';
+  if (d.WorkEndTime && !hhmm.test(d.WorkEndTime)) return 'เวลาเลิกงานไม่ถูกต้อง (ชช:นน)';
+  if (d.WorkStartTime && d.WorkEndTime && d.WorkEndTime <= d.WorkStartTime) return 'เวลาเลิกงานต้องหลังเวลาเข้างาน';
+  if (d.WorkDays) {
+    if (!!d.WorkStartTime !== !!d.WorkEndTime) return 'กรุณากรอกทั้งเวลาเข้างานและเวลาเลิกงาน (หรือเว้นว่างทั้งคู่ = ใช้เวลาของกลุ่ม)';
+    if (d.WorkStartDate !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(String(d.WorkStartDate || '').slice(0, 10))) return 'กรุณาเลือกวันที่เริ่มใช้ตารางนี้';
+  }
+  if (d.WorkStartDate !== undefined) d.WorkStartDate = String(d.WorkStartDate || '').slice(0, 10);
+  if (d.WorkSkipBigCleaning !== undefined) d.WorkSkipBigCleaning = (d.WorkSkipBigCleaning === true || /^(YES|TRUE|1)$/i.test(String(d.WorkSkipBigCleaning || '').trim())) ? 'YES' : '';
+  if (d.EnableOT !== undefined) {
+    var on = !(d.EnableOT === false || /^(NO|FALSE|0|OFF)$/i.test(String(d.EnableOT == null ? '' : d.EnableOT).trim()));
+    d.EnableOT = on ? 'YES' : 'NO';
+    if (!on) d.OTRate = '';                       // OT off → no rate is kept (the field is greyed out)
+  }
+  if (d.OTRate !== undefined && d.OTRate !== '') {
+    var n = Number(String(d.OTRate).replace(/,/g, ''));
+    if (!isFinite(n) || n < 0) return 'อัตรา OT ต้องเป็นตัวเลขไม่ติดลบ';
+    d.OTRate = n > 0 ? Math.round(n * 100) / 100 : '';   // 0 = blank = the school's rate, never ฿0
+  }
+  return '';
 }
 
 /* ===========================================================================================
@@ -509,7 +636,14 @@ function createAtomAPI(M, GROWTH_STD) {
   // FLAT hourly rate for teacher OT — StaffOTHourlyRate (default 100), editable in Settings. It used
   // to be derived per salary from the Thai labour-law formula (1.5 × salary ÷ 30 ÷ 8), which is why
   // the payroll screen printed "× 89.38". The word 'auto' restores that derivation.
-  function staffOtRate(staff){ const c=String(cfg.StaffOTHourlyRate==null?100:cfg.StaffOTHourlyRate).trim();
+  /* 🗓️ OT PER PERSON (ผอ. 27 พ.ย. + 11 ธ.ค.): every member of staff has ☑ คิด OT (EnableOT, blank = on) and
+   * their own rate (OTRate, blank = the school's StaffOTHourlyRate). Unticked = no OT of ANY kind for them —
+   * the evening OT the clock-out works out, OT วันหยุด, and OT an admin adds by hand. The same rule is
+   * atomOtEnabled_ at the top of this file, so Apps Script reads it the same way. */
+  function otEnabled_(staff){ return atomOtEnabled_(staff); }
+  const otOffMsg_ = st => atomOtOffMsg_(st);
+  function staffOtRate(staff){ const own=atomOwnOtRate_(staff); if(own!=null) return own;
+    const c=String(cfg.StaffOTHourlyRate==null?100:cfg.StaffOTHourlyRate).trim();
     if(c.toLowerCase()==='auto'){ const sal=Number((staff&&staff.BaseSalary)||0);
       if(sal>0) return Math.round(sal/30/8*1.5*100)/100; }
     return Number(parseFloat(c)||cfg.OTRatePerHour||100); }
@@ -526,15 +660,35 @@ function createAtomAPI(M, GROWTH_STD) {
    * to it, and how late counts as late. Gathers the facts out of M and hands them to atomStaffHours_,
    * which holds the rule (see the block above createAtomAPI). Nothing here decides anything.
    */
+  /** 🗓️ this person's own week on this date — atomWorkday_ (top of file) with the facts out of M */
+  function workdayOf_(s, date){ s=s||{}; const d=ymd(date||todayLocal());
+    return atomWorkday_({ date:d, workDays:s.WorkDays, workFrom:ymd(s.WorkStartDate||''),
+      workIn:cfgTime_(s.WorkStartTime,''), workOut:cfgTime_(s.WorkEndTime,''), skipBigClean:s.WorkSkipBigCleaning,
+      bigCleaning:isBigCleaning_(d) }); }
+  /** is this a day this person is expected in (a school holiday aside — that closes it for everybody) */
+  function worksOn_(s, date){ return workdayOf_(s, date).works; }
+  /** days of entitlement a leave costs: this person's working days only — the twin of leaveWorkDays_ in
+   *  src/Leave.gs (weekend, whole-day holiday and own off days skipped; Big Cleaning counts unless excused) */
+  function leaveWorkDays_(st, start, end, half){
+    const s0=ymd(start), e0=ymd(end), closed={};
+    (M.holidays||[]).forEach(h=>{ if(!(cfgTime_(h.StartTime,'')||cfgTime_(h.EndTime,''))) closed[ymd(h.Date)]=1; });
+    let n=0;
+    for(let t=new Date(s0+'T00:00:00Z'), g=0; g<400; t.setUTCDate(t.getUTCDate()+1), g++){
+      const d=t.toISOString().slice(0,10); if(d>e0) break;
+      if(closed[d] || !worksOn_(st, d)) continue; n++; }
+    if(n<1) fail('NOT_A_WORKDAY','ช่วงที่เลือกไม่มีวันทำงานของคุณ (เสาร์-อาทิตย์ วันหยุดโรงเรียน หรือวันที่ไม่ได้ทำงาน) — ไม่ต้องยื่นใบลา');
+    return half?0.5:n; }
   function staffHoursOn_(staffId, date){
     const d=ymd(date||todayLocal());
     const w=(M.workSchedule||[]).find(x=>String(x.StaffID)===String(staffId))||{};
     const s=staffById_(staffId)||{};
+    const wd=workdayOf_(s, d);
     const g=(M.staffGroups||[]).find(x=>x.GroupName===s.StaffGroup)||{};
     const hol=(M.holidays||[]).find(h=>ymd(h.Date)===d)||null;
     return atomStaffHours_({
-      checkIn:  cfgTime_(w.CheckInTime,'')  || cfgTime_(g.CheckInTime,'')  || cfgTime_(cfg.DefaultCheckInTime,'08:00'),
-      checkOut: cfgTime_(w.CheckOutTime,'') || cfgTime_(g.CheckOutTime,'') || cfgTime_(cfg.DefaultCheckOutTime,'17:00'),
+      checkIn:  wd.checkIn  || cfgTime_(w.CheckInTime,'')  || cfgTime_(g.CheckInTime,'')  || cfgTime_(cfg.DefaultCheckInTime,'08:00'),
+      checkOut: wd.checkOut || cfgTime_(w.CheckOutTime,'') || cfgTime_(g.CheckOutTime,'') || cfgTime_(cfg.DefaultCheckOutTime,'17:00'),
+      offDay: !wd.works,
       bigCleaning: isBigCleaning_(d), bigCleanIn: bigCleaningIn_(), bigCleanOut: bigCleaningOut_(),
       holStart: hol?cfgTime_(hol.StartTime,''):'', holEnd: hol?cfgTime_(hol.EndTime,''):'',
       grace: Number(cfg.LateGraceMinutes||0), window: cfg.HolidayReopenWindowMinutes });
@@ -1905,7 +2059,7 @@ function createAtomAPI(M, GROWTH_STD) {
    * `requiredDates` before this is ever asked (see attendanceSince_), so the two floors compose —
    * whichever is later wins, which is exactly the two-part answer the school asked for.
    */
-  const owesDay_ = (s, ds) => staffStarted_(s, ds) && !staffEnded_(s, ds) && !staffPaused_(s, ds);
+  const owesDay_ = (s, ds) => staffStarted_(s, ds) && !staffEnded_(s, ds) && !staffPaused_(s, ds) && worksOn_(s, ds);
   const studentEnded_ = (s, onDate) => { const d=ymd((s&&s.EndDate)||'');
     if(!d || ymd(onDate||todayLocal()) <= d) return false;
     /* ...unless they are back on an agreed term. The graduation still stands — EndDate, EndReason
@@ -4153,10 +4307,15 @@ function createAtomAPI(M, GROWTH_STD) {
           for(let di=0; di<dayList.length; di++){
             const ds = dayList[di], dd = Number(ds.slice(8,10));
             const dow = new Date(ds).getDay();
-            const weekend = (dow===0||dow===6) && !bc[ds];
+            /* 🗓️ "OFF" is per PERSON now (atomWorkday_): a weekend for most, and for somebody with their own week
+             * every day that is not one of theirs — ครูเอสเธอร์'s Fridays read วันหยุด, not ขาด. Same answer as before
+             * for everybody without one: Monday–Friday plus a Big Cleaning day. */
+            const weekend = !worksOn_(s, ds);
             // someone who had not started yet is simply not part of this month
             const beforeStart = !staffStarted_(s, ds);
-            const lv = leaveOn[s.StaffID+'|'+ds] || null;
+            /* 🗓️ a leave counts only on this person's working days (ผอ. 11 ธ.ค.: ทุกคน) — a Saturday, a school holiday or
+             * one of their own days off inside a leave reads as what it is, not as a day of leave */
+            const lv = (!weekend && !holAll[ds] && leaveOn[s.StaffID+'|'+ds]) || null;
             let inT='', outT='', lt=0, oth=0, manual=false;
             if(ds===today){ const a=(M.staffAttendanceToday||[]).find(x=>x.StaffID===s.StaffID);
               if(a){ inT=a.CheckIn||''; outT=a.CheckOut||''; lt=Number(a.Late||0); manual=yes(a.InManual)||yes(a.OutManual); } }
@@ -4543,7 +4702,7 @@ function createAtomAPI(M, GROWTH_STD) {
       // hours, and re-measuring those mornings against today's shift is how a teacher's own history
       // card ended up disagreeing with what was recorded on the day
       const lateOf=(hhmm,onDate)=>{ if(!hhmm)return 0; const h=staffHoursOn_(p.staffId,onDate);
-        if(h.dayOff) return 0;
+        if(h.dayOff||h.offDay) return 0;
         const raw=Math.max(0,toMin(hhmm)-toMin(h.checkIn)); return Math.max(0, raw-h.grace); };
       const yes=v=>!!(v&&String(v).toUpperCase()==='YES');
       const today=M.staffAttendanceToday.find(x=>x.StaffID===p.staffId);
@@ -4573,7 +4732,7 @@ function createAtomAPI(M, GROWTH_STD) {
       // (handleStaffCheckin, which is what runs live) subtracted it — the two agreed only because the
       // school's grace was 0. Raising it to 15 for a reopening would have made them differ by the
       // grace itself, on the very rows that decide a month's เบี้ยขยัน.
-      const raw=lateVs(hrs.checkIn,t); const late=holOT?0:Math.max(0, raw-hrs.grace);
+      const raw=lateVs(hrs.checkIn,t); const late=(holOT||hrs.offDay)?0:Math.max(0, raw-hrs.grace);   // 🗓️ a day off: time only
       let r=M.staffAttendanceToday.find(x=>x.StaffID===p.staffId);
       if(!r){r={StaffID:p.staffId,CheckIn:'',CheckOut:'',Status:'NONE',Late:0};M.staffAttendanceToday.push(r);} r.CheckIn=timeLocal();r.Late=late;r.Status='IN';
       return {time:r.CheckIn,lateMinutes:late,rawLate:raw,distance:d,holidayOT:holOT}; },
@@ -4581,16 +4740,17 @@ function createAtomAPI(M, GROWTH_STD) {
      * say so — an afternoon closure (13:00–17:00) used to trap every teacher who was already at work,
      * leaving the day with no end time at all. The school's decision, 2026-08-18. */
     staffCheckout: p => { const d=geo(p.lat,p.lng,p.acc); const t=new Date();
-      const outT=staffHoursOn_(p.staffId, todayLocal()).checkOut;
+      const _h=staffHoursOn_(p.staffId, todayLocal()), outT=_h.checkOut;
+      const _otOff=!otEnabled_(staffById(p.staffId));   // 🗓️ คิด OT unticked → no OT on any day
       // A day already paid as a LUMP SUM produces no hourly OT — the punch records when they were
       // here, it does not price it a second time.
       const holOT=hasHolidayOT_(p.staffId, todayLocal());
-      const ot=holOT?0:Math.max(0,(t.getHours()*60+t.getMinutes())-toMin(outT));
+      const ot=(holOT||_otOff)?0:Math.max(0,(t.getHours()*60+t.getMinutes())-toMin(outT));
       // OT rule: ≥OTRoundUpMinutes (50) within an hour rounds up to a full hour
       let r=M.staffAttendanceToday.find(x=>x.StaffID===p.staffId); if(!r)fail('NOT_CHECKED_IN','ยังไม่ได้ลงเวลาเข้างาน'); r.CheckOut=timeLocal();r.Status='OUT';r.OTHours=otHoursRule(ot);
       /* ⏪ ...and the other side of that same subtraction — see handleStaffCheckout in Checkin.gs for
        * why the punch is saved BEFORE anyone is asked anything. */
-      const earlyMin = holOT?0:Math.max(0, toMin(outT)-(t.getHours()*60+t.getMinutes()));
+      const earlyMin = (holOT||_h.offDay)?0:Math.max(0, toMin(outT)-(t.getHours()*60+t.getMinutes()));
       let earlyGate = parseInt(cfg.EarlyLeaveMinutes==null?30:cfg.EarlyLeaveMinutes,10);
       if(isNaN(earlyGate)||earlyGate<0) earlyGate=30;
       return {time:r.CheckOut,otHours:r.OTHours,otMinutes:ot,distance:d,holidayOT:holOT,
@@ -4804,7 +4964,8 @@ function createAtomAPI(M, GROWTH_STD) {
       let nDays=l.Days;
       if(p.startDate||p.endDate||p.halfDay!==undefined){
         nDays=Math.floor((new Date(nEnd)-new Date(nStart))/864e5)+1;
-        if(nHalf){ if(nDays!==1) fail('BAD_INPUT','ลาครึ่งวันได้เฉพาะใบลาวันเดียว'); nDays=0.5; }
+        if(nHalf && nDays!==1) fail('BAD_INPUT','ลาครึ่งวันได้เฉพาะใบลาวันเดียว');
+        nDays=leaveWorkDays_(staffById(l.StaffID), nStart, nEnd, nHalf);
         const c=leaveOverlap_(l.StaffID,{start:ymd(nStart),end:ymd(nEnd),half:nHalf},l.LeaveID); if(c) leaveOverlapFail_(c); }
       if(p.type!=null)l.Type=leaveTypeTH_(p.type); if(p.reason!=null)l.Reason=p.reason;
       l.StartDate=nStart; l.EndDate=nEnd; l.HalfDay=nHalf; l.Days=nDays;
@@ -4848,7 +5009,7 @@ function createAtomAPI(M, GROWTH_STD) {
       // half a day off is half a day of entitlement — 30 days of sick leave becomes 29.5, not 29
       const half=halfDay_(p.halfDay);
       if(half && days!==1) fail('BAD_INPUT','ลาครึ่งวันได้เฉพาะใบลาวันเดียว');
-      if(half) days=0.5;
+      days=leaveWorkDays_(st, p.startDate, p.endDate, half);
       { const c=leaveOverlap_(p.staffId,{start:ymd(p.startDate),end:ymd(p.endDate),half},''); if(c) leaveOverlapFail_(c); }
       M.leaves.push({LeaveID:id,StaffID:p.staffId,Department:st.Department,Type:leaveTypeTH_(p.type),StartDate:p.startDate,EndDate:p.endDate,Days:days,HalfDay:half,Reason:p.reason,Status:lead?'PENDING_ADMIN':'PENDING_LEADER',Step1ApproverName:'',Step1Status:lead?'Skipped':'Pending',Step1CrossDept:'',Step2ApproverName:'',Step2Status:'Pending',CreatedDate:todayLocal(),Attachment:p.attachment||''});
       return {leaveId:id,status:lead?'PENDING_ADMIN':'PENDING_LEADER',days,halfDay:half}; },
@@ -4922,7 +5083,9 @@ function createAtomAPI(M, GROWTH_STD) {
     staffingByNursery: () => { const deps=(Array.isArray(cfg.Departments)?cfg.Departments:String(cfg.Departments||'').split(',')).map(d=>String(d).trim()).filter(Boolean);
       const covers=(s,dep)=>{ const d=String(s.Department||''); return d==='*'||d.split(',').map(x=>x.trim()).indexOf(dep)>=0; };
       return deps.map(dep=>{
-        const team=M.staff.filter(s=>covers(s,dep)&&s.Role==='Teacher'&&requiresCheckin_(s)&&staffStarted_(s));
+        // 🗓️ own day off: not expected, so not on the team today — unless they came in anyway
+        const team=M.staff.filter(s=>covers(s,dep)&&s.Role==='Teacher'&&requiresCheckin_(s)
+          && (worksOn_(s, todayLocal()) || !!(M.staffAttendanceToday.find(x=>x.StaffID===s.StaffID)||{}).Status)&&staffStarted_(s));
         const present=team.filter(s=>{ const a=M.staffAttendanceToday.find(x=>x.StaffID===s.StaffID); return a&&(a.Status==='IN'||a.Status==='OUT'); }).length;
         return {dept:dep, present, total:team.length}; }).filter(x=>x.total>0); },
 
@@ -5467,7 +5630,9 @@ function createAtomAPI(M, GROWTH_STD) {
        * itself has always refused her (assertStaffStarted_ throws ENDED), and the monthly report has
        * always filtered her out — this one screen, the one an admin opens every morning, did not.
        * It asked staffStarted_ and never the other end of the same question. */
-      const staffStat=M.staff.filter(s=>s.Role==='Teacher'&&requiresCheckin_(s)&&staffStarted_(s)&&!staffEnded_(s)&&!staffPaused_(s)).map(s=>{ const a=M.staffAttendanceToday.find(x=>x.StaffID===s.StaffID)||{};
+      /* 🗓️ somebody whose day off it is (their own week, atomWorkday_) is not expected — left off unless they came in */
+      const _offToday=s=>!worksOn_(s, todayLocal()) && !(M.staffAttendanceToday.find(x=>x.StaffID===s.StaffID)||{}).Status;
+      const staffStat=M.staff.filter(s=>s.Role==='Teacher'&&requiresCheckin_(s)&&staffStarted_(s)&&!staffEnded_(s)&&!staffPaused_(s)&&!_offToday(s)).map(s=>{ const a=M.staffAttendanceToday.find(x=>x.StaffID===s.StaffID)||{};
         const onLeave=a.Status==='LEAVE'; return {staffId:s.StaffID,name:s.NameTH,nameEN:s.NameEN,nick:s.Nickname,nickEN:s.NicknameEN,dept:s.Department, status:a.Status||'ABSENT',
           checkIn:onLeave?'':(a.CheckIn||''), checkOut:onLeave?'':(a.CheckOut||''), late:onLeave?0:(a.Late||0), remark:onLeave?(a.Reason||'ลา'):''}; });
       return {classes:cls, staff:staffStat, pendingLeaves:M.leaves.filter(l=>l.Status.startsWith('PENDING')).length,
@@ -7316,6 +7481,7 @@ function createAtomAPI(M, GROWTH_STD) {
     permMatrix: () => M.permMatrix,
     setPerm: p => { if(!M.permMatrix[p.role])M.permMatrix[p.role]={}; M.permMatrix[p.role][p.cap]=!!p.value; return M.permMatrix[p.role]; },
     saveStaff: p => { const d=Object.assign({},p.data||{});
+      { const bad=atomStaffWorkPatch_(d); if(bad) fail('BAD_INPUT',bad); }
       if(d.Email!==undefined) d.Email=engEmail_(M.staff, d.Email, 'StaffID', p.staffId);
       if(p.staffId){ const s=staffById(p.staffId); if(!s.StaffID)fail('NOT_FOUND','ไม่พบพนักงาน'); Object.assign(s,d); return s; }
       const id=nextSeqId_(M.staff,'StaffID','STF',2); const rec=Object.assign({StaffID:id,Role:'Teacher',Status:'ACTIVE'},d); M.staff.push(rec); return rec; },
@@ -8017,6 +8183,7 @@ function createAtomAPI(M, GROWTH_STD) {
     // Admin adds an OT directly (already approved). date + hours (+optional amount/note)
     adminAddOT: p => { const ap=staffById(p.staffId); if(!adminLike_(ap))fail('NO_PERMISSION','เฉพาะแอดมิน');
       const target=p.targetStaffId||p.forStaffId; const st=staffById_(target); if(!st.StaffID)fail('NOT_FOUND','ไม่พบพนักงาน');
+      if(!otEnabled_(st)) fail('OT_OFF', otOffMsg_(st));   // 🗓️ คิด OT unticked — same refusal as OtStaff.gs
       const hours=Number(p.hours)||0; if(hours<=0)fail('BAD_INPUT','ระบุจำนวนชั่วโมง');
       const amount=(p.amount!=null&&p.amount!=='')?Number(p.amount):Math.round(hours*staffOtRate(st));
       const id='OTR-'+String(Date.now()).slice(-6); const date=p.date||todayLocal();
@@ -8035,6 +8202,8 @@ function createAtomAPI(M, GROWTH_STD) {
       const amounts=(p.amounts&&typeof p.amounts==='object')?p.amounts:{};
       const amountOf=id=>{ const v=Object.prototype.hasOwnProperty.call(amounts,id)?amounts[id]:p.amount; const n=Number(v);
         if(!isFinite(n)||n<=0) fail('BAD_INPUT','ระบุจำนวนเงิน OT ของ '+((staffById_(id)||{}).NameTH||id)); return Math.round(n*100)/100; };
+      // 🗓️ คิด OT unticked → refused for the whole request, before anything is written (OtStaff.gs says the same)
+      targets.forEach(id=>{ const st=staffById_(id)||{}; if(st.StaffID && !otEnabled_(st)) fail('OT_OFF', otOffMsg_(st)); });
       const each={}; targets.forEach(id=>{ each[id]=amountOf(id); });
       const amount=each[targets[0]];
       const note=String(p.note==null?'':p.note).trim(); if(!note)fail('BAD_INPUT','ระบุรายละเอียดการทำงานวันหยุด');

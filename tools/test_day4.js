@@ -78,7 +78,7 @@ const result = run(function () {
   ok(findObject_(sheet_(HR, 'LEAVE_REQUEST'), r => r.LeaveID === subL.leaveId).Step1Status === 'Skipped', 'leader self leave Step1=Skipped');
 
   // 6. reject path
-  const subR = handleSubmitLeave({ staffId: 'STF-O1', type: 'ลากิจ', startDate: '2026-08-01', endDate: '2026-08-01', reason: 'x' });
+  const subR = handleSubmitLeave({ staffId: 'STF-O1', type: 'ลากิจ', startDate: '2026-08-03', endDate: '2026-08-03', reason: 'x' });
   ok(handleApproveLeave({ leaveId: subR.leaveId, staffId: 'STF-L1', decision: 'reject', note: 'คนไม่พอ' }).status === 'REJECTED', 'leader reject -> REJECTED');
 
   // 7. queries

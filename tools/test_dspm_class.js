@@ -139,7 +139,7 @@ console.log('\n8) Half-day leave takes half a day of entitlement');
     (() => { try { H.submitLeave({ staffId: 'T1', type: 'ลากิจ', startDate: '2026-08-12', endDate: '2026-08-14', halfDay: 'PM' }); return 'ALLOWED'; }
       catch (e) { return e.code; } })(), 'BAD_INPUT');
   eq('a stray value is treated as a full day',
-    H.submitLeave({ staffId: 'T1', type: 'ลากิจ', startDate: '2026-08-15', endDate: '2026-08-15', halfDay: 'อะไรก็ไม่รู้' }).days, 1);
+    H.submitLeave({ staffId: 'T1', type: 'ลากิจ', startDate: '2026-08-17', endDate: '2026-08-17', halfDay: 'อะไรก็ไม่รู้' }).days, 1);
 
   console.log('   …and the entitlement comes out at 29.5');
   M.leaves.forEach(l => { l.Status = 'APPROVED'; });

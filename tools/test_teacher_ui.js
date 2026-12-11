@@ -144,7 +144,7 @@ console.log('\n=== 4. Big Cleaning: a working day with its own hours ===');
 // half-day holiday needed the same treatment and five call sites were answering for themselves.
 ok_('check-in measures late against the day’s own start', /const hrs=staffHoursOn_\(p\.staffId, todayLocal\(\)\);/.test(eng)
   && /const raw=lateVs\(hrs\.checkIn,t\);/.test(eng));
-ok_('check-out measures OT against the day’s own end', /const outT=staffHoursOn_\(p\.staffId, todayLocal\(\)\)\.checkOut;/.test(eng));
+ok_('check-out measures OT against the day’s own end', /const _h=staffHoursOn_\(p\.staffId, todayLocal\(\)\), outT=_h\.checkOut;/.test(eng));
 ok_('…and a meeting day still replaces the shift entirely',
   /bigCleaning: isBigCleaning_\(d\), bigCleanIn: bigCleaningIn_\(\), bigCleanOut: bigCleaningOut_\(\)/.test(eng));
 ok_('the two times live in one place', /const bigCleaningIn_  = \(\) =>/.test(eng) && /const bigCleaningOut_ = \(\) =>/.test(eng));

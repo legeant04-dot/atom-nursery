@@ -105,13 +105,14 @@ function arApply_(req) {
     var expectMin = hhmmToMin_(hrs.checkIn); if (expectMin == null) expectMin = hhmmToMin_('08:00');
     var reqMin = hhmmToMin_(time); if (reqMin == null) reqMin = expectMin;
     patch.CheckIn = time;
-    patch.LateMinutes = hrs.dayOff ? 0 : Math.max(0, reqMin - (expectMin + hrs.grace));
+    patch.LateMinutes = (hrs.dayOff || hrs.offDay) ? 0 : Math.max(0, reqMin - (expectMin + hrs.grace));   // 🗓️ own day off: time only
     patch.InManual = 'YES';
     if (!row || !row.Status || String(row.Status) === 'NONE') patch.Status = 'IN';
   } else {
     var outMin = hhmmToMin_(hrs.checkOut); if (outMin == null) outMin = hhmmToMin_('17:00');
     var rMin = hhmmToMin_(time); if (rMin == null) rMin = outMin;
-    var otMin = Math.max(0, rMin - outMin);
+    // 🗓️ ☑ คิด OT unticked → never any OT hours on the record
+    var otMin = atomOtEnabled_(otStaffById_(req.StaffID)) ? Math.max(0, rMin - outMin) : 0;
     var roundUp = parseInt(getConfig_('OTRoundUpMinutes', '50'), 10) || 50;
     patch.CheckOut = time; patch.OTHours = Math.floor(otMin / 60) + ((otMin % 60) >= roundUp ? 1 : 0); patch.OutManual = 'YES'; patch.Status = 'OUT';
   }
@@ -298,14 +299,14 @@ function handleEditStaffAttendance(p) {
   // late — only ever against the hours that day actually had, and never on a day off
   var expectMin = hhmmToMin_(hrs.checkIn); if (expectMin == null) expectMin = hhmmToMin_('08:00');
   var inMin = hhmmToMin_(finalIn);
-  patch.LateMinutes = (!finalIn || hrs.dayOff || inMin == null) ? 0 : Math.max(0, inMin - (expectMin + hrs.grace));
+  patch.LateMinutes = (!finalIn || hrs.dayOff || hrs.offDay || inMin == null) ? 0 : Math.max(0, inMin - (expectMin + hrs.grace));
 
   // OT — the same arithmetic the clock-out and the approved request both use
   var planOut = hhmmToMin_(hrs.checkOut); if (planOut == null) planOut = hhmmToMin_('17:00');
   var outMin = hhmmToMin_(finalOut);
   if (!finalOut || outMin == null) { patch.OTHours = ''; }
   else {
-    var otMin = Math.max(0, outMin - planOut);
+    var otMin = atomOtEnabled_(target) ? Math.max(0, outMin - planOut) : 0;   // 🗓️ คิด OT unticked
     var roundUp = parseInt(getConfig_('OTRoundUpMinutes', '50'), 10) || 50;
     patch.OTHours = Math.floor(otMin / 60) + ((otMin % 60) >= roundUp ? 1 : 0);
   }

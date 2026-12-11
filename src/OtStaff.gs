@@ -67,6 +67,8 @@ function handleAdminAddOT(p) {
   if (!otIsAdmin_(ap)) throw apiError_('NO_PERMISSION', 'เฉพาะแอดมิน');
   var target = p.targetStaffId || p.forStaffId; var st = otStaffById_(target);
   if (!st.StaffID) throw apiError_('NOT_FOUND', 'ไม่พบพนักงาน');
+  // 🗓️ ☑ คิด OT unticked → no OT of any kind for this person, including by hand (ผอ. ข้อ 9)
+  if (!atomOtEnabled_(st)) throw apiError_('OT_OFF', atomOtOffMsg_(st));
   var hours = Number(p.hours) || 0; if (hours <= 0) throw apiError_('BAD_INPUT', 'ระบุจำนวนชั่วโมง');
   var rate = otRateForStaff_(st); var amount = (p.amount != null && p.amount !== '') ? (Number(p.amount) || 0) : Math.round(hours * rate);
   var date = p.date || dateStr_(new Date()); var sh = otSheet_();
@@ -105,6 +107,8 @@ function handleAdminAddHolidayOT(p) {
    * same Saturday are not always paid the same. p.amounts = { staffId: baht }; p.amount stays the
    * fallback so an older screen still works. Every person must end up with a real amount above 0 —
    * a blank is refused by name, never paid as ฿0. Mirrors adminAddHolidayOT in Engine.gs. */
+  // 🗓️ ☑ คิด OT unticked → the whole request is refused before a single row is written (ผอ. ข้อ 9)
+  targets.forEach(function (id) { var st0 = otStaffById_(id); if (st0.StaffID && !atomOtEnabled_(st0)) throw apiError_('OT_OFF', atomOtOffMsg_(st0)); });
   var amounts = (p.amounts && typeof p.amounts === 'object') ? p.amounts : {};
   var each = {};
   targets.forEach(function (id) {

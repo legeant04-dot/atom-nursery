@@ -219,6 +219,17 @@ module.exports = function (files, srcDir) {
   const PGMODE = process.env.ATOM_DB === 'pg' && files.indexOf('Config') >= 0;
   if (PGMODE) ['PgSchema', 'DbPg'].forEach(f => { if (files.indexOf(f) < 0) files = files.concat([f]); });
   files.forEach(f => vm.runInContext(fs.readFileSync(path.join(srcDir, f + '.gs'), 'utf8'), g, { filename: f + '.gs' }));
+  /* The engine's pure top-level rules (whose day it is, whose OT counts, a staff save's schedule fields)
+   * are GAS globals on live through Engine.gs. A suite that does not load Engine still calls them from
+   * Staff.gs/Checkin.gs/OtStaff.gs, so they are lifted from webapp/engine.js here exactly as the fast
+   * host's sandbox lifts them (server/routes.js) — one definition, never a copy. */
+  { const eng = fs.readFileSync(path.join(srcDir, '..', 'webapp', 'engine.js'), 'utf8').replace(/\r\n/g, '\n');
+    ['atomStaffHours_', 'atomWorkday_', 'atomWorkDaysList_', 'atomOtEnabled_', 'atomOtOffMsg_', 'atomOwnOtRate_', 'atomStaffWorkPatch_'].forEach(name => {
+      if (vm.runInContext('typeof ' + name, g) === 'function') return;
+      const at = eng.search(new RegExp('^function ' + name + '\\(', 'm')), end = eng.indexOf('\n}', at);
+      if (at < 0 || end < 0) throw new Error('harness: ' + name + ' not found in webapp/engine.js');
+      vm.runInContext(eng.slice(at, end + 2), g, { filename: 'engine.js#' + name });
+    }); }
   let pgLog = null, pgFake = null;
   if (PGMODE) {
     /* LINE_SEND=on: this models the LIVE project after the move, which is given LINE_SEND=on that night.

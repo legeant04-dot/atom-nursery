@@ -124,6 +124,9 @@ function hmMinTH_(total) { total = Math.max(0, Math.round(Number(total) || 0)); 
 // (1.5 × salary ÷ 30 ÷ 8), which is why the payroll screen printed "× 89.38" instead of "× 100".
 // Setting the config to the word 'auto' restores that derivation for anyone who wants it.
 function otRateForStaff_(staff) {
+  // 🗓️ this person's own rate first (STAFF.OTRate — atomOwnOtRate_ in Engine.gs, the engine reads it the same way)
+  var own = atomOwnOtRate_(staff);
+  if (own != null) return own;
   var cfg = String(getConfig_('StaffOTHourlyRate', '100')).trim();
   if (cfg.toLowerCase() === 'auto') {
     var sal = Number((staff && staff.BaseSalary) || 0);
@@ -175,7 +178,25 @@ function staffGroupTimes_(staffId) {
 }
 
 /** Scheduled {checkIn, checkOut} HH:mm for a staff on a given day: WORK_SCHEDULE → group hours → config default. */
+/**
+ * 🗓️ This person's own week on this date — atomWorkday_ (Engine.gs, generated from webapp/engine.js) with the
+ * facts out of STAFF. The time cells are decoded HERE (a Sheets time cell is a Date on the 1899 epoch).
+ */
+function staffWorkday_(staffOrId, date) {
+  var st = (staffOrId && typeof staffOrId === 'object') ? staffOrId
+    : findObject_(sheet_(getHrSpreadsheet_(), 'STAFF'), function (s) { return String(s.StaffID) === String(staffOrId); });
+  st = st || {};
+  var ds = (Object.prototype.toString.call(date) === '[object Date]') ? dateStr_(date) : String(date || '').slice(0, 10);
+  var from = st.WorkStartDate ? ((Object.prototype.toString.call(st.WorkStartDate) === '[object Date]') ? dateStr_(st.WorkStartDate) : String(st.WorkStartDate).slice(0, 10)) : '';
+  return atomWorkday_({ date: ds, workDays: st.WorkDays, workFrom: from,
+    workIn: toHHmm_(st.WorkStartTime), workOut: toHHmm_(st.WorkEndTime), skipBigClean: st.WorkSkipBigCleaning,
+    bigCleaning: isBigCleaningDay_(ds) });
+}
+
 function staffSchedule_(staffId, date) {
+  // their OWN hours, when they have a week of their own from this date (blank hours = the group's, below)
+  var wd = staffWorkday_(staffId, date);
+  if (wd.custom && wd.checkIn && wd.checkOut) return { checkIn: wd.checkIn, checkOut: wd.checkOut };
   var sched = sheet_(getHrSpreadsheet_(), 'WORK_SCHEDULE');
   var dow = dayOfWeek_(date);
   var row = findObject_(sched, function (r) {
@@ -235,6 +256,7 @@ function staffDayHours_(staffId, date) {
   var h = holidayOn_(ds);
   return atomStaffHours_({
     checkIn: sched.checkIn, checkOut: sched.checkOut,
+    offDay: !staffWorkday_(staffId, ds).works,       // 🗓️ not one of their days: time only, nothing late or early
     bigCleaning: isBigCleaningDay_(ds),
     bigCleanIn: getConfigTime_('BigCleaningIn', '08:30'), bigCleanOut: getConfigTime_('BigCleaningOut', '17:00'),
     holStart: h ? holTime_(h.StartTime) : '', holEnd: h ? holTime_(h.EndTime) : '',
@@ -596,7 +618,8 @@ function handleStaffCheckin(payload) {
   }
 
   var expectMin = hhmmToMin_(hrs.checkIn); if (expectMin == null) expectMin = hhmmToMin_('08:00');
-  var lateMin = holOT ? 0 : Math.max(0, minOfDay_(now) - (expectMin + hrs.grace));
+  // 🗓️ a day that is not one of theirs (their own week) is recorded, never late — ผอ. ข้อ 2
+  var lateMin = (holOT || hrs.offDay) ? 0 : Math.max(0, minOfDay_(now) - (expectMin + hrs.grace));
 
   if (existing) {
     updateRow_(sheet, existing._row, { CheckIn: timeStr_(now), LateMinutes: lateMin, Status: 'IN' });
@@ -627,7 +650,7 @@ function handleRecomputeAttendance(p) {
     // opinion about what time the day started (it used to ignore Big Cleaning entirely)
     var hrs = staffDayHours_(r.StaffID, new Date());
     var expect = hhmmToMin_(hrs.checkIn); if (expect == null) expect = hhmmToMin_('08:00');
-    var late = hrs.dayOff ? 0 : Math.max(0, minOfCI - (expect + hrs.grace));
+    var late = (hrs.dayOff || hrs.offDay) ? 0 : Math.max(0, minOfCI - (expect + hrs.grace));
     var was = Number(r.LateMinutes) || 0;
     /* Every row is reported, changed or not, WITH the hours it was measured against. A repair that
      * says only "3 rows fixed" cannot tell you the difference between "the holiday is now being read
@@ -761,10 +784,11 @@ function handleStaffCheckout(payload) {
 
   // OT runs from the person's OWN end time, even on a day the school opened late — the school asked
   // for exactly that: "เลิกงานตามกะเวลาเดิมของตนเอง และ OT ตามกะเวลายังดำเนินอยู่".
-  var outHHmm = staffDayHours_(staff.StaffID, now).checkOut;
+  var dayHrs = staffDayHours_(staff.StaffID, now), outHHmm = dayHrs.checkOut;
   var outMin = hhmmToMin_(outHHmm); if (outMin == null) outMin = hhmmToMin_('17:00');
   // ...but a day already paid as a LUMP SUM (OT วันหยุด) produces no hourly OT on top of it
-  var otMin = staffHasHolidayOT_(staff.StaffID, today) ? 0 : Math.max(0, minOfDay_(now) - outMin);
+  // ...and ☑ คิด OT unticked (atomOtEnabled_) means no OT on any day — the row is never even written
+  var otMin = (staffHasHolidayOT_(staff.StaffID, today) || !atomOtEnabled_(staff)) ? 0 : Math.max(0, minOfDay_(now) - outMin);
   // FULL-hour OT: the last hour rounds up only when ≥ OTRoundUpMinutes (default 50), else it drops.
   // e.g. plan 18:00, out 18:53 → 53 min → 1 hr; out 18:45 → 45 min → 0 hr (not enough).
   var roundUp = parseInt(getConfig_('OTRoundUpMinutes', '50'), 10) || 50;
@@ -811,7 +835,7 @@ function handleStaffCheckout(payload) {
    * corrected by hand. So the row is saved, and the prompt is an OFFER about what to do next —
    * which is also exactly what the school asked for: "ถ้ากดยกเลิก ให้ Check-out ได้ตามปกติ".
    */
-  var earlyMin = staffHasHolidayOT_(staff.StaffID, today) ? 0 : Math.max(0, outMin - minOfDay_(now));
+  var earlyMin = (staffHasHolidayOT_(staff.StaffID, today) || dayHrs.offDay) ? 0 : Math.max(0, outMin - minOfDay_(now));
   var earlyGate = parseInt(getConfig_('EarlyLeaveMinutes', '30'), 10);
   if (isNaN(earlyGate) || earlyGate < 0) earlyGate = 30;
   return { staffId: staff.StaffID, time: timeStr_(now), otHours: otHours, otMinutes: otMin, otPay: otPay,

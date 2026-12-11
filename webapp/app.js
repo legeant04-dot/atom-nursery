@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.525'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.526'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -1532,7 +1532,7 @@
      * ใช้ตัวนับแทนการเดาจากเวลา เพราะ GO() รู้ชัดกว่าใครว่าเริ่มเมื่อไหร่และจบเมื่อไหร่ */
     if(fn && !(opts&&opts.silent)) __navBusy(1);
     if(fn){ const r=fn(); // a screen that throws must not leave the loading skeleton stuck forever
-      if(!(opts&&opts.silent)){ const _navOff=()=>{ __navBusy(-1); };
+      if(!(opts&&opts.silent)){ const _navOff=()=>{ __navBusy(-1); };
         /* ...and remember its shape once the late parts have arrived too — only if nobody has moved on */
         const _role=USER.role, _keep=()=>{ _navOff(); setTimeout(()=>{ if(CURRENT===screen && USER && USER.role===_role) skelRemember(_role, screen); }, 1500); };
         if(r&&r.then) r.then(_keep,_navOff); else _keep(); }
@@ -6100,6 +6100,11 @@
       ? `<div style="background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:8px;padding:var(--sp-2);margin-bottom:var(--sp-2);font-size:var(--fs-1)">
           🎉 <b>${EN()?'A day off — no need to clock in':'วันนี้เป็นวันหยุด — ไม่ต้องลงเวลา'}</b>
           <br><span class="muted">${EN()?'The holiday covers your whole shift. Nothing counts as late or absent.':'เวลาวันหยุดครอบคลุมทั้งกะของคุณ · ไม่นับสายและไม่นับขาดงาน'}</span></div>`
+      /* 🗓️ not one of THIS teacher's days (their own week — ผอ. ข้อ 2): the punch is still taken, as a record */
+      : (hrs0 && hrs0.offDay)
+      ? `<div style="background:var(--surface-3);border:1px solid var(--line-strong);border-radius:8px;padding:var(--sp-2);margin-bottom:var(--sp-2);font-size:var(--fs-1)">
+          🗓️ <b>${EN()?'Not one of your working days':'วันนี้ไม่ใช่วันทำงานของคุณ'}</b>
+          <br><span class="muted">${EN()?'You can still clock in — the time is recorded only: nothing counts as late, early or absent.':'ลงเวลาได้ตามปกติ · บันทึกเวลาอย่างเดียว ไม่นับสาย ไม่นับกลับก่อน และไม่นับขาด'}</span></div>`
       : '';
     app.innerHTML = `<div class="dash-h"><h2 class="page">${esc(t('t.greeting'))}${esc(EN()?USER.nameEN:USER.nameTH)} 👩‍🏫</h2>${refreshBtn()}</div>
       <div class="card"><h3>⏱️ ${esc(t('lbl.worktime'))} (${esc(att.date)})</h3>${bcBar}${reopenBar}
@@ -12563,6 +12568,7 @@
                group they are not in. The dropdown had no way to say "none", so there was no way to
                correct it. Blank is a legitimate answer: nobody needs hours to manage the system. */''}
           <div class="row" style="gap:var(--sp-2)"><select id="sf_StaffGroup" style="flex:1"><option value="" ${!String(s.StaffGroup||'').trim()?'selected':''}>— ${EN()?'no group (no fixed hours)':'ไม่อยู่ในกลุ่มเวลา'} —</option>${grpOpts.map(g=>`<option value="${esc(g.GroupName)}" ${s.StaffGroup===g.GroupName?'selected':''}>${esc(g.GroupName)}${g.CheckInTime?` (${esc(g.CheckInTime)}–${esc(g.CheckOutTime||'')})`:''}</option>`).join('')}</select><button type="button" class="btn sm outline" onclick="A_groups()" title="${EN()?'Edit groups & times':'แก้ไขกลุ่ม & เวลา'}" aria-label="${EN()?"Edit":"แก้ไข"}" title="${EN()?"Edit":"แก้ไข"}">${ic('edit')}</button></div></label></div>
+      ${A_staffWorkBox(s)}
       <div class="jsec"><b style="font-size:var(--fs-1)">🏫 ${EN()?'Department(s) responsible (choose one or more)':'แผนกที่รับผิดชอบ (เลือกได้หลายแผนก)'}</b>
         <label style="display:block;margin:var(--sp-1) 0"><input type="checkbox" id="sf_AllDept" style="width:auto" ${s.Department==='*'||s.Classes==='*'?'checked':''} onchange="SF_allDept(this)"/> ${EN()?'All departments (head teacher)':'ทุกแผนก (หัวหน้าครู)'}</label>
         <div id="sf_DeptList" ${(s.Department==='*'||s.Classes==='*')?'style="opacity:.4;pointer-events:none"':''}>${A_classOptions(s.Department&&s.Department!=='*'?s.Department:'').map(d=>`<label style="margin-right:var(--sp-3);font-size:var(--fs-1)"><input type="checkbox" class="sfDept" value="${esc(d)}" style="width:auto" ${String(s.Department||'').split(',').map(x=>x.trim()).indexOf(d)>=0?'checked':''}/> ${esc(d)}</label>`).join('')||`<small class="muted">${EN()?'no departments yet':'ยังไม่มีแผนก'}</small>`}</div>
@@ -12669,6 +12675,67 @@
      * or the school's, because an empty box and a box holding the default look identical. */
     A_staffDiligence(id);
   };
+  /* 🗓️ THIS PERSON'S OWN WEEK + ⏱️ OT (2026-12-11, docs/STAFF_SCHEDULE_SPEC.md).
+   * "ตามกลุ่ม" = blank WorkDays = exactly the old behaviour (Mon–Fri, the group's hours). "กำหนดเอง"
+   * = their own days/hours from เริ่มใช้ — ครูเอสเธอร์ จ.–พฤ. 09:30–13:30 from 1 Dec. Days before the
+   * start date are never re-decided.
+   * ☑ คิด OT is ticked for everybody by default (blank EnableOT = on). Unticked greys the rate out and
+   * the server refuses OT of any kind for them. The rate box shows the school's StaffOTHourlyRate
+   * (100) when the person has none of their own; saving that same number keeps them on the school's
+   * rate (stored blank), so a later change of the school rate still reaches them. */
+  window.A_staffWorkBox=(s)=>{
+    const days=String(s.WorkDays||'').split(',').map(x=>x.trim()).filter(x=>x!=='');
+    const custom=days.length>0;
+    const yes=v=>v===true||v===1||['YES','TRUE'].indexOf(String(v||'').toUpperCase())>=0;
+    const otOn=!(s.EnableOT===false||['NO','FALSE','0','OFF'].indexOf(String(s.EnableOT==null?'':s.EnableOT).trim().toUpperCase())>=0);
+    const school=Number((MOCK.config&&MOCK.config.StaffOTHourlyRate)||100);
+    const own=Number(s.OTRate)>0?Number(s.OTRate):'';
+    const hh=v=>{ const m=/^(\d{1,2}):(\d{2})/.exec(String(v||'')); return m?(('0'+m[1]).slice(-2)+':'+m[2]):''; };
+    const dn=EN()?['Sun','Mon','Tue','Wed','Thu','Fri','Sat']:['อา','จ','อ','พ','พฤ','ศ','ส'];
+    return `<div class="jsec" id="sfWork"><b style="font-size:var(--fs-1)">🗓️ ${EN()?'Working days & hours':'วันและเวลาทำงานของคนนี้'}</b>
+      <div class="row" style="gap:var(--sp-3);margin:var(--sp-1) 0;font-size:var(--fs-1)">
+        <label><input type="radio" name="sfWorkMode" value="group" style="width:auto" ${custom?'':'checked'} onchange="SF_workMode()"/> ${EN()?'Follow the group (Mon–Fri)':'ตามกลุ่ม (จ.–ศ.)'}</label>
+        <label><input type="radio" name="sfWorkMode" value="own" style="width:auto" ${custom?'checked':''} onchange="SF_workMode()"/> ${EN()?'Own schedule':'กำหนดเอง'}</label></div>
+      <div id="sfWorkOwn" ${custom?'':'style="display:none"'}>
+        <div style="margin-bottom:var(--sp-1)">${[1,2,3,4,5,6,0].map(d=>`<label style="margin-right:var(--sp-2);font-size:var(--fs-1)"><input type="checkbox" class="sfWDay" value="${d}" style="width:auto" ${days.indexOf(String(d))>=0?'checked':''}/> ${esc(dn[d])}</label>`).join('')}</div>
+        <div class="grid2"><label class="field" style="margin:0"><span>${EN()?'Start':'เวลาเข้างาน'}</span><input id="sf_WorkStartTime" type="time" value="${esc(hh(s.WorkStartTime))}"/></label>
+          <label class="field" style="margin:0"><span>${EN()?'End':'เวลาเลิกงาน'}</span><input id="sf_WorkEndTime" type="time" value="${esc(hh(s.WorkEndTime))}"/></label></div>
+        <div class="grid2"><label class="field" style="margin:0"><span>${EN()?'Takes effect from':'เริ่มใช้ตั้งแต่'}</span><input id="sf_WorkStartDate" type="date" value="${esc(String(s.WorkStartDate||'').slice(0,10))}"/></label>
+          <label class="field" style="margin:0;display:flex;align-items:center;gap:var(--sp-2)"><input type="checkbox" id="sf_WorkSkipBigCleaning" style="width:auto" ${yes(s.WorkSkipBigCleaning)?'checked':''}/> ${BC_ICON} ${EN()?'Not expected on '+BC_NAME()+'s':'ไม่ต้องมา'+BC_NAME()}</label></div>
+        <small class="muted" style="font-size:var(--fs-1)">${EN()?'Blank times = the group’s hours. Coming in on another day is allowed and recorded only — no late, no early-leave, no absence. Days before the start date are not changed.':'เว้นเวลาว่าง = ใช้เวลาของกลุ่ม · มาวันอื่นลงเวลาได้ บันทึกเวลาอย่างเดียว ไม่นับสาย/กลับก่อน/ขาด · วันก่อน "เริ่มใช้" ไม่เปลี่ยน'}</small></div>
+      <div style="margin-top:var(--sp-2)"><b style="font-size:var(--fs-1)">⏱️ OT</b>
+        <div class="grid2" style="align-items:end">
+          <label class="field" style="margin:0;display:flex;align-items:center;gap:var(--sp-2)"><input type="checkbox" id="sf_EnableOT" style="width:auto" ${otOn?'checked':''} onchange="SF_otToggle(this)"/> ${EN()?'Pays OT':'คิด OT'}</label>
+          <label class="field" style="margin:0"><span>${EN()?'OT rate (฿/hour)':'Rate OT (฿/ชั่วโมง)'}</span><input id="sf_OTRate" type="number" min="0" step="1" data-school="${school}" value="${esc(otOn?(own!==''?own:school):'')}" ${otOn?'':'disabled style="background:var(--surface-3)"'}/></label></div>
+        <small class="muted" style="font-size:var(--fs-1)">${EN()?`Unticked = no OT of any kind (evening, holiday or added by admin). School rate ${school} ฿/hr.`:`ไม่ติ๊ก = ไม่คิด OT ทุกประเภท (OT เย็น · OT วันหยุด · แอดมินเพิ่มเอง) · อัตรากลางของโรงเรียน ${school} ฿/ชม.`}</small></div></div>`;
+  };
+  window.SF_workMode=()=>{ const own=document.querySelector('input[name="sfWorkMode"]:checked'); const box=document.getElementById('sfWorkOwn');
+    if(box) box.style.display=(own&&own.value==='own')?'':'none'; };
+  window.SF_otToggle=(cb)=>{ const r=document.getElementById('sf_OTRate'); if(!r) return;
+    r.disabled=!cb.checked; r.style.background=cb.checked?'':'var(--surface-3)';
+    r.value=cb.checked?(r.value||r.getAttribute('data-school')||'100'):''; };
+  /** the form → the seven STAFF columns; '' = message to show instead of saving */
+  window.SF_workRead=(m)=>{
+    const own=m.querySelector('input[name="sfWorkMode"]:checked'); const isOwn=own&&own.value==='own';
+    const out={};
+    if(isOwn){
+      const days=[...m.querySelectorAll('.sfWDay:checked')].map(x=>x.value);
+      if(!days.length) return {bad:EN()?'Tick at least one working day':'กรุณาเลือกวันทำงานอย่างน้อย 1 วัน'};
+      out.WorkDays=days.join(',');
+      out.WorkStartTime=(m.querySelector('#sf_WorkStartTime')||{}).value||'';
+      out.WorkEndTime=(m.querySelector('#sf_WorkEndTime')||{}).value||'';
+      out.WorkStartDate=(m.querySelector('#sf_WorkStartDate')||{}).value||'';
+      if(!out.WorkStartDate) return {bad:EN()?'Pick the date this schedule starts':'กรุณาเลือกวันที่เริ่มใช้ตารางนี้'};
+      out.WorkSkipBigCleaning=(m.querySelector('#sf_WorkSkipBigCleaning')||{}).checked?'YES':'';
+    } else { out.WorkDays=''; out.WorkStartTime=''; out.WorkEndTime=''; out.WorkStartDate=''; out.WorkSkipBigCleaning=''; }
+    const on=!!(m.querySelector('#sf_EnableOT')||{}).checked;
+    out.EnableOT=on?'YES':'NO';
+    const r=m.querySelector('#sf_OTRate'); const school=Number(r&&r.getAttribute('data-school'))||100;
+    const rv=r?String(r.value).trim():'';
+    if(on && rv!=='' && !(Number(rv)>=0)) return {bad:EN()?'OT rate must be a number':'Rate OT ต้องเป็นตัวเลข'};
+    out.OTRate=(!on||rv===''||Number(rv)===school)?'':Number(rv);   // the school's rate stays blank = follows the school
+    return {data:out};
+  };
   window.A_staffDiligence=async(id)=>{
     const dflt={att:Number((MOCK.config&&MOCK.config.DiligenceAttendanceAmount)||500),
                 fb:Number((MOCK.config&&MOCK.config.DiligenceFacebookAmount)||500)};
@@ -12708,6 +12775,7 @@
     data.Role=v('Role')||'Teacher';
     Object.assign(data, eduRead(m,'sf'));   // วุฒิการศึกษา / สาขา / วันจบ — all optional
     data.LeaveQuota = quotaRead(m,'sf');    // this person's own entitlement; '' = use the school's
+    if(m.querySelector('#sfWork')){ const wk=SF_workRead(m); if(wk.bad){ toast(wk.bad); return; } Object.assign(data, wk.data); }
     if(!emailOk(data.Email)){ toast(t('reg.emailBad')); return; }
     const sfp=photoVal(m,'sf_Photo'); if(sfp) data.Photo=sfp;
     try{ const r=await api('saveStaff',{staffId:id||null,data});
