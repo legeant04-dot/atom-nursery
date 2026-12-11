@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.526'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.527'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -12352,7 +12352,7 @@
   /* 'กำลังศึกษา ป.ตรี' added 2026-09-12 at the school's request — it is already on their sheet, and
    * it is not a qualification but a STATE, which is why it sits just below ปริญญาตรี rather than
    * above ปวส.: the highest thing this person has finished is whatever came before it. */
-  const EDU_LEVELS = ['ม.3','ม.6','ม.6 หรือเทียบเท่า','ปวช.','ปวช. หรือเทียบเท่า','ปวส.','กำลังศึกษา ป.ตรี','ปริญญาตรี'];
+  const EDU_LEVELS = ['ม.3','ม.6','ม.6 หรือเทียบเท่า','ปวช.','ปวช. หรือเทียบเท่า','ปวส.','กำลังศึกษา ป.ตรี','ปริญญาตรี','ปริญญาโท','ปริญญาเอก'];   // โท/เอก added 2026-12-11 at the school's request
   function eduOptions(cur){ const c=String(cur||'').trim();
     const list=EDU_LEVELS.slice();
     if(c && list.indexOf(c)<0) list.unshift(c);     // keep what is already on the record
