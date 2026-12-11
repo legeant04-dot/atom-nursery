@@ -112,6 +112,17 @@ async function connect() {
 let POOL_ = null, POOL_SCRUB_ = s => s;
 const POOL_IDLE_PING_MS_ = 30 * 1000;
 const poolMax_ = () => Math.max(1, Math.min(20, Math.floor(Number(process.env.PG_POOL_MAX)) || 4));
+/* 🔴 2026-12-11: THE POOLER HAS 15 SEATS FOR EVERYONE. Supabase's session pooler gives this database 15 connections,
+ * shared by every Cloud Run instance (3 × PG_POOL_MAX) AND every Apps Script execution. An idle client held for
+ * 5 minutes kept its seat through the whole morning rush; at 07:41 on 11 Dec a parent's request found none
+ * (EMAXCONNSESSION). Idle seats now go back after 30 s (PG_POOL_IDLE_MS). Cloud Run throttles the CPU between
+ * requests, so the timer may fire late — it fires at the next request at the latest, which is when it matters. */
+const poolIdleMs_ = () => Math.max(5000, Math.min(600000, Math.floor(Number(process.env.PG_POOL_IDLE_MS)) || 30000));
+/* ...and a request that finds the pooler full waits for a seat instead of failing: seats free up within a
+ * second or two at the peak. Only this one error is retried — anything else is reported at once, as before. */
+const POOLER_FULL_RE_ = /EMAXCONN|max clients reached|too many clients|remaining connection slots/i;
+const POOLER_FULL_WAITS_MS_ = [250, 600, 1200, 2000];
+const sleep_ = ms => new Promise(r => setTimeout(r, ms));
 
 function pool_() {
   if (POOL_) return POOL_;
@@ -123,7 +134,7 @@ function pool_() {
   const { Pool } = require('pg');
   POOL_ = new Pool(Object.assign({}, cfg, {
     ssl: { rejectUnauthorized: false }, connectionTimeoutMillis: 15000,
-    max: poolMax_(), idleTimeoutMillis: 5 * 60 * 1000, maxLifetimeSeconds: 30 * 60,
+    max: poolMax_(), idleTimeoutMillis: poolIdleMs_(), maxLifetimeSeconds: 30 * 60,
     allowExitOnIdle: true                               // a tool or test that used the host still exits
   }));
   /* an idle connection the server dropped must not crash the process (pg emits 'error' on the pool) */
@@ -133,8 +144,17 @@ function pool_() {
 
 async function checkout_(pool) {
   let c;
-  try { c = await pool.connect(); }
-  catch (e) { throw new Error('เชื่อมต่อฐานข้อมูลไม่สำเร็จ: ' + POOL_SCRUB_((e && e.message) || e)); }
+  for (let i = 0; ; i++) {
+    try { c = await pool.connect(); break; }
+    catch (e) {
+      const m = (e && e.message) || String(e);
+      if (POOLER_FULL_RE_.test(m) && i < POOLER_FULL_WAITS_MS_.length) {
+        try { console.log('pool: ฐานข้อมูลเต็ม รอที่ว่าง (' + (i + 1) + ')'); } catch (x) {}
+        await sleep_(POOLER_FULL_WAITS_MS_[i]); continue;
+      }
+      throw new Error('เชื่อมต่อฐานข้อมูลไม่สำเร็จ: ' + POOL_SCRUB_(m));
+    }
+  }
   /* 🔴 2026-12-01: pool.on('error') only covers IDLE clients — pg-pool detaches its listener while a
    * client is checked out, so a connection the server drops mid-request (ECONNRESET) emitted 'error'
    * with nobody listening and node died (atom-fast-prod 09:56:55, 503). Every client gets its own
@@ -176,4 +196,4 @@ async function acquire() {
 async function closePool() { const p = POOL_; POOL_ = null; if (p) await p.end(); }
 const poolStats = () => POOL_ ? { total: POOL_.totalCount, idle: POOL_.idleCount, waiting: POOL_.waitingCount, max: poolMax_() } : null;
 
-module.exports = { connect, parseConn, readEnv, acquire, closePool, poolStats };
+module.exports = { connect, parseConn, readEnv, acquire, closePool, poolStats, POOLER_FULL_RE_, POOLER_FULL_WAITS_MS_, poolIdleMs_ };
