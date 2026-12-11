@@ -101,7 +101,7 @@ const PORTED = {
     writes: { DSPM_CRITERIA: ['AgeFrom', 'AgeTo', 'AgeLabelTH', 'Skill', 'Description', 'DescriptionEN', 'Method', 'PassCriteria', 'Track'] } },
   deleteDspmCriteria: { fn: 'handleDeleteDspmCriteria', reads: ['DSPM_CRITERIA'], deletes: ['DSPM_CRITERIA'] },
   // staff leave (src/Leave.gs) — the admin corrects or cancels; the overlap rule of 2026-11-06 holds here too
-  editLeave:   { fn: 'handleEditLeave', reads: ['LEAVE_REQUEST'], writes: { LEAVE_REQUEST: ['Type', 'StartDate', 'EndDate', 'Reason', 'HalfDay', 'Days'] } },
+  editLeave:   { fn: 'handleEditLeave', reads: ['LEAVE_REQUEST', 'STAFF', 'HOLIDAYS'], writes: { LEAVE_REQUEST: ['Type', 'StartDate', 'EndDate', 'Reason', 'HalfDay', 'Days'] } },
   cancelLeave: { fn: 'handleCancelLeave', reads: ['LEAVE_REQUEST'], deletes: ['LEAVE_REQUEST'] },
   // a child's leave, corrected by the office (src/Parent.gs)
   editStudentLeave: { fn: 'handleEditStudentLeave', reads: ['LEAVE_REQUEST_STD'], writes: { LEAVE_REQUEST_STD: ['Date', 'Reason', 'Type'] } },
@@ -175,7 +175,7 @@ const PORTED = {
    *                 admins when the requester is a head teacher/admin. An attachment is a Drive image:
    *                 refused here, the app sends that request to Apps Script.
    *   approveLeave  step 1 (head teacher) or step 2 (admin) on the SAME row → the next approver or the requester */
-  submitLeave: { fn: 'handleSubmitLeave', reads: ['STAFF', 'LEAVE_REQUEST', 'ADMIN_INBOX', 'USERS', 'LINE_RECIPIENTS'],
+  submitLeave: { fn: 'handleSubmitLeave', reads: ['STAFF', 'HOLIDAYS', 'LEAVE_REQUEST', 'ADMIN_INBOX', 'USERS', 'LINE_RECIPIENTS'],
     appends: ['LEAVE_REQUEST', 'ADMIN_INBOX'], line: true },
   approveLeave: { fn: 'handleApproveLeave', reads: ['STAFF', 'LEAVE_REQUEST', 'ADMIN_INBOX', 'USERS', 'LINE_RECIPIENTS'],
     writes: { LEAVE_REQUEST: ['Step1ApproverID', 'Step1ApproverName', 'Step1Status', 'Step1Date', 'Step1CrossDept',
@@ -403,10 +403,14 @@ function load() {
   /* atomStaffHours_ — THE rule for a day's hours and lateness. It lives at the top level of webapp/engine.js
    * and reaches Apps Script through the generated Engine.gs; here it is lifted from the same file (already in
    * the image), so there is still one definition. A top-level function closes with `}` in column 0. */
+  /* 🗓️ ...and the per-person rules beside it (2026-12-11): whose day it is (atomWorkday_ + atomWorkDaysList_) and
+   * whose OT counts at what rate (atomOtEnabled_ · atomOwnOtRate_ · atomOtOffMsg_) — Checkin.gs and OtStaff.gs call them. */
   { const eng = fs.readFileSync(path.join(ROOT, 'webapp', 'engine.js'), 'utf8').replace(/\r\n/g, '\n');
-    const at = eng.search(/^function atomStaffHours_\(/m), end = eng.indexOf('\n}', at);
-    if (at < 0 || end < 0) throw new Error('routes: atomStaffHours_ not found in webapp/engine.js');
-    vm.runInContext(eng.slice(at, end + 2), box, { filename: 'engine.js#atomStaffHours_' }); }
+    ['atomStaffHours_', 'atomWorkday_', 'atomWorkDaysList_', 'atomOtEnabled_', 'atomOtOffMsg_', 'atomOwnOtRate_', 'atomStaffWorkPatch_'].forEach(name => {
+      const at = eng.search(new RegExp('^function ' + name + '\\(', 'm')), end = eng.indexOf('\n}', at);
+      if (at < 0 || end < 0) throw new Error('routes: ' + name + ' not found in webapp/engine.js');
+      vm.runInContext(eng.slice(at, end + 2), box, { filename: 'engine.js#' + name });
+    }); }
   Object.keys(PORTED).forEach(a => {
     if (typeof box[PORTED[a].fn] !== 'function') throw new Error('routes: ' + PORTED[a].fn + ' not found in src/*.gs');
     /* 🔴 ONLY A REAL Code.gs ROUTE. An action live answers from the ENGINE (myLeaves, 2026-11-06 — its name

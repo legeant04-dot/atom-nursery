@@ -111,7 +111,7 @@ function handleSubmitLeave(payload) {
   // text and still deducted a whole day, so 30 days of sick leave went to 29 instead of 29.5.
   var half = halfDayCode_(payload.halfDay);
   if (half && days !== 1) throw apiError_('BAD_INPUT', 'ลาครึ่งวันได้เฉพาะใบลาวันเดียว');
-  if (half) days = 0.5;
+  days = leaveWorkDays_(staff, payload.startDate, payload.endDate, half);
 
   var sheet = sheet_(getHrSpreadsheet_(), 'LEAVE_REQUEST');
   ensureColumns_(sheet, ['Attachment', 'HalfDay']);
@@ -303,7 +303,7 @@ function handleEditLeave(payload) {
     // Recomputing Days from the dates alone used to WIPE a half day back to a full one: correcting
     // a typo in the reason of a 0.5-day leave silently gave the teacher a whole day back.
     if (half && d !== 1) throw apiError_('BAD_INPUT', 'ลาครึ่งวันได้เฉพาะใบลาวันเดียว');
-    patch.Days = half ? 0.5 : d;
+    patch.Days = leaveWorkDays_(leave.StaffID, patch.StartDate || leave.StartDate, patch.EndDate || leave.EndDate, half);
     // 🔴 the admin's edit is a door too: moving a leave onto another of the same person's is refused
     var clash = leaveOverlap_(readObjects_(sheet), leave.StaffID,
       { start: leaveYmd_(patch.StartDate || leave.StartDate), end: leaveYmd_(patch.EndDate || leave.EndDate), half: half }, leave.LeaveID);
@@ -378,6 +378,39 @@ function genLeaveId_(sheet) {
 // '' | 'AM' | 'PM' — anything else is treated as a full day
 function halfDayCode_(v) { var s = String(v || '').toUpperCase().trim(); return (s === 'AM' || s === 'PM') ? s : ''; }
 function halfDayLabelTH_(v) { return halfDayCode_(v) === 'AM' ? 'ครึ่งวันเช้า' : halfDayCode_(v) === 'PM' ? 'ครึ่งวันบ่าย' : ''; }
+
+/**
+ * HOW MANY DAYS OF ENTITLEMENT A LEAVE COSTS — only the days this person was expected at work
+ * (asked 2026-12-11, "ทุกคน"). Saturday, Sunday, a whole-day school holiday and the person's own
+ * off days (WorkDays — ครูเอสเธอร์ works Mon–Thu) are skipped; a Big Cleaning Saturday counts, unless
+ * they are excused from it. A half-day holiday still counts as a day: they were expected for part.
+ * Half a day = 0.5, and only on a working day. A leave that covers no working day at all is refused
+ * — it would cost nothing and record an absence that never happened.
+ * The same rule is in the engine (leaveWorkDays_ in webapp/engine.js) for mock mode and the tests.
+ */
+function leaveWorkDays_(staffOrId, start, end, half) {
+  var st = (staffOrId && typeof staffOrId === 'object') ? staffOrId
+    : findObject_(sheet_(getHrSpreadsheet_(), 'STAFF'), function (x) { return String(x.StaffID) === String(staffOrId); });
+  var s0 = leaveYmd_(start), e0 = leaveYmd_(end);
+  var closed = {};
+  try {
+    readObjects_(sheet_(getMainSpreadsheet_(), 'HOLIDAYS')).forEach(function (h) {
+      var o = {}; for (var k in h) o[k] = (typeof decodeCell_ === 'function') ? decodeCell_(h[k]) : h[k];
+      var whole = !String(o.StartTime || '').trim() && !String(o.EndTime || '').trim();
+      if (whole) closed[ymdCell_(o.Date)] = 1;
+    });
+  } catch (e) {}
+  var n = 0, guard = 0;
+  for (var t = new Date(s0 + 'T00:00:00Z'); guard < 400; t.setUTCDate(t.getUTCDate() + 1), guard++) {
+    var ds2 = t.toISOString().slice(0, 10);
+    if (ds2 > e0) break;
+    if (closed[ds2]) continue;
+    if (!staffWorkday_(st || {}, ds2).works) continue;
+    n++;
+  }
+  if (n < 1) throw apiError_('NOT_A_WORKDAY', 'ช่วงที่เลือกไม่มีวันทำงานของคุณ (เสาร์-อาทิตย์ วันหยุดโรงเรียน หรือวันที่ไม่ได้ทำงาน) — ไม่ต้องยื่นใบลา');
+  return half ? 0.5 : n;
+}
 
 function inclusiveDays_(start, end) {
   var s = new Date(start), e = new Date(end);

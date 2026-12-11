@@ -83,7 +83,12 @@ reset();
 // suite died on `[0] of null` — a source file's line endings must not decide whether tests run.
 (0, eval)(fs.readFileSync(path.join(ROOT, 'src', 'Checkin.gs'), 'utf8').replace(/\r\n/g, '\n')
   .match(/function otRateForStaff_[\s\S]*?\n}\n/)[0]);
+// ...which asks the person's own rate first (2026-12-11) — the engine's top-level rule, lifted the same way
+(0, eval)(fs.readFileSync(path.join(ROOT, 'webapp', 'engine.js'), 'utf8').replace(/\r\n/g, '\n')
+  .match(/\nfunction atomOwnOtRate_[\s\S]*?\n}\n/)[0]);
 eq('flat 100 even with a salary on file', otRateForStaff_(DB.STAFF[0]), 100);
+eq('🗓️ this person\'s own rate wins over the school\'s', otRateForStaff_(Object.assign({}, DB.STAFF[0], { OTRate: '150' })), 150);
+eq('...and a blank or 0 own rate is the school\'s, never ฿0', [otRateForStaff_(Object.assign({}, DB.STAFF[0], { OTRate: '' })), otRateForStaff_(Object.assign({}, DB.STAFF[0], { OTRate: 0 }))], [100, 100]);
 CONFIG.StaffOTHourlyRate = '120';
 eq('admin can change it', otRateForStaff_(DB.STAFF[0]), 120);
 CONFIG.StaffOTHourlyRate = 'auto';

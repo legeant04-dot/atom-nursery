@@ -103,7 +103,10 @@ console.log('\n2) money is numeric, and the tool will not guess');
    * Amount is. FeeStatus beside it is NOT (declared in NOT_MONEY: it says whether a price was set). */
   /* 51 → 52 (2026-11-16): PAYMENT_SLIPS.SlipAmount — the transfer's amount as SlipOK read it off the
    * slip, kept so the duplicate-slip guard (③) can compare one transfer with another. A real amount. */
-  eq('money columns are numeric(12,2), never float or text', pairs.size, 52);
+  /* 52 → 53 (2026-12-11): STAFF.OTRate — this person's own OT baht/hour (blank = the school's
+   * StaffOTHourlyRate). A real rate in baht, the same kind as STUDENTS.OTRate beside it. EnableOT next
+   * to it is a yes/no (BOOL_PREFIX), not an amount. */
+  eq('money columns are numeric(12,2), never float or text', pairs.size, 53);
   /* 51 → 50 → 52 in one day, then 52 → 50 (2026-11-11), and each move is a decision with a reason beside the column:
    *   −2  PAYROLL_CONFIG.SocialSecurityDeduct / .TaxDeduct left — they are TICK BOXES, not amounts. The test
    *       below used to assert they were numeric; a numeric column stores the screen's `true` as nothing, so

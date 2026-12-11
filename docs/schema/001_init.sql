@@ -387,6 +387,13 @@ create table if not exists staff (
   "edu_grad_date"              date,
   "leave_quota"                text,
   "no_payroll"                 text,
+  "work_days"                  text,
+  "work_start_time"            time,
+  "work_end_time"              time,
+  "work_start_date"            date,
+  "work_skip_big_cleaning"     text,
+  "enable_ot"                  boolean,
+  "otrate"                     numeric(12,2),
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );

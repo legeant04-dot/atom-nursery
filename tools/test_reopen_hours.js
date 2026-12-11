@@ -117,7 +117,7 @@ console.log('\n6) ONE rule — every place that used to have its own now asks it
   ok_('...and it touches no sheets and no M', !/\bM\.[a-z]/.test(eng.slice(eng.indexOf('function atomStaffHours_'), eng.indexOf('function createAtomAPI'))));
   ok_('GAS gathers the facts in one place too', /function staffDayHours_\(staffId, date\)/.test(ci));
   ok_('staff CHECK-IN asks it', /var hrs = staffDayHours_\(staff\.StaffID, now\);/.test(ci));
-  ok_('staff CHECK-OUT asks it for the end time', /var outHHmm = staffDayHours_\(staff\.StaffID, now\)\.checkOut;/.test(ci));
+  ok_('staff CHECK-OUT asks it for the end time', /var dayHrs = staffDayHours_\(staff\.StaffID, now\), outHHmm = dayHrs\.checkOut;/.test(ci));
   ok_('the recompute tool asks it', /var hrs = staffDayHours_\(r\.StaffID, new Date\(\)\);/.test(ci));
   ok_('approving a back-dated request asks it FOR THAT DATE', /staffDayHours_\(req\.StaffID, new Date\(date \+ 'T00:00:00'\)\)/.test(ar));
   ok_('the engine gathers them once as well', /function staffHoursOn_\(staffId, date\)\{/.test(eng));
@@ -138,8 +138,8 @@ console.log('\n6b) what "grace" MEANS — the two engines disagreed, and it was 
    * has been writing the live sheet. */
   // v257: both now short-circuit to 0 on an OT วันหยุด day (a holiday has no shift to be late for),
   // and subtract the grace on every other day exactly as before
-  ok_('Apps Script subtracts the grace', /var lateMin = holOT \? 0 : Math\.max\(0, minOfDay_\(now\) - \(expectMin \+ hrs\.grace\)\);/.test(ci));
-  ok_('...and so does the engine now', /const late=holOT\?0:Math\.max\(0, raw-hrs\.grace\);/.test(eng));
+  ok_('Apps Script subtracts the grace', /var lateMin = \(holOT \|\| hrs\.offDay\) \? 0 : Math\.max\(0, minOfDay_\(now\) - \(expectMin \+ hrs\.grace\)\);/.test(ci));
+  ok_('...and so does the engine now', /const late=\(holOT\|\|hrs\.offDay\)\?0:Math\.max\(0, raw-hrs\.grace\);/.test(eng));
   ok_('...and the history card', /return Math\.max\(0, raw-h\.grace\);/.test(eng));
   ok_('no threshold form is left anywhere', !/raw<=hrs\.grace\?0:raw/.test(eng) && !/raw<=h\.grace\?0:raw/.test(eng));
   ok_('the reason is written down where the next person will look', /Grace is SUBTRACTED, not a threshold/.test(eng));

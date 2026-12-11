@@ -96,8 +96,12 @@ function handleSaveStaff(p) {
     // the system accounts. Read by noPayroll_ in the engine; payroll is the only thing that reads
     // it. Without the column writeRows_/updateRow_ drop the field in silence, which is how a flag
     // that decides whether somebody appears in the payroll list would quietly never save.
-    'NoPayroll']); } catch (e) {}
+    'NoPayroll',
+    // ...and this person's own week + OT switch/rate (2026-12-11, docs/STAFF_SCHEDULE_SPEC.md)
+    'WorkDays', 'WorkStartTime', 'WorkEndTime', 'WorkStartDate', 'WorkSkipBigCleaning', 'EnableOT', 'OTRate']); } catch (e) {}
   var d = p.data || {};
+  var badWork = atomStaffWorkPatch_(d);                     // shared with the engine's saveStaff
+  if (badWork) throw apiError_('BAD_INPUT', badWork);
   if (d.Email !== undefined) d.Email = emailGuard_(sh, d.Email, 'StaffID', p.staffId);
   if (d.LineUID !== undefined) d.LineUID = lineUidGuard_(sh, d.LineUID, 'StaffID', p.staffId);
   var row = {};

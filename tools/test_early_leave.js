@@ -31,6 +31,9 @@ const ymd = d => { const x = new Date(d);
   return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
 const TODAY = ymd(Date.now());
 const MONTH = TODAY.slice(0, 7);
+/* a leave is counted in WORKING days (2026-12-11), so a leave dated on a Saturday is refused — the leave
+ * tests below use the next weekday on or after today, not today itself */
+const LVDAY = (d => { while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1); return ymd(d); })(new Date(TODAY + 'T12:00:00'));
 
 function boot(over) {
   const M = Object.assign({
@@ -66,16 +69,16 @@ console.log('\n1) ⏪ ออกก่อนเวลา — ต้องวั�
   /* OT is max(0, now − end). The other side of the subtraction was never kept, so a teacher who
    * went home at 14:00 produced a row indistinguishable from one who stayed until 17:00. */
   const eng = R('webapp/engine.js'), gas = R('src/Checkin.gs');
-  ok_('🔴 engine คำนวณนาทีที่ออกก่อนเวลา', /const earlyMin = holOT\?0:Math\.max\(0, toMin\(outT\)-/.test(eng));
+  ok_('🔴 engine คำนวณนาทีที่ออกก่อนเวลา', /const earlyMin = \(holOT\|\|_h\.offDay\)\?0:Math\.max\(0, toMin\(outT\)-/.test(eng));
   ok_('🔴 ...และฝั่งที่รันจริงบน live ก็คำนวณเหมือนกัน',
-    /var earlyMin = staffHasHolidayOT_[\s\S]{0,80}Math\.max\(0, outMin - minOfDay_\(now\)\)/.test(gas));
+    /var earlyMin = \(staffHasHolidayOT_[\s\S]{0,80}Math\.max\(0, outMin - minOfDay_\(now\)\)/.test(gas));
   ok_('ทั้งสองฝั่งส่ง earlyMinutes / early กลับไปให้หน้าจอ',
     /earlyMinutes:earlyMin, earlyGate, early:/.test(eng) && /earlyMinutes: earlyMin, earlyGate: earlyGate, early:/.test(gas));
 
   /* 💰 a day already paid as a lump sum has no end time to be early against — the same exception OT
    * makes, and it has to be the same on both sides or one of them accuses somebody wrongly. */
   ok_('วันที่จ่ายเหมาแล้ว (OT วันหยุด) ไม่นับว่าออกก่อนเวลา',
-    /holOT\?0:Math\.max\(0, toMin\(outT\)/.test(eng) && /staffHasHolidayOT_\(staff\.StaffID, today\) \? 0 : Math\.max\(0, outMin/.test(gas));
+    /\(holOT\|\|_h\.offDay\)\?0:Math\.max\(0, toMin\(outT\)/.test(eng) && /\(staffHasHolidayOT_\(staff\.StaffID, today\) \|\| dayHrs\.offDay\) \? 0 : Math\.max\(0, outMin/.test(gas));
 
   console.log('\n   — เกณฑ์ 30 นาที และตั้งค่าได้');
   ok_('ค่าเริ่มต้น 30 นาที ประกาศไว้ใน SCHOOL_CONFIG', /\['EarlyLeaveMinutes',\s*'30'\]/.test(R('src/Config.gs')));
@@ -122,7 +125,7 @@ console.log('\n3) ใบลาที่สร้างให้ เป็นใ�
 
   // ...and the engine really does make it half a day and route it for approval
   const { H, M } = boot();
-  const r = H.submitLeave({ staffId: 'T1', type: 'ลากิจ', startDate: TODAY, endDate: TODAY, halfDay: 'PM', reason: 'มีนัดหมอ' });
+  const r = H.submitLeave({ staffId: 'T1', type: 'ลากิจ', startDate: LVDAY, endDate: LVDAY, halfDay: 'PM', reason: 'มีนัดหมอ' });
   eq('🔴 บันทึกเป็น 0.5 วัน', r.days, 0.5);
   eq('...และเข้าคิวอนุมัติปกติ (หัวหน้าก่อน)', r.status, 'PENDING_LEADER');
   const row = M.leaves.find(x => x.LeaveID === r.leaveId);
@@ -131,7 +134,7 @@ console.log('\n3) ใบลาที่สร้างให้ เป็นใ�
   // something that halves everything
   /* on ANOTHER day: a full day on the afternoon just taken is a duplicate leave and is refused
    * (LEAVE_OVERLAP, 2026-11-06 — tools/test_leave_overlap.js) */
-  const OTHER = (d => { d.setDate(d.getDate() + 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })(new Date(TODAY + 'T12:00:00'));
+  const OTHER = (d => { do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })(new Date(LVDAY + 'T12:00:00'));
   const full = H.submitLeave({ staffId: 'T1', type: 'ลากิจ', startDate: OTHER, endDate: OTHER, reason: 'x' });
   eq('CONTROL: ลาเต็มวันยังเป็น 1 วัน', full.days, 1);
 }

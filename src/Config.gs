@@ -439,7 +439,19 @@ SCHEMA[WB.HR] = {
                    * roster and out of payroll and out of the annual review — the housekeeper paid
                    * privately by the ผอ. Lose the column and that person reappears as an unpaid
                    * employee in รายจ่ายรวม, which is a figure the school shows people. */
-                  'NoPayroll'],
+                  'NoPayroll',
+                  /* THIS PERSON'S OWN WEEK (2026-12-11, docs/STAFF_SCHEDULE_SPEC.md). WorkDays = the
+                   * weekdays they work, "1,2,3,4" (0=Sun … 6=Sat); blank = the school's Mon–Fri and
+                   * their group's hours, exactly as before. WorkStartTime/WorkEndTime = their own
+                   * hours (blank = the group's). WorkStartDate = the day it takes effect — days
+                   * before it keep the old rule, so last month's lateness is never re-decided.
+                   * WorkSkipBigCleaning YES = not expected on Big Cleaning Saturdays.
+                   * See atomWorkday_ in webapp/engine.js. */
+                  'WorkDays', 'WorkStartTime', 'WorkEndTime', 'WorkStartDate', 'WorkSkipBigCleaning',
+                  /* OT for THIS PERSON. EnableOT: blank/YES = on, NO = no OT of any kind (evening,
+                   * holiday, or the admin's manual entry). OTRate: their baht/hour; blank = the
+                   * school's StaffOTHourlyRate. See atomOtEnabled_/atomOwnOtRate_. */
+                  'EnableOT', 'OTRate'],
   // Staff groups with their own (editable) work hours — Admin-managed
   STAFF_GROUPS:  ['GroupName', 'GroupNameEN', 'CheckInTime', 'CheckOutTime'],
   // Per-staff payroll config (Admin-editable). Widened to carry every field the engine's computePayroll uses
