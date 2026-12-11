@@ -5,7 +5,7 @@
 
 ---
 
-## 2026-12-11 · 🗓️ v526 ตารางงานรายคน + ☑ คิด OT / Rate OT รายคน (ข้อ 4 · ยังไม่ขึ้นจริง)
+## 2026-12-11 · 🗓️ v526 ตารางงานรายคน + ☑ คิด OT / Rate OT รายคน (ข้อ 4 · ขึ้นจริง 11 ธ.ค. 16:30)
 
 - **ที่มา:** ครูเอสเธอร์ (STF-005) ทำงาน จ.–พฤ. 09:30–13:30 ตั้งแต่ 1 ธ.ค. แต่ระบบวัดกับกลุ่ม "อะตอม พรีเมี่ยม 2" 08:00 → สาย 88–91 นาทีทุกวันที่มาตรงเวลา (1, 2, 8, 9 ธ.ค. รวม 358 นาที) · spec `docs/STAFF_SCHEDULE_SPEC.md`
 - **STAFF +7 คอลัมน์:** `WorkDays` `WorkStartTime` `WorkEndTime` `WorkStartDate` `WorkSkipBigCleaning` `EnableOT`(boolean) `OTRate`(numeric) · ว่าง = แบบเดิมทุกอย่าง · กฎอยู่ที่เดียว `atomWorkday_` / `atomOtEnabled_` / `atomOwnOtRate_` / `atomStaffWorkPatch_` (engine.js top-level → Engine.gs + โฮสต์เร็ว lift)
@@ -14,7 +14,7 @@
 - **ใบลานับเฉพาะวันทำงาน — ทุกคน:** ข้าม ส.–อา. · วันหยุดทั้งวัน · วันหยุดของคนนั้น · วันประชุมนับ (เว้นคนที่ได้รับยกเว้น) · ช่วงที่ไม่มีวันทำงานเลย → `NOT_A_WORKDAY` · ใบลาเก่า 5 ใบที่หลายวัน Days ตรงกับนับวันทำงานอยู่แล้ว
 - **เครื่องมือ `tools/recompute_staff_late.js`** (dry-run ก่อนเสมอ · `--apply` ใต้ advisory lock + bump cache) · dry-run บน atom-prod: 90→0 · 89→0 · 88→0 · 91→**1** (9 ธ.ค. เข้า 09:31)
 - **ทดสอบ:** `test_staff_schedule` 50 ข้อ (ผ่านทั้งชีตและ ATOM_DB=pg) · test_all 262/264 (2 ที่แดงคือชุด staging DB ที่ต่อไม่ได้ — เดิม) · harness lift ฟังก์ชัน engine แบบเดียวกับโฮสต์ · ชุดทดสอบที่ใช้วันลาเป็นวันเสาร์/วันนี้ ย้ายไปวันธรรมดา
-- **ก่อนขึ้นจริงต้อง:** `pg_sync_schema --apply` (7 คอลัมน์) → clasp deploy → โฮสต์เร็ว → Pages · แล้วตั้งค่าครูเอสเธอร์ในฟอร์ม → รัน recompute `--apply`
+- **ขึ้นจริง 11 ธ.ค.:** atom-prod `pg_sync_schema --apply` +7 คอลัมน์ (288 ok) → Apps Script **@426** → โฮสต์เร็ว `atom-fast-prod-00017-kpc` (log ไม่มี error) → Pages v526 ✅ → merge golive · ตั้งครูเอสเธอร์ (จ.–พฤ. 09:30–13:30 ตั้งแต่ 1 ธ.ค. · ไม่ต้องมาวันประชุม · ไม่คิด OT) ผ่านกฎเดียวกับฟอร์ม · recompute `--apply` 4 แถว 358 → 1 นาที (9 ธ.ค. เข้า 09:31 ยังสาย 1) · รันซ้ำ = 0 แถว
 
 ## 2026-11-21–23 · 🩹 แอปจริง v512/v513 · 🌙 เตรียมรุ่นคืนย้าย (branch moveday) · 📱 บั๊กเส้นเร็วบน iPhone
 
