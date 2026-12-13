@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-13 (บ่าย) · 🔔 ADMIN_INBOX: ย้ายแถวเก่ากว่า 14 วันไป archive.admin_inbox · ผอ. อัปเกรด Supabase เป็น Pro แล้ว
+
+- ภาพหน้าจอยืนยัน: ป้าย PRO, Spend cap ปิดแล้ว, รอบบิลใหม่ 13 ธ.ค.–13 ม.ค., egress 0/250 GB, ข้อจำกัดถูกปลดแล้ว
+- ที่มาของ egress ที่เหลือ: Apps Script อ่าน ADMIN_INBOX ผ่าน DbPg แบบทั้งตาราง (json_agg ครั้งละ 24,590 แถว ย้อนไปถึงก.ค.) รวม 1,129 ครั้งตั้งแต่ 16 พ.ย. ≈ 5 GB/เดือน ทั้งที่โค้ดดูแค่ 7 วัน (INBOX_SHOW_DAYS_) หรือ 10 นาที (dedup) ส่วนโฮสต์เร็วอ่านแค่ช่วง 8 วันอยู่แล้ว (747 แถว)
+- `tools/archive_inbox.js --apply`: ย้าย 22,452 แถวที่ Date < 2026-11-29 ไป `archive.admin_inbox` (schema แยก, ไม่เปิดให้ anon/authenticated) ใน transaction เดียว ใต้ advisory lock ของ tenant และ bump cache_version ADMIN_INBOX (ver 839) ไม่มีแถวถูกลบ: 2,138 + 22,452 = 24,590 เท่าเดิม ย้อนคืนได้ด้วย `--restore --apply`
+- ผล: ทุกครั้งที่ GAS อ่านกล่องแจ้งเตือนเหลือ 2,138 แถว (−91%) ตรวจซ้ำแล้วว่าโฮสต์ยังอ่านช่วง 8 วันได้ 747 แถวเท่าเดิม
+- ย้ายทุกคืนอัตโนมัติ: `tools/install_inbox_archive_cron.js --apply` เปิด pg_cron แล้วสร้าง `archive.archive_admin_inbox(14)` (ใช้ advisory lock เดียวกัน bump cache_version เฉพาะคืนที่มีแถวถูกย้าย และกัน keep_days < 8) ตั้ง job `atom-archive-admin-inbox` เวลา `0 20 * * *` UTC = 03:00 น. เวลาไทย ทดลองใน transaction ที่ rollback: keep 8 ย้ายได้ 1,391 แถวและ ver 839→840 ส่วน rollback คืนค่าครบ ดูผลการรันด้วยสคริปต์เดิมแบบไม่ใส่ flag ยกเลิกด้วย `--remove`
+
 ## 2026-12-13 · 💸 Supabase ถูกจำกัด (egress 80 GB / 5 GB) → โฮสต์เร็วจำตารางไว้ตาม cache_version (ขึ้นจริง 13 ธ.ค. 10:31 rev `atom-fast-prod-00018-l9b`)
 
 - **ที่มา:** หน้า Usage ขององค์กร Supabase "Atom Nursery" ยังเป็น **แพ็กเกจฟรี** (ที่อนุมัติ Pro ไว้ไม่เคยถูกกดจริง) · egress 80.88 / 5 GB (atom-prod 80.69 · atom-staging 0.19) รอบ 23 พ.ย.–23 ธ.ค. → "Services restricted" · ณ 09:55 ฐานยังตอบผ่าน pooler และ Cloud Run 100/100 = 200 แต่ไม่มีอะไรรับประกัน → **ผอ. ต้องอัปเกรด Pro ก่อนเปิดเรียนจันทร์ 14 ธ.ค.** (ขั้นตอนส่งให้แล้ว · ปิด Spend cap ช่วงนี้)
