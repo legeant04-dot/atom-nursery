@@ -244,7 +244,49 @@ async function hydrateFast(client, tenantId, keys, opts) {
    * ผู้เรียกจึงต้องแคบเฉพาะตอนที่รู้ว่าคำขอนั้นถามถึงวันเดียวจริง ๆ */
   const scope = (opts && opts.scope) || {};
   const DATE_COL = { journals: 'date', checkinStudent: 'date' };
-  const sql = asked.map(k => {
+
+  /* ── 💸 แคชตามเวอร์ชันของตาราง (2026-12-13) ──────────────────────────────────────────────
+   * Supabase นับ egress ทุกไบต์ที่ส่งออกจากฐาน · ก่อนหน้านี้ทุกคำขออ่าน "ทุกตาราง ทั้งตาราง" ใหม่
+   * pg_stat_statements 16 พ.ย.–13 ธ.ค.: daily_journal ถูกอ่านทั้งตาราง 10,505 ครั้ง (≈29 GB)
+   * checkin_student 10,505 ครั้ง (≈9 GB) — ฐานจริงมีแค่ 57 MB แต่ใช้ egress ไป 80 GB จนองค์กรถูกจำกัด
+   *
+   * ทุกคนที่เขียนเพิ่มเลข cache_version ของตารางที่เขียนอยู่แล้ว (โฮสต์นี้ในธุรกรรมเดียวกับแถว ·
+   * DbPg.gs pgDirty_ หลังแถว commit · สคริปต์ดูแลผ่าน bumpCacheVersions) — เลขเดียวกับที่ GAS ใช้ล้าง
+   * CacheService ของตัวเองมาตั้งแต่ 5 พ.ย. ที่นี่จึงถามเลขชุดนั้นก่อน (แถวเดียวต่อตาราง) แล้วอ่านเฉพาะ
+   * ตารางที่เลขเปลี่ยน ที่เหลือใช้สำเนาในหน่วยความจำ
+   *
+   * 🔴 ปลอดภัยเพราะ:
+   *   · ไม่มีใครเพิ่มเลขก่อนแถว commit — อ่านเลขเก่าแล้วได้แถวใหม่ = เก็บของใหม่ไว้ใต้เลขเก่า
+   *     คำขอถัดไปเห็นเลขใหม่แล้วอ่านซ้ำ (เปลืองหนึ่งครั้ง ไม่ผิด)
+   *   · ทุกคำขอได้ "สำเนาใหม่" จาก JSON.parse — handler แก้ M ได้ตามสบาย ไม่ไปแตะของในแคช
+   *     (decode_ ไม่เคยคืน Date — ค่าทุกตัวผ่าน JSON ไปกลับได้เหมือนเดิม · snapshot ก็ทำแบบนี้อยู่แล้ว)
+   *   · ผู้เรียกเป็นคนเลือกว่าจะใช้แคชตอนไหน — host.js ใช้เฉพาะรอบอ่านที่ไม่ล็อก
+   *     รอบที่ล็อกเพื่อเขียนอ่านจากฐานเสมอ แล้วเติมของสดกลับเข้าแคช
+   *   · ttlMs (60 นาที) เป็นตาข่ายสุดท้าย: ถ้ามีคนแก้ตารางโดยไม่เพิ่มเลข (SQL editor ของ Supabase) อย่างช้าแค่นี้ก็หาย
+   * opts.cache = makeHydrateCache() · opts.useCache=false = ไม่ใช้ของในแคช แต่ยังเติมของสดกลับเข้าไป */
+  const cache = (opts && opts.cache) || null;
+  const useCache = !!cache && !(opts && opts.useCache === false);
+  let vers = null;
+  const cacheKey = k => tenantId + '|' + k + '|' + ((DATE_COL[k] && scope[k]) ? scope[k] : '*');
+  if (cache) {
+    const vr = await client.query('select sheet, ver::text as v from cache_version where tenant_id = $1', [tenantId]);
+    vers = {}; (vr.rows || []).forEach(r => { vers[r.sheet] = String(r.v); });
+  }
+  const verOf = k => (vers && vers[COLLECTIONS[k].sheet]) || '0';
+  const now = Date.now();
+  const toLoad = [];
+  for (const k of asked) {
+    const e = useCache ? cache.byKey.get(cacheKey(k)) : null;
+    if (e && e.ver === verOf(k) && now - e.at < cache.ttlMs) {
+      M[k] = e.snap.map(s => JSON.parse(s));
+      snapshot[k] = e.snap.slice();
+      cache.hits++; cache.hitRows += e.snap.length;
+      continue;
+    }
+    toLoad.push(k);
+  }
+  if (!toLoad.length) return { M, snapshot };
+  const sql = toLoad.map(k => {
     const col = DATE_COL[k], d = scope[k];
     let where = `tenant_id = '${tenantId}'`;
     if (col && d) {
@@ -256,11 +298,29 @@ async function hydrateFast(client, tenantId, keys, opts) {
   const res = await client.query(sql);
   // statement เดียวคืน object · หลาย statement คืน array — ทำให้เป็น array เสมอ
   const list = Array.isArray(res) ? res : [res];
-  if (list.length !== asked.length) {
-    throw new Error('hydrateFast: ได้ผลลัพธ์ ' + list.length + ' ชุด แต่ถามไป ' + asked.length);
+  if (list.length !== toLoad.length) {
+    throw new Error('hydrateFast: ได้ผลลัพธ์ ' + list.length + ' ชุด แต่ถามไป ' + toLoad.length);
   }
-  asked.forEach((key, i) => { rowsInto_(M, snapshot, key, list[i]); });
+  toLoad.forEach((key, i) => {
+    rowsInto_(M, snapshot, key, list[i]);
+    if (cache) {
+      /* the version read BEFORE the rows — never a later one (see above) */
+      cache.byKey.set(cacheKey(key), { ver: verOf(key), at: now, snap: snapshot[key].slice() });
+      cache.misses++; cache.missRows += snapshot[key].length;
+    }
+  });
+  if (cache) pruneHydrateCache_(cache, now);
   return { M, snapshot };
+}
+
+/** The host's per-process copy of the tables (hydrateFast opts.cache). One per process; never shared across tenants
+ *  by accident — the tenant is part of every key. */
+function makeHydrateCache(o) {
+  return { ttlMs: (o && o.ttlMs) || 60 * 60 * 1000, byKey: new Map(), hits: 0, misses: 0, hitRows: 0, missRows: 0 };
+}
+/* yesterday's one-day copies (journals|2026-12-12) would otherwise stay forever — anything past its ttl goes */
+function pruneHydrateCache_(cache, now) {
+  for (const [k, e] of cache.byKey) if (now - e.at >= cache.ttlMs) cache.byKey.delete(k);
 }
 
 /** แปลงผลลัพธ์หนึ่งชุดเป็นแถวของเอนจิน — ใช้ร่วมกันทั้ง hydrate และ hydrateFast
@@ -625,4 +685,4 @@ async function hydrateDerived(client, tenantId, M, today) {
   return function derivedChanged() { return Object.keys(init).filter(k => !ro[k] && JSON.stringify(cache[k]) !== init[k]); };
 }
 
-module.exports = { COLLECTIONS, hydrate, hydrateFast, hydrateConfig, hydrateDerived, readSheet, updateSheetRows, insertSheetRow, deleteSheetRow, applySheetOps, colsOf, bumpCacheVersions, writePayrollConfig, persist, decode_, encode_, snake, liftGas_, SHEET_COLS: () => SHEET_COLS };
+module.exports = { COLLECTIONS, hydrate, hydrateFast, makeHydrateCache, hydrateConfig, hydrateDerived, readSheet, updateSheetRows, insertSheetRow, deleteSheetRow, applySheetOps, colsOf, bumpCacheVersions, writePayrollConfig, persist, decode_, encode_, snake, liftGas_, SHEET_COLS: () => SHEET_COLS };
