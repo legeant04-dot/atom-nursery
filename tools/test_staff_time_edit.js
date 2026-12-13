@@ -22,6 +22,8 @@
  */
 const path = require('path'), fs = require('fs');
 const H_ = require(path.join(__dirname, 'gas_test_harness.js'));
+/* a Wednesday, not a holiday — "today's board" is empty on a weekend, rightly; the suite used to fail every Sat/Sun */
+const SCHOOL_DAY = '2026-12-09T10:00:00+07:00';
 
 let pass = 0, fail = 0;
 function eq(label, got, want) {
@@ -36,7 +38,7 @@ const app = R('webapp/app.js'), code = R('src/Code.gs'), att = R('src/AttReq.gs'
 const { run } = H_(['Config', 'Db', 'Audit', 'Line', 'Auth', 'Code', 'Setup', 'Dspm_Seed', 'Checkin',
                     'Triggers', 'Leave', 'Notify', 'Parent', 'Staff', 'OT', 'Payroll', 'Backup',
                     'PaySlips', 'PayAdjust', 'Password', 'Certificate', 'Dspm', 'BillRun', 'AttReq',
-                    'GasEngine', 'Engine', 'Day6']);
+                    'GasEngine', 'Engine', 'Day6'], { now: SCHOOL_DAY });
 
 const res = JSON.parse(run(function () {
   _configCache = null; setupAll(); _configCache = null;

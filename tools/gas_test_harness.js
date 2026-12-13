@@ -5,7 +5,8 @@ const path = require('path');
 const vm = require('vm');
 const crypto = require('crypto');
 
-module.exports = function (files, srcDir) {
+module.exports = function (files, srcDir, opts) {
+  if (srcDir && typeof srcDir === 'object') { opts = srcDir; srcDir = null; }
   srcDir = srcDir || path.join(__dirname, '..', 'src');
   const store = {};
   const PUSH = [];
@@ -212,6 +213,25 @@ module.exports = function (files, srcDir) {
   };
   g.PUSH = PUSH; // expose captured LINE pushes to tests running in-context
   vm.createContext(g);
+  /* opts.now — A FIXED CLOCK for the Apps Script code (2026-12-13). Suites that ask "who is on today's board"
+   * passed Monday–Friday and failed every Saturday and Sunday, because the code under test is right that
+   * nobody works on a weekend. They name a school day instead (an ISO instant). The clock still ticks from
+   * there, so durations and Date.now() differences behave; only new Date() / Date.now() inside the sandbox
+   * move. new Date(anything) is untouched. Off unless a suite asks — every other suite runs as before. */
+  if (opts && opts.now) {
+    const base = new Date(opts.now).getTime();
+    if (isNaN(base)) throw new Error('gas_test_harness: opts.now is not a date: ' + opts.now);
+    vm.runInContext('(' + function (base, started) {
+      var Real = Date, off = base - started;
+      function D() {
+        if (!(this instanceof D)) return new Real(Real.now() + off).toString();
+        if (arguments.length === 0) return new Real(Real.now() + off);
+        return new (Function.prototype.bind.apply(Real, [null].concat([].slice.call(arguments))))();
+      }
+      D.prototype = Real.prototype; D.now = function () { return Real.now() + off; }; D.UTC = Real.UTC; D.parse = Real.parse;
+      Date = D;
+    }.toString() + ')(' + base + ',' + Date.now() + ')', g);
+  }
   /* ATOM_DB=pg — WEEK 2: the SAME suite, with every sheet answered through src/DbPg.gs (the Postgres
    * door) instead of directly. The fake Jdbc reads and writes these same in-memory sheets, so fixtures
    * and assertions are untouched; what changes is that every call in between goes through DbPg's SQL,
