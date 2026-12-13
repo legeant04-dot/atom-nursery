@@ -56,6 +56,9 @@ const TENANT = process.env.TENANT_ID || '';
  * ถ้าวัดแล้วเกินเป้า ค่อยแก้ — และตอนนั้นจะรู้ว่าต้องแก้ตรงไหนเพราะมีตัวเลข
  * (ของที่โตเร็วที่สุดคือ journals 1.36MB และ checkinStudent 537KB — สองตัวนี้คือที่ที่จะเจ็บก่อน) */
 const ALL_KEYS = Object.keys(PG.COLLECTIONS);
+/* 💸 this process's copy of the tables, keyed by cache_version (tools/pg_engine.js hydrateFast). HYDRATE_CACHE_OFF=1
+ * turns it off without a code change — every request then reads every table again, as before 2026-12-13. */
+const HYDRATE_CACHE = process.env.HYDRATE_CACHE_OFF === '1' ? null : PG.makeHydrateCache();
 
 /* action ที่พิสูจน์แล้วว่าโหลดเฉพาะวันนี้แล้วตอบเหมือนเดิม — ดู tools/test_narrow_safe.js
  * ลืมใส่ = ช้าเท่าเดิม (ยอมได้) · ใส่ผิด = คำตอบขาดข้อมูลย้อนหลัง (ยอมไม่ได้) */
@@ -232,6 +235,7 @@ async function handle(req, res, body) {
      * ไม่ใช้ชื่อ action ตัดสินว่า "เขียนไหม" เพราะรายชื่อที่พลาดหนึ่งตัวคือข้อมูลหายเงียบ ๆ
      * ใช้ผลจริง: ข้อมูลเปลี่ยนหรือไม่ */
     const attempt = async (locked) => {
+      const tLk0 = Date.now();
       if (locked) {
         await client.query('begin');
         await client.query("set local lock_timeout = '25s'");                      // = tryLock(25000)
@@ -247,7 +251,9 @@ async function handle(req, res, body) {
         && callsIn.every(a => NARROW_SAFE[a] || ROUTES_PORT.dayScoped(a));
       const canNarrow = (!locked && narrowReads) || daySave;
       const scope = canNarrow ? { journals: today, checkinStudent: today } : {};
-      const { M, snapshot } = await PG.hydrateFast(client, tenant, ALL_KEYS, { scope });
+      /* 💸 egress (2026-12-13): a READ uses the copy of every table whose cache_version has not moved; the locked
+       * pass of a write always reads the database (useCache:false) and puts what it read back into the copy */
+      const { M, snapshot } = await PG.hydrateFast(client, tenant, ALL_KEYS, { scope, cache: HYDRATE_CACHE, useCache: !locked });
       const cfgRows = [];                 // SCHOOL_CONFIG as a sheet, from the same query — for server/routes.js
       M.config = await PG.hydrateConfig(client, tenant, { rows: cfgRows });
       /* 🔴 "ออกจากระบบทุกเครื่อง" (2026-11-13) — the signature only proves WHO minted the token, not that it is
@@ -335,7 +341,7 @@ async function handle(req, res, body) {
 
       const changed = ALL_KEYS.filter(k => JSON.stringify(M[k]) !== before[k]);
       const otherChanged = (JSON.stringify(M.config) !== before.config ? ['config'] : []).concat(derivedChanged());
-      const t = { hydrate: tHydrate, run: tRun, save: 0 };
+      const t = { lock: locked ? tH0 - tLk0 : 0, hydrate: tHydrate, run: tRun, save: 0 };
       /* 🧊 frozen: every named write was refused above; whatever a read changed on the side is not saved
        * (the same as Apps Script's handleBatch skipping persist) — the reads still answer */
       if (frozen) { if (locked) await client.query('rollback'); return { results, t, line: [] }; }
@@ -456,8 +462,15 @@ async function handle(req, res, body) {
        * prove the host would send exactly what Apps Script sends. Never in 'on'. */
       if (lineSum.mode === 'capture') res.setHeader('x-atom-line', JSON.stringify(r.line.map(LINE.fingerprint)));
     }
-    res.setHeader('x-atom-ms', JSON.stringify(Object.assign({ total: Date.now() - t0 }, r.t,
-      r.saved ? { written: r.saved } : {}, lineSum ? { line: { mode: lineSum.mode, n: lineSum.n, sent: lineSum.sent, failed: lineSum.failed } } : {})));
+    const msOut = Object.assign({ total: Date.now() - t0 }, r.t,
+      r.saved ? { written: r.saved } : {}, lineSum ? { line: { mode: lineSum.mode, n: lineSum.n, sent: lineSum.sent, failed: lineSum.failed } } : {});
+    res.setHeader('x-atom-ms', JSON.stringify(msOut));
+    /* ⏱️ the 17 s pick-up of 11/12 could only be explained from outside — a slow request now says where its time
+     * went (the same phases as x-atom-ms: no data, no ids). And how much the table copy is saving, in the same line. */
+    if (msOut.total > 5000) {
+      try { console.log('slow ' + String(action).slice(0, 40) + ' ' + JSON.stringify(Object.assign({}, r.t, { total: msOut.total })) +
+        (HYDRATE_CACHE ? ' hc=' + HYDRATE_CACHE.hits + '/' + HYDRATE_CACHE.misses + ' rows=' + HYDRATE_CACHE.hitRows + '/' + HYDRATE_CACHE.missRows : '')); } catch (e) {}
+    }
     if (r.refused) return reply(res, action, r.refused);
     const out = isBatch ? { ok: true, data: r.results } : r.results[0];
     /* 🔁 RENEWAL (2026-11-14) — Apps Script's withRenewal_, on the same terms: a reply that succeeded,
