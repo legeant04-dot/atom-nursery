@@ -2269,9 +2269,16 @@ function createAtomAPI(M, GROWTH_STD) {
   function billDue_(b){ return Number(b.Amount||0); }
   function chargeOpen_(c){ const st=String(c.Status||'UNPAID').toUpperCase(); return st!=='PAID'&&st!=='CANCELLED'; }
   function slipTarget_(kind, refId){
-    if(kind==='bill'){ const b=M.payments.find(x=>x.BillingID===refId); return b?{obj:b, due:billDue_(b), studentId:b.StudentID}:null; }
+    /* 💰 WHAT IS OWED IS AFTER THE SCHOOL'S DISCOUNT (2026-12-15). The parent's screen (payments /
+     * studentCharges) has always taken this month's discount off — discountAlloc_ — so a family with a
+     * ฿500 discount on a ฿6,500 bill was asked for ฿6,000 and paid ฿6,000. This, the figure a slip is
+     * settled against, still said ฿6,500: the bill stayed PARTIAL for ever and the finance list showed
+     * the family ฿500 short (STD-076 Dec, STD-070 Nov). One figure now, the same one the family saw.
+     * src/PaySlips.gs paySlipTarget_ says the same thing for the routes that settle slips. */
+    if(kind==='bill'){ const b=M.payments.find(x=>x.BillingID===refId); return b?{obj:b, due:Math.max(0, billDue_(b)-discountAlloc_(b.StudentID,b.Month).bill), studentId:b.StudentID}:null; }
     if(kind==='ot'){ const o=M.otDaily.find(x=>x.OTID===refId); return o?{obj:o, due:Number(o.Amount||0), studentId:o.StudentID}:null; }
-    if(kind==='charge'){ const c=M.studentCharges.find(x=>x.ChargeID===refId); return c?{obj:c, due:Number(c.Amount||0), studentId:c.StudentID}:null; }
+    if(kind==='charge'){ const c=M.studentCharges.find(x=>x.ChargeID===refId); if(!c) return null; const a=Number(c.Amount||0);
+      return {obj:c, due:a>0?Math.max(0, a-Number(discountAlloc_(c.StudentID,c.Month).byCharge[c.ChargeID]||0)):a, studentId:c.StudentID}; }
     if(kind==='prepay'){ const pp=M.prepayments.find(x=>x.PrepayID===refId); return pp?{obj:pp, due:Number(pp.Amount||0), studentId:pp.StudentID}:null; }
     return null; }
   function sumSlips_(kind, refId, statuses){ return paySlips_().filter(s=>s.RefKind===kind&&s.RefID===refId&&statuses.indexOf(s.Status)>=0).reduce((a,s)=>a+Number(s.Amount||0),0); }
@@ -5438,7 +5445,11 @@ function createAtomAPI(M, GROWTH_STD) {
         const chs=chBy[String(s.StudentID)]||[];
         // chargeOpen_ — a charge that is PAID or CANCELLED is settled. Without it a waived fee stayed
         // on the family's balance for ever, which is the same class of mistake as the cash one below.
-        const chOpen=chs.filter(chargeOpen_).reduce((a,c)=>a+Math.max(0,Number(c.Amount||0)-sum('charge',c.ChargeID,['CONFIRMED'])),0);
+        /* ...each AFTER its share of this month's discount, and the bill too (tuitionOpen below) — the parent's
+         * screen always netted it, this list did not, so a family that paid exactly what it was asked for
+         * read as owing the discount (2026-12-15, see slipTarget_). */
+        const dAlloc=discountAlloc_(s.StudentID, month);
+        const chOpen=chs.filter(chargeOpen_).reduce((a,c)=>a+Math.max(0,Number(c.Amount||0)-Number(dAlloc.byCharge[c.ChargeID]||0)-sum('charge',c.ChargeID,['CONFIRMED'])),0);
         const chCollected=chs.reduce((a,c)=>a+sum('charge',c.ChargeID,['CONFIRMED']),0);
         // Money the parent HAS sent that is only waiting for the school to check the slip. It is not
         // collected yet, but calling it "ค้างชำระ" blames the family for the school's own queue.
@@ -5475,7 +5486,7 @@ function createAtomAPI(M, GROWTH_STD) {
          * that takes cash saw its own takings as a debt. Reported 2026-08-24.
          */
         const billPaid = !!b && String(b.Status||'').toUpperCase()==='PAID';
-        const tuitionOpen = billPaid ? 0 : Math.max(0, amount - prepaidTuition - billConfirmed);
+        const tuitionOpen = billPaid ? 0 : Math.max(0, amount - prepaidTuition - (b ? dAlloc.bill : 0) - billConfirmed);
         const otherOpen = otOpen + chOpen;                 // OT + extra charges — NOT tuition
         // of what is still open, how much is already sitting in the admin's slip queue
         const tuitionPending = Math.min(tuitionOpen, billPending);

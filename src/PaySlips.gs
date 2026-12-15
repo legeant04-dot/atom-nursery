@@ -81,11 +81,68 @@ function pmYm_(v) { return String(v == null ? '' : v).slice(0, 7); }
 // a monthly bill covers TUITION ONLY now — extra charges + OT are each their own payable item.
 function paySlipBillDue_(b) { return Number(b.Amount || 0); }
 
+/* 💰 THE SCHOOL'S DISCOUNT IS PART OF WHAT IS OWED (2026-12-15).
+ *
+ * A negative STUDENT_CHARGES row is a discount for that month. The engine (webapp/engine.js discountAlloc_)
+ * spends it ONCE — on the tuition bill first, then the positive charges in ChargeID order — and the parent's
+ * screen asks for what is left. This file settled slips against the FULL amounts: a family with ฿500 off a
+ * ฿6,500 bill paid the ฿6,000 it was asked for and the bill stayed PARTIAL, ฿500 "owed" for ever (STD-076,
+ * Dec; STD-070, Nov). Same allocation here, rule for rule, so the two can never disagree:
+ *   · the discount is the sum of the month's negative rows (whatever their Status, as in the engine)
+ *   · the bill's share is capped at what the bill would otherwise ask — after an advance payment has
+ *     credited the tuition, or the same baht would be credited twice
+ *   · what is left goes to the positive charges oldest-first; anything still left is unused, not carried. */
+function paySlipYm_(v) {
+  if (v instanceof Date) { try { return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM'); } catch (e) {} }
+  return String(v == null ? '' : v).slice(0, 7);
+}
+function paySlipBillTuition_(b) {
+  var items = b && b.Items;
+  if (typeof items === 'string' && items) { try { items = JSON.parse(items); } catch (e) { items = null; } }
+  if (Array.isArray(items) && items.length) {
+    var tui = items.filter(function (it) { return Array.isArray(it) && /ค่าเทอม|tuition/i.test(String(it[0] || '')) && Number(it[1]) > 0; })
+      .reduce(function (a, it) { return a + Number(it[1] || 0); }, 0);
+    if (tui > 0) return Math.min(tui, Number(b.Amount || 0) || tui);
+  }
+  return Number((b && b.Amount) || 0);
+}
+function paySlipMonthPrepaid_(studentId, mm) {
+  var sp = getMainSpreadsheet_().getSheetByName('PREPAYMENTS'); if (!sp) return false;
+  return readObjects_(sp).some(function (pp) {
+    if (String(pp.StudentID) !== String(studentId) || String(pp.Status) !== 'PAID') return false;
+    var c = pp.Covered; if (typeof c === 'string') { try { c = JSON.parse(c); } catch (e) { c = []; } }
+    return (Array.isArray(c) ? c : []).map(paySlipYm_).indexOf(mm) >= 0;
+  });
+}
+function paySlipDiscountAlloc_(studentId, month) {
+  var mm = paySlipYm_(month), sid = String(studentId || '');
+  var out = { bill: 0, byCharge: {}, unused: 0, total: 0 };
+  if (!sid || !mm) return out;
+  var ss = getMainSpreadsheet_();
+  var chs = readObjects_(sheet_(ss, 'STUDENT_CHARGES')).filter(function (c) { return String(c.StudentID) === sid && paySlipYm_(c.Month) === mm; });
+  var left = chs.filter(function (c) { return Number(c.Amount || 0) < 0; }).reduce(function (a, c) { return a + Math.abs(Number(c.Amount || 0)); }, 0);
+  out.total = left;
+  if (left <= 0) return out;
+  var bill = null;
+  readObjects_(sheet_(ss, 'BILLING')).some(function (b) { if (String(b.StudentID) === sid && paySlipYm_(b.Month) === mm) { bill = b; return true; } return false; });
+  if (bill) {
+    var due = Math.max(0, Number(bill.Amount || 0) - (paySlipMonthPrepaid_(sid, mm) ? paySlipBillTuition_(bill) : 0));
+    out.bill = Math.min(left, due); left -= out.bill;
+  }
+  chs.filter(function (c) { return Number(c.Amount || 0) > 0; })
+    .sort(function (a, b) { return String(a.ChargeID).localeCompare(String(b.ChargeID)); })
+    .forEach(function (c) { if (left <= 0) return; var take = Math.min(left, Number(c.Amount || 0)); out.byCharge[c.ChargeID] = take; left -= take; });
+  out.unused = left;
+  return out;
+}
+
 function paySlipTarget_(kind, refId) {
   var ss = getMainSpreadsheet_();
-  if (kind === 'bill') { var sb = sheet_(ss, 'BILLING'); var b = findObject_(sb, function (x) { return String(x.BillingID) === String(refId); }); return b ? { sheet: sb, row: b._row, obj: b, due: paySlipBillDue_(b), studentId: b.StudentID } : null; }
+  if (kind === 'bill') { var sb = sheet_(ss, 'BILLING'); var b = findObject_(sb, function (x) { return String(x.BillingID) === String(refId); }); return b ? { sheet: sb, row: b._row, obj: b, due: Math.max(0, paySlipBillDue_(b) - paySlipDiscountAlloc_(b.StudentID, b.Month).bill), studentId: b.StudentID } : null; }
   if (kind === 'ot') { var so = sheet_(ss, 'OT_DAILY'); var o = findObject_(so, function (x) { return String(x.OTID) === String(refId); }); return o ? { sheet: so, row: o._row, obj: o, due: Number(o.Amount || 0), studentId: o.StudentID } : null; }
-  if (kind === 'charge') { var sc = sheet_(ss, 'STUDENT_CHARGES'); var c = findObject_(sc, function (x) { return String(x.ChargeID) === String(refId); }); return c ? { sheet: sc, row: c._row, obj: c, due: Number(c.Amount || 0), studentId: c.StudentID } : null; }
+  if (kind === 'charge') { var sc = sheet_(ss, 'STUDENT_CHARGES'); var c = findObject_(sc, function (x) { return String(x.ChargeID) === String(refId); }); if (!c) return null;
+    var ca = Number(c.Amount || 0);
+    return { sheet: sc, row: c._row, obj: c, due: ca > 0 ? Math.max(0, ca - Number(paySlipDiscountAlloc_(c.StudentID, c.Month).byCharge[c.ChargeID] || 0)) : ca, studentId: c.StudentID }; }
   if (kind === 'prepay') { var sp = sheet_(ss, 'PREPAYMENTS'); var pp = findObject_(sp, function (x) { return String(x.PrepayID) === String(refId); }); return pp ? { sheet: sp, row: pp._row, obj: pp, due: Number(pp.Amount || 0), studentId: pp.StudentID } : null; }
   return null;
 }
