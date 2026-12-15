@@ -899,7 +899,11 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
     listWithdrawals: 1, endingStudents: 1, getLeaveQuota: 1, allStudentLeaves: 1, pendingAdminTimeRequests: 1,
     billingGroups: 1, studentOtList: 1, studentLinkedParents: 1, holidayDateCheck: 1, applyInfo: 1,
     listApplications: 1, classAssessment: 1, applicationAdmin: 1,
-    otCarryOver: 1, getPayslip: 1, pendingLeaves: 1, allLeaves: 1, otWaiveDays: 1, billRunLast: 1
+    otCarryOver: 1, getPayslip: 1, pendingLeaves: 1, allLeaves: 1, otWaiveDays: 1, billRunLast: 1,
+    /* 15/12 — การอ่านที่ยังไปทาง Apps Script และช้าที่สุดใน 14 วัน (perf_log, p50 11–14 วิ): เมนูสลิปเงินเดือนของครู
+     * ประวัติใบลา/ขอลงเวลาของหัวหน้าครู · ประกัน · ข้อความเกียรติบัตร — มี route บนโฮสต์แล้ว (routes.js) หรือเป็นการอ่าน
+     * ล้วนในเอนจิน · ตรวจด้วย route_sweep_real --from-db ก่อนเปิด */
+    myPayslipMonths: 1, insuranceStatus: 1, certText: 1, timeRequestHistory: 1, teamLeaveHistory: 1
   };
   /* ---- การเขียนที่เส้นเร็วรับ (UAT / คืนย้าย · 2026-11-14) ------------------------------------
    *
@@ -931,7 +935,10 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
     editStudentAttendance: 1, holidayAttendAdd: 1,
     /* 30/11 — สมุดบันทึกประจำวัน (งานเขียนที่ครูรอนานที่สุด 15–40 วินาทีต่อเด็ก) · มีรูปใหม่ = Apps Script
      * (tools/test_fast_route_journal.js + _live) */
-    submitJournal: 1, submitJournalsMany: 1
+    submitJournal: 1, submitJournalsMany: 1,
+    /* 15/12 — กดอ่านกระดิ่ง 🔔 (p50 17 วิ บน Apps Script) · เขียนช่องเดียว ADMIN_INBOX.Read · ไม่มีเงิน ไม่ส่ง LINE
+     * (routes.js · tools/test_fast_routes.js) */
+    markNotifsRead: 1
   };
   const fastWritesOn = () => CONFIG.FAST_WRITES === true && !!CONFIG.FAST_URL;
   const fastHas = a => !!FAST_ACTIONS[a] || (fastWritesOn() && !!FAST_WRITES[a]);
