@@ -6866,7 +6866,9 @@ function createAtomAPI(M, GROWTH_STD) {
       const uid=String(p.uid||'').trim(); if(!uid) fail('NO_IDENTITY','ไม่พบบัญชี LINE — กรุณาเข้าผ่าน LINE อีกครั้ง');
       const nid=_dig(p.nationalId); if(nid.length!==13) fail('BAD_INPUT','กรอกเลขบัตรประชาชนนักเรียน 13 หลัก');
       const ver=_dig(p.verify); if(ver.length<9) fail('BAD_INPUT','กรอกเลขบัตรประชาชนของผู้ปกครอง หรือเบอร์โทรที่แจ้งกับโรงเรียน');
-      const s=(M.students||[]).find(x=>_dig(x.NationalID)===nid); if(!s) fail('NOT_FOUND','ไม่พบนักเรียนจากเลขบัตรนี้ — ตรวจสอบเลขบัตร หรือติดต่อแอดมิน');
+      const s=(M.students||[]).find(x=>_dig(x.NationalID)===nid);
+      if(!s && (M.applications||[]).some(a=>APP_OPEN_[a.Status]&&_dig(a.NationalID)===nid)) fail('APP_PENDING','ใบสมัครของบุตรหลานกำลังรอโรงเรียนอนุมัติ — เมื่อโรงเรียนอนุมัติแล้ว กรุณาลองเชื่อมข้อมูลอีกครั้ง หรือติดต่อแอดมิน');   // src/Staff.gs claimAppPending_
+      if(!s) fail('NOT_FOUND','ไม่พบนักเรียนจากเลขบัตรนี้ — ตรวจสอบเลขบัตร หรือติดต่อแอดมิน');
       // every parent record the school has attached to this child (both legacy pointers)
       const cands=(M.parents||[]).filter(x=>String(x.StudentID||'')===String(s.StudentID) || (s.ParentID&&String(x.ParentID)===String(s.ParentID)));
       if(!cands.length) fail('NO_RECORD','ยังไม่มีข้อมูลผู้ปกครองของนักเรียนคนนี้ในระบบ — กรุณาเลือก "ลงทะเบียนใหม่"');

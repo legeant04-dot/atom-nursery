@@ -903,7 +903,12 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
     /* 15/12 — การอ่านที่ยังไปทาง Apps Script และช้าที่สุดใน 14 วัน (perf_log, p50 11–14 วิ): เมนูสลิปเงินเดือนของครู
      * ประวัติใบลา/ขอลงเวลาของหัวหน้าครู · ประกัน · ข้อความเกียรติบัตร — มี route บนโฮสต์แล้ว (routes.js) หรือเป็นการอ่าน
      * ล้วนในเอนจิน · ตรวจด้วย route_sweep_real --from-db ก่อนเปิด */
-    myPayslipMonths: 1, insuranceStatus: 1, certText: 1, timeRequestHistory: 1, teamLeaveHistory: 1
+    myPayslipMonths: 1, insuranceStatus: 1, certText: 1, timeRequestHistory: 1, teamLeaveHistory: 1,
+    /* 16/12 — การอ่านล้วนในเอนจินที่ยังไปทาง Apps Script ใน v530–v532 (perf_log, p50 10–33 วิ): ตรวจการเช็คอิน
+     * ของครู · ปฏิทินสมุดรายงานรายเดือน · ประวัติเด็ก · สมุดพก · ประเมินครู · ใบสมัครของผู้ปกครอง — ด่านเดิม
+     * (ADMIN_ONLY · NOT_FOR_FAMILIES_ · FAMILY_APPLY) มาจาก Code.gs ตัวเดียวกันผ่าน server/gate.js
+     * · ตรวจด้วย route_sweep_real --from-db ก่อนเปิด */
+    attendanceAudit: 1, journalMonth: 1, studentProfile: 1, studentReportCard: 1, staffPerformance: 1, myApplications: 1
   };
   /* ---- การเขียนที่เส้นเร็วรับ (UAT / คืนย้าย · 2026-11-14) ------------------------------------
    *

@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.532'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.533'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -936,6 +936,8 @@
     DUP:              ['มีรายการซ้ำอยู่แล้ว','A duplicate already exists','',''],
     VERIFY_FAILED:    ['ข้อมูลยืนยันไม่ตรงกับที่โรงเรียนมี','The details do not match the school’s records',
                        'ลองใช้เบอร์โทรที่แจ้งไว้กับโรงเรียน หรือเลขบัตรของผู้ปกครอง — หากยังไม่ได้ กรุณาติดต่อแอดมิน','Try the phone number you gave the school, or the parent’s National ID — otherwise contact the admin'],
+    APP_PENDING:      ['ใบสมัครของบุตรหลานกำลังรอโรงเรียนอนุมัติ','Your child’s application is waiting for the school’s approval',
+                       'เมื่อโรงเรียนอนุมัติแล้ว กรุณาลองเชื่อมข้อมูลอีกครั้ง หรือติดต่อแอดมิน','Once the school approves it, try connecting again — or contact the admin'],
     NO_RECORD:        ['ยังไม่มีข้อมูลผู้ปกครองของนักเรียนคนนี้','The school has no parent record for this child',
                        'เลือก "ลงทะเบียนใหม่" เพื่อกรอกข้อมูลของท่าน','Choose “Register” to enter your details'],
     ALREADY_CLAIMED:  ['ข้อมูลนี้ผูกกับบัญชี LINE อื่นแล้ว','This record is already linked to another LINE account',
