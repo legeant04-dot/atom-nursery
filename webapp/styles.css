@@ -230,6 +230,10 @@ a.btn.block{display:block;}
 .btn.green{background:var(--green);} .btn.pink{background:var(--pink);} .btn.gray{background:var(--ink-3);}
 .btn.sm{padding:var(--sp-2) var(--sp-3);font-size:var(--fs-1);}
 .btn.outline{background:var(--surface);color:var(--blue);border:1px solid var(--blue);}
+/* ชำระล่วงหน้า (ผอ. 16/12/26): ปุ่มสีข้าวทึบ ตัวหนังสือดำ + ป้ายส่วนลดแดงตัวขาวที่มุม — เด่นแต่ไม่เร่งขาย
+   สีตายตัวทั้งสองธีม: ปุ่มทึบสีอ่อนกับตัวดำอ่านได้ทั้งโหมดสว่างและมืด */
+.btn.deal{position:relative;overflow:visible;background:#F5EBDD;color:#1a1a1a;border:1px solid #E3D3BA;font-weight:600;}
+.btn.deal .deal-tag{position:absolute;top:-9px;right:-6px;background:#D32F2F;color:#fff;border-radius:999px;padding:var(--sp-0) var(--sp-2);font-size:var(--fs-1);line-height:1.4;font-weight:600;}
 
 .pill{display:inline-block;padding:var(--sp-0) var(--sp-3);border-radius:999px;font-size:var(--fs-1);font-weight:600;}
 .pill.ok{background:var(--ok-bg);color:var(--ok);} .pill.bad{background:var(--bad-bg);color:var(--bad);}

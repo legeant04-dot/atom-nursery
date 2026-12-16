@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.530'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.531'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -5229,10 +5229,13 @@
     const anySlip=slips.some(s=>!isCashRow(s));
     return `<div style="margin-top:var(--sp-2)"><small class="muted">${anySlip?`📎 ${EN()?'Submitted slips':'สลิปที่ส่งมา'}`:`💵 ${EN()?'Payments received':'การรับชำระ'}`}</small>${slips.map(s=>{
       const cash=isCashRow(s);
+      /* a slip the admin CONFIRMED is settled — showing the family SlipOK's earlier "ตรวจไม่ผ่าน" beside "ยืนยันแล้ว"
+       * reads as "your payment failed" (ผอ. 16/12/26). The admin still sees the verdict; it is their evidence. */
+      const hideVer = USER && USER.role==='Parent' && s.Status==='CONFIRMED' && String(s.Verified||'').slice(0,2)==='NO';
       // an empty row (no image at all) is a double-tap or a mistaken cash entry — the admin can bin it.
       // A row WITH a slip is evidence: reject it instead, which keeps the image and the trail.
       const del = canDelete && !s.Url ? `<button class="btn sm pink" onclick="A_delSlip('${esc(s.SlipID)}',this)" aria-label="${EN()?'Delete':'ลบ'}" title="${EN()?'Delete this empty entry':'ลบรายการที่ไม่มีสลิป'}">${ic('trash')}</button>` : '';
-      return `<div class="list-item" style="gap:var(--sp-2);align-items:center">${cash?`<span class="pill ok" style="font-size:var(--fs-1)">💵</span>`:slipThumb(s.Url)}<span style="flex:1"><b>${baht(s.Amount)}</b> ${slipStatusPill(s.Status)} ${slipVerBadge(s.Verified)}${s.SlipGroup?` <span class="pill info" style="font-size:var(--fs-1)" title="${esc(s.SlipGroup)}">🔗 ${EN()?'combined':'สลิปรวม'}</span>`:''}${cash&&s.TransRef?`<br><small class="muted">${esc(s.TransRef)}</small>`:''}${!cash&&s.TransRef?`<br><small class="muted">${EN()?'ref':'เลขอ้างอิง'} ${esc(s.TransRef)}</small>`:''}${s.Sender?`<br><small class="muted">${EN()?'from':'จาก'} ${esc(s.Sender)}</small>`:''}${s.Receiver?`<br><small class="muted">→ ${esc(s.Receiver)}</small>`:''}<br><small>${slipWhen(s)}</small></span>${del}</div>`;
+      return `<div class="list-item" style="gap:var(--sp-2);align-items:center">${cash?`<span class="pill ok" style="font-size:var(--fs-1)">💵</span>`:slipThumb(s.Url)}<span style="flex:1"><b>${baht(s.Amount)}</b> ${slipStatusPill(s.Status)} ${hideVer?'':slipVerBadge(s.Verified)}${s.SlipGroup?` <span class="pill info" style="font-size:var(--fs-1)" title="${esc(s.SlipGroup)}">🔗 ${EN()?'combined':'สลิปรวม'}</span>`:''}${cash&&s.TransRef?`<br><small class="muted">${esc(s.TransRef)}</small>`:''}${!cash&&s.TransRef?`<br><small class="muted">${EN()?'ref':'เลขอ้างอิง'} ${esc(s.TransRef)}</small>`:''}${s.Sender?`<br><small class="muted">${EN()?'from':'จาก'} ${esc(s.Sender)}</small>`:''}${s.Receiver?`<br><small class="muted">→ ${esc(s.Receiver)}</small>`:''}<br><small>${slipWhen(s)}</small></span>${del}</div>`;
     }).join('')}</div>`; }
   window.A_delSlip=async(slipId,btn)=>{ if(!confirm(EN()?'Delete this empty payment entry? The balance is recalculated.':'ลบรายการรับชำระที่ไม่มีสลิปนี้? ระบบจะคำนวณยอดค้างใหม่'))return;
     const sid=window._FIN_SID;
@@ -5262,7 +5265,7 @@
        file and nothing ever replaces it in gas mode, so reading ParentPrepayEnabled from there meant
        the parent app could never see the school turn prepayment off (reported 2026-09-03). It rides
        in the batch this screen already sends, so it costs no extra round trip. */
-    const [ps, ot, pre, allSlips, charges, plans, qr, sc] = await Promise.all([api('payments',{studentId:sid}), api('otDaily',{studentId:sid}), api('prepayments',{studentId:sid}), api('paymentSlips',{studentId:sid}), api('studentCharges',{studentId:sid}), api('getPlans').catch(()=>[]), api('getQRCodes').catch(()=>({qrs:[],otQrId:''})), api('schoolConfig').catch(()=>({}))]);
+    const [ps, ot, pre, allSlips, charges, plans, qr, sc, tiers] = await Promise.all([api('payments',{studentId:sid}), api('otDaily',{studentId:sid}), api('prepayments',{studentId:sid}), api('paymentSlips',{studentId:sid}), api('studentCharges',{studentId:sid}), api('getPlans').catch(()=>[]), api('getQRCodes').catch(()=>({qrs:[],otQrId:''})), api('schoolConfig').catch(()=>({})), api('prepayTiers').catch(()=>[])]);
     // resolve the bank QR bound to THIS child's package (tuition) and to OT — so money goes to the right account
     const _qrs=(qr&&qr.qrs)||[]; const _plan=(plans||[]).find(p=>p.id===kid.Plan)||{}; const _img=id=>{ const q=_qrs.find(x=>x.id===id); return q?q.image:''; };
     window._PAYQR={ bill:_img(_plan.qrId)||MOCK.config.QRCode_Monthly||MOCK.config.QRCode, ot:_img(qr&&qr.otQrId)||MOCK.config.QRCode_OT };
@@ -5274,8 +5277,16 @@
      * paid stay visible: a family who paid six months up front must still be able to see what they
      * bought, and hiding it would look like the money had vanished. Only the offer goes. */
     const preOn = String((sc||{}).ParentPrepayEnabled==null?'true':sc.ParentPrepayEnabled).toLowerCase()!=='false';
-    const preHtml=(!preOn && !preShow.length) ? '' : `<div class="card"><div class="spread"><h3>💰 ${esc(t('prepay.title'))}</h3>${preOn?`<button class="btn sm" onclick="P_prepay('${sid}')">💰 ${esc(t('prepay.pay'))}</button>`:''}</div>
-      ${preOn?`<p class="muted" style="font-size:var(--fs-1)">${EN()?'Pay several months ahead for a discount — tap the button to see the options.':'จ่ายล่วงหน้าหลายเดือนรับส่วนลด — กดปุ่มเพื่อดูตัวเลือก'}</p>`:''}
+    /* ผอ. 16/12/26: ปุ่ม "ดูส่วนลด" สีข้าว + ป้ายแดง -X% · ตัวเลขทั้งป้ายและประโยคมาจากขั้นที่ Admin ตั้ง (prepayTiers)
+     * ไม่เขียนตายตัว — โรงเรียนเปลี่ยนขั้นเมื่อไรป้ายเปลี่ยนตาม · ถามขั้นไม่ได้ = ไม่มีป้าย ไม่เดาตัวเลข */
+    const _tiers=(Array.isArray(tiers)?tiers:[]).filter(x=>Number(x.months)>0&&Number(x.discount)>0);
+    const _maxD=_tiers.reduce((m,x)=>Math.max(m,Number(x.discount)),0);
+    const _mList=_tiers.map(x=>String(Number(x.months))); const _orW=EN()?' or ':' หรือ ';
+    const _months=_mList.length>1?_mList.slice(0,-1).join(', ')+_orW+_mList[_mList.length-1]:(_mList[0]||'');
+    const preLine=_months?(EN()?`Choose a ${_months}-month package`:`เลือก Package ${_months} เดือน`):(EN()?'Choose a package':'เลือก Package');
+    const preBtn=`<button class="btn sm deal" onclick="P_prepay('${sid}')">${EN()?'See discounts':'ดูส่วนลด'}${_maxD?`<span class="deal-tag">-${_maxD}%</span>`:''}</button>`;
+    const preHtml=(!preOn && !preShow.length) ? '' : `<div class="card"><div class="spread"><h3>💰 ${esc(t('prepay.title'))}</h3>${preOn?preBtn:''}</div>
+      ${preOn?`<p class="muted" style="font-size:var(--fs-1)">${esc(preLine)}</p>`:''}
       ${preShow.length?preShow.map(p=>{ const paid=p.Status==='PAID',partial=p.Status==='PARTIAL'; const sl=slipsOf('prepay',p.PrepayID); const pend=sl.some(s=>s.Status==='SUBMITTED');
         return `<div style="border-bottom:1px solid var(--surface-3);padding:var(--sp-1) 0"><div class="list-item"><span>${esc(t('prepay.months').replace('{n}',p.Months))} <span class="pill ok">-${p.Discount}%</span> <small class="muted">${esc(p.Covered[0])}→${esc(p.Covered[p.Covered.length-1])}</small></span>
         <span><b>${baht(p.Amount)}</b> ${paid?`<span class="pill ok">${esc(t('prepay.paidAhead'))}</span>`:partial?`<span class="pill wait">${EN()?'partial':'บางส่วน'}</span>`:pend?verifyPill:''} ${paid?'':`<button class="btn sm" onclick="P_pay('prepay','${p.PrepayID}',${p.Amount})">${pend||partial?'📎':'💳'} ${esc(t('lbl.pay'))}</button>`}</span></div>${slipHistoryHTML(sl)}</div>`; }).join(''):''}</div>`;
