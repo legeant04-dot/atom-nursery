@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.531'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.532'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -9137,7 +9137,7 @@
       ${todoHtml}
       ${kpi}${quick}
       ${summaryCard()}
-      ${payHtml}
+      ${payHtml}<div id="arrDash"></div>
       <div class="card"><div class="spread"><h3>👶 ${EN()?'Attendance by class':'การมาเรียนแต่ละชั้น'}</h3>${_closed?`<span class="pill" style="background:var(--surface-3);color:var(--ink-3)">🏖️ ${EN()?'Holiday':'วันหยุด'}</span>`:''}</div>
         ${_closed?`<div style="text-align:center;color:var(--ink-3);padding:var(--sp-3) 0"><b>${EN()?'School closed — no attendance today':'โรงเรียนหยุด — ไม่มีการมาเรียนวันนี้'}</b></div>`:`
         ${(()=>{ const ts=d.classes.reduce((a,c)=>{a.p+=c.in+c.out;a.t+=c.total;return a;},{p:0,t:0}); const tp=ts.t?Math.round(ts.p/ts.t*100):100;
@@ -9178,6 +9178,7 @@
       <div class="card"><div class="spread"><h3>🚑 ${EN()?'Injury reports':'รายงานอุบัติเหตุ'}</h3><button class="btn sm outline" onclick="A_injuries()">${EN()?'Open':'ดูรายงาน'}</button></div>
         <small class="muted">${EN()?'Read what a teacher reported and see the month at a glance.':'อ่านรายงานที่คุณครูแจ้งมา และดูสรุปรายเดือน'}</small></div>
       <div class="card"><div class="spread"><h3>📢 ${EN()?"Announcements":"ประกาศ"}</h3><div id="annTabs"></div></div><div id="anns"></div></div>`;
+    A_arrearsCard('arrDash','dash');   // its own request, after the screen is drawn — never holds the dashboard up
     /* WHO IS AT SCHOOL ON A DAY THE SCHOOL IS SHUT.
      *
      * On Saturday 22/08/26 ครูจอย was given OT วันหยุด to look after น้องโมน่า, and the dashboard —
@@ -18163,6 +18164,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
               return stat('amber', baht(_all), t('fin.outstanding'),
                 _all>0?`🏫 ${baht(_t)} · ⏰ ${baht(_o)}${_c?` · ➕ ${baht(_c)}`:''}`:''); })()
           }</div></div></div>
+      <div id="arrFin"></div>
       ${/* THE OT HISTORY LIVED ON THE WRONG SCREEN. Asked 2026-09-17: "ประวัติ OT ที่ผู้ปกครองชำระมา
            สามารถตรวจสอบย้อนหลังได้ไหมว่าวันไหนมี OT เท่าไหร่ อนุมัติไปแล้ว ยังไม่อนุมัติ".
            It could, in full, with a month picker — but only from ดำเนินการ, while the admin asking
@@ -18189,8 +18191,43 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
            the very fault that was being reported. It needs a student picker first. */''}
       <div class="seg">${tab('in','💵',EN()?'Income':'รับเงิน')}${tab('pay','💸',EN()?'Payroll':'จ่ายเงิน')}${tab('wait','✅',EN()?'To approve':'รออนุมัติ',pendN)}${tab('cycle','📅',EN()?'Bill day':'รอบบิล')}<button class="seg-open" onclick="A_studentOT()">⏰ ${EN()?'OT history':'ประวัติ OT'}</button></div>
       ${FIN_TAB==='pay'?payTab:FIN_TAB==='wait'?waitTab:FIN_TAB==='cycle'?cycleTab:inTab}`;
+    A_arrearsCard('arrFin','fin');
   };
   window.FIN_set=(m)=>{ FIN_MONTH=m; GO('finance'); };
+
+  /* 📒 ค้างชำระจากเดือนก่อนๆ (ผอ. 16/12/26) — "อยากให้มีอีกส่วนหนึ่งที่แสดงถึงยอดค้างชำระในเดือนต่างๆ ย้อนหลัง
+   * … ถ้าไม่ได้เข้าไปดูเดือนย้อนหลังก็จะไม่ทราบเลย". The outstanding tile answers one month at a time, so an
+   * unpaid OT from last month vanished from every screen the day the month turned.
+   *
+   * Every figure is financeArrears = financeSummary month by month (engine) — a month's line here is
+   * exactly what that month's ค้างชำระ tile prints, so tapping it lands on a screen that agrees.
+   * This month is NOT in it: the tile above already shows it, and the two must add up, not overlap.
+   * Grouped by child (ทีละบ้าน is how the school chases), the one who owes most first.
+   * Dashboard: nothing at all when nothing is owed (the admin-todo rule — a card that always shows is a
+   * card the eye learns to skip); three children, the rest one tap away. Finance: the whole list. */
+  window.A_arrearsCard=async(elId, where)=>{
+    const el=document.getElementById(elId); if(!el) return;
+    let r; try{ r=await api('financeArrears',{staffId:USER.staffId}); }catch(e){ el.innerHTML=''; return; }
+    if(!document.body.contains(el)) return;                      // the screen changed while it loaded
+    const dash=where==='dash', list=(r&&r.students)||[];
+    if(!list.length){ el.innerHTML=dash?'':`<div class="card" style="padding:var(--sp-2) var(--sp-3)"><small style="color:var(--ok)">✅ ${EN()?'Nothing owed from earlier months':'ไม่มียอดค้างชำระจากเดือนก่อนๆ'}</small></div>`; return; }
+    const parts=[r.tuition>0?`🏫 ${EN()?'tuition':'ค่าเทอม'} ${baht(r.tuition)}`:'', r.charges>0?`➕ ${EN()?'extras':'ค่าใช้จ่ายเพิ่มเติม'} ${baht(r.charges)}`:'',
+      r.ot>0?`⏰ OT ${baht(r.ot)}`:''].filter(Boolean).join(' · ');
+    const range=r.from===r.to?monthNameYear(r.to):monthNameYear(r.from)+' – '+monthNameYear(r.to);
+    const SHOW=3, rows=dash?list.slice(0,SHOW):list;
+    const kinds=m=>[m.tuition>0?'🏫 '+baht(m.tuition):'', m.charges>0?'➕ '+baht(m.charges):'', m.ot>0?'⏰ '+baht(m.ot):''].filter(Boolean).join(' · ');
+    const child=s=>`<div class="list-item" style="align-items:flex-start;flex-wrap:wrap;gap:var(--sp-1)">
+        <span><b>${esc(dnick(s))}</b>${dnSub(s)?` <small class="muted">${esc(dnSub(s))}</small>`:''}${s.paused?` <span class="pill wait" style="font-size:var(--fs-1)">${EN()?'on leave':'ลาชั่วคราว'}</span>`:''}</span>
+        <b style="color:var(--bad)">${baht(s.total)}</b>
+        <div style="flex-basis:100%;display:flex;flex-wrap:wrap;gap:var(--sp-1)">${s.months.map(m=>`<button class="btn sm outline" style="font-size:var(--fs-1)" onclick="FIN_set('${esc(m.month)}')">${esc(monthNameYear(m.month))} · ${kinds(m)}${m.pending>0?` · ⏳ ${EN()?'slip waiting':'รอตรวจสลิป'} ${baht(m.pending)}`:''}</button>`).join('')}</div></div>`;
+    el.innerHTML=`<div class="card"><div class="spread"><h3>📒 ${EN()?'Still owed from earlier months':'ค้างชำระจากเดือนก่อนๆ'}</h3>${dash?`<button class="btn sm outline" onclick="GO('finance')">${EN()?'Details':'รายละเอียด'}</button>`:''}</div>
+      <small class="muted">${EN()?'Checked ':'ตรวจช่วง '}${esc(range)} · ${EN()?'not counting this month':'ไม่รวมเดือนนี้'}</small>
+      <div class="spread" style="margin:var(--sp-2) 0"><span>${EN()?`${list.length} ${list.length===1?'child':'children'}`:`${list.length} คน`}</span><b style="color:var(--bad);font-size:var(--fs-3)">${baht(r.total)}</b></div>
+      ${parts?`<small class="muted">${parts}</small>`:''}${r.pending>0?`<br><small class="muted">⏳ ${EN()?'of which slips waiting to be checked':'ในนี้มีสลิปรอตรวจ'} ${baht(r.pending)}</small>`:''}
+      <div style="margin-top:var(--sp-2)">${rows.map(child).join('')}</div>
+      ${dash&&list.length>SHOW?`<button class="btn sm outline block" style="margin-top:var(--sp-2)" onclick="GO('finance')">${EN()?`See all ${list.length}`:`ดูทั้งหมด ${list.length} คน`}</button>`:''}
+      ${dash?'':`<small class="muted" style="font-size:var(--fs-1)">${EN()?'Tap a month to open it and record the payment there.':'แตะเดือนเพื่อเปิดเดือนนั้น แล้วบันทึกรับเงินหรือยกเลิกรายการได้ตามปกติ'}</small>`}</div>`;
+  };
 
   /* ---- วันตัดรอบบิล — the roster cut by the day of the month each family pays on ----------------
    *

@@ -5619,6 +5619,61 @@ function createAtomAPI(M, GROWTH_STD) {
       return { months: out };
     },
 
+    /* ═══ 📒 ยอดค้างชำระย้อนหลัง (ผอ. 16/12/26) ═══════════════════════════════════════════════
+     *
+     * "อยากให้มีอีกส่วนหนึ่งที่แสดงถึงยอดค้างชำระในเดือนต่างๆ ย้อนหลัง … เพราะพอเข้าไปดูย้อนหลังยังมี
+     * ค้างชำระของผู้ปกครองบางท่านอยู่ ซึ่งถ้าไม่ได้เข้าไปดูเดือนย้อนหลังก็จะไม่ทราบเลย"
+     * การ์ดค้างชำระตอบได้ทีละเดือน — หนี้ OT เดือนก่อนหายไปจากจอทันทีที่เปลี่ยนเดือน
+     *
+     * 🔴 เรียก financeSummary ตัวเดิมทีละเดือน เหมือน financeTrend — ไม่มีสูตรเงินชุดที่สอง
+     * ยอดของเดือนใดในรายการนี้ = ตัวเลขที่การ์ดค้างชำระของเดือนนั้นแสดงพอดี (ส่วนลด สลิปที่ยืนยัน
+     * เงินสด ชำระล่วงหน้า ถูกหักด้วยกฎเดียวกันทั้งหมด) · tools/test_finance_arrears.js ตรึงไว้
+     *
+     * เฉพาะเดือน "ก่อน" เดือนปัจจุบัน — เดือนนี้การ์ดเดิมแสดงอยู่แล้ว นับซ้ำจะทำให้ยอดสองการ์ดบวกกันไม่ได้
+     * เริ่มจากเดือนแรกที่มีบิล / OT / ค่าใช้จ่ายเพิ่มเติม · เพดาน 36 เดือนกันข้อมูลวันที่เพี้ยนพาวนไม่จบ
+     */
+    financeArrears: p => {
+      { const me=staffById(p&&p.staffId); if(!adminLike_(me)) fail('NO_PERMISSION','เฉพาะแอดมิน'); }
+      const base=ym((p&&p.month)||todayLocal().slice(0,7));
+      const firsts=[];
+      (M.payments||[]).forEach(b=>{ const m=ym(b.Month); if(m) firsts.push(m); });
+      (M.otDaily||[]).forEach(o=>{ const m=ym(o.Date); if(m) firsts.push(m); });
+      (M.studentCharges||[]).forEach(c=>{ const m=ym(c.Month); if(m) firsts.push(m); });
+      const valid=firsts.filter(m=>/^\d{4}-\d{2}$/.test(m) && m<base).sort();
+      const months=[];
+      if(valid.length){
+        const [BY,BM]=base.split('-').map(Number);
+        for(let i=1;i<=36;i++){
+          const d=new Date(BY, BM-1-i, 1);
+          const m=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+          if(m<valid[0]) break;
+          months.push(m);
+        }
+      }
+      const byStd={};
+      months.forEach(m=>{
+        const f=H.financeSummary({month:m})||{};
+        (f.students||[]).forEach(s=>{
+          const tu=Number(s.tuitionOpen||0), ch=Number(s.chOpen||0), ot=Number(s.otOpen||0);
+          const due=tu+ch+ot; if(!(due>0)) return;
+          const k=String(s.studentId);
+          const r=byStd[k]||(byStd[k]={studentId:s.studentId,name:s.name,nameEN:s.nameEN,nick:s.nick,nickEN:s.nickEN,
+            paused:!!s.paused,total:0,tuition:0,charges:0,ot:0,pending:0,months:[]});
+          const pend=Number(s.pendingVerify||0);
+          r.months.push({month:m,tuition:tu,charges:ch,ot,due,pending:pend});
+          r.total+=due; r.tuition+=tu; r.charges+=ch; r.ot+=ot; r.pending+=pend;
+        });
+      });
+      // the one who owes most first; each child's months newest first (months[] is already newest-first)
+      const r2=x=>Math.round(x*100)/100;            // to the satang — a sum of decimals must not print 699.9999
+      const students=Object.keys(byStd).map(k=>byStd[k]);
+      students.forEach(s=>['total','tuition','charges','ot','pending'].forEach(q=>{ s[q]=r2(s[q]); }));
+      students.sort((a,b)=>b.total-a.total);
+      const sum=key=>r2(students.reduce((a,s)=>a+s[key],0));
+      return { before:base, from:months.length?months[months.length-1]:'', to:months.length?months[0]:'',
+        students, total:sum('total'), tuition:sum('tuition'), charges:sum('charges'), ot:sum('ot'), pending:sum('pending') };
+    },
+
     // ---------- Admin ----------
     dashboard: () => { const std=activeStudents();
         // class list = CLASSES rows ∪ departments master ∪ every class a student is actually in,
