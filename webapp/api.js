@@ -893,7 +893,7 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
     /* 30/11 ค่ำ — หน้าจอแอดมิน (ผอ.: "แอดมินขึ้นเลย"): ทุกการอ่านที่แอดมินใช้จริง 27–30/11 ที่ยังไปทางเดิม
      * engine ล้วน 30 ตัว + route ที่ย้ายแล้ว 6 ตัว (routes.js) · ตรวจด้วย route_sweep_real --from-db บนฐานจริง
      * ที่เหลือบน Apps Script: การเขียน/ยืนยันเงิน · PIN · ล็อกอิน · SlipOK · perfSummary */
-    staffMonthlyOT: 1, pendingPayments: 1, dashboard: 1, staffLeaveSummary: 1, opsPending: 1, financeTrend: 1,
+    staffMonthlyOT: 1, pendingPayments: 1, dashboard: 1, staffLeaveSummary: 1, opsPending: 1, financeTrend: 1, financeArrears: 1,
     leaveResetReminder: 1, adminTodo: 1, payrollReminderDue: 1, orphanSlips: 1, announcements: 1, adminOTList: 1,
     parentLinkDetail: 1, permMatrix: 1, parentKidsMap: 1, staffAttendanceMonth: 1, listExportedStudents: 1,
     listWithdrawals: 1, endingStudents: 1, getLeaveQuota: 1, allStudentLeaves: 1, pendingAdminTimeRequests: 1,
