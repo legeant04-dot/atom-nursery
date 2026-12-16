@@ -209,6 +209,8 @@ var PERF_EXPECTED_ = {
    *     else's child.
    *   AMOUNT_MISMATCH — the slip's total does not match what is owed. */
   ALREADY_REGISTERED: 1, VERIFY_FAILED: 1, AMOUNT_MISMATCH: 1,
+  // APP_PENDING — a second parent connecting before the school has approved the child's application
+  APP_PENDING: 1,
   /* EMAIL_TAKEN — an email address is a way IN once Google sign-in is on, so it may belong to one
    * person only. Two parents on the family Gmail, or one mistyped character of a stranger's address,
    * and the wrong person is shown a child's information. Hitting this is the guard doing exactly
@@ -293,13 +295,39 @@ function perfTs_(v) {
   return String(v == null ? '' : v);
 }
 
-/** Keep the sheet bounded: drop the oldest rows once it passes the cap. */
+/* A FAILED row outlives the cap. (2026-12-16)
+ *
+ * 20,000 rows is about three school days. When a parent says "it didn't work on Friday" and we look
+ * on Tuesday, the row that would have told us WHICH error it was has already been pushed out by
+ * three days of successful taps — that is exactly what happened to the registration failures of
+ * 13 Dec. Failures are rare (20–70 a day), so keeping them for a month costs ~2,000 rows; the
+ * successes, which are only useful in bulk for speed figures, still roll over at the cap.
+ *
+ * Still bounded, because this is an unauthenticated write: failures older than PERF_FAIL_KEEP_DAYS
+ * go, and never more than PERF_FAIL_MAX of them are kept however fast they arrive. */
+var PERF_FAIL_KEEP_DAYS = 30;
+var PERF_FAIL_MAX = 5000;
+
+/** Keep the log bounded: drop the oldest SUCCESSFUL rows once it passes the cap. */
 function perfTrim_(sh) {
   try {
     var n = sh.getLastRow() - 1;
     if (n <= PERF_MAX_KEEP) return;
     var drop = n - PERF_MAX_KEEP;
-    sh.deleteRows(2, drop);
+    if (!sh.__pg) { sh.deleteRows(2, drop); return; }   // the Sheets backend: oldest first, as before
+    /* ONE statement, because each JDBC round trip from Apps Script is the expensive part and this runs
+     * on every telemetry write once the log is full. Three things go, all fenced to this school:
+     * the overflow of oldest SUCCESSFUL rows, failures past PERF_FAIL_KEEP_DAYS, and failures beyond
+     * the newest PERF_FAIL_MAX. */
+    var t = '"perf_log"', ten = '"tenant_id" = ?::uuid', bad = '"ok" is distinct from \'1\'';
+    var st = pgConn_().prepareStatement('delete from ' + t + ' where ' +
+      '"id" in (select "id" from ' + t + ' where ' + ten + ' and "ok" = \'1\' order by "seq" limit ?::int)' +
+      ' or (' + ten + ' and ' + bad + ' and ("ts" < now() - (?::int * interval \'1 day\')' +
+      ' or "id" in (select "id" from ' + t + ' where ' + ten + ' and ' + bad + ' order by "seq" desc offset ?::int)))');
+    var args = [PG_.tenant, drop, PG_.tenant, PERF_FAIL_KEEP_DAYS, PG_.tenant, PERF_FAIL_MAX];
+    for (var i = 0; i < args.length; i++) st.setString(i + 1, String(args[i]));
+    st.executeUpdate(); st.close();
+    pgDirty_(PERF_SHEET);
   } catch (e) {}
 }
 

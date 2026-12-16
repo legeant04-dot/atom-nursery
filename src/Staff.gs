@@ -478,6 +478,18 @@ function handleLinkParentAdmin(p) {
 // parents. Verified by the CHILD's National ID plus the parent's own National ID or the phone the school
 // recorded; a record with neither field filled cannot be claimed (the admin must link it instead).
 // In-place writes only: PARENTS/USER_LINKS are no-shrink sheets.
+/** Is there an application still waiting for the school's decision for this child's National ID? */
+function claimAppPending_(nid, dig) {
+  try {
+    var sh = getMainSpreadsheet_().getSheetByName('APPLICATIONS');
+    if (!sh) return false;
+    return !!findObject_(sh, function (a) {
+      var s = String(a.Status || '');
+      return (s === 'SUBMITTED' || s === 'VISIT') && dig(a.NationalID) === nid;   // engine APP_OPEN_
+    });
+  } catch (e) { return false; }
+}
+
 function handleClaimParent(p) {
   p = p || {};
   var uid = String(p.uid || '').trim();
@@ -494,7 +506,16 @@ function handleClaimParent(p) {
 
   var stSheet = sheet_(getMainSpreadsheet_(), 'STUDENTS');
   var st = findObject_(stSheet, function (s) { return dig(s.NationalID) === nid; });
-  if (!st) { bump(); throw apiError_('NOT_FOUND', 'ไม่พบนักเรียนจากเลขบัตรนี้ — ตรวจสอบเลขบัตร หรือติดต่อแอดมิน'); }
+  if (!st) {
+    bump();
+    /* The second parent of a NEW family. The first parent sent the application; until the school
+     * approves it the child is only in APPLICATIONS, not STUDENTS, so "no student with this id" was
+     * true but sent the second parent off re-checking a number that was right (13 Dec). Say what is
+     * actually happening. Still counted as a failed try above, and names nothing, so it is no better
+     * an oracle than NOT_FOUND was. */
+    if (claimAppPending_(nid, dig)) throw apiError_('APP_PENDING', 'ใบสมัครของบุตรหลานกำลังรอโรงเรียนอนุมัติ — เมื่อโรงเรียนอนุมัติแล้ว กรุณาลองเชื่อมข้อมูลอีกครั้ง หรือติดต่อแอดมิน');
+    throw apiError_('NOT_FOUND', 'ไม่พบนักเรียนจากเลขบัตรนี้ — ตรวจสอบเลขบัตร หรือติดต่อแอดมิน');
+  }
   var pSheet = sheet_(getMainSpreadsheet_(), 'PARENTS');
   try { ensureColumns_(pSheet, ['LineUID']); } catch (e) {}
   var cands = readObjects_(pSheet).filter(function (x) {

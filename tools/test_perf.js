@@ -110,6 +110,33 @@ console.log('\n4) Flood control: a runaway client cannot fill the sheet');
   ok_('sheet trimmed to the cap (' + (c.__sheets.PERF_LOG.rows.length - 1) + ' rows)', c.__sheets.PERF_LOG.rows.length - 1 <= 100);
 }
 
+{
+  /* Postgres backend: the trim keeps failures. Successes roll over at the cap; a failure stays
+   * PERF_FAIL_KEEP_DAYS, at most PERF_FAIL_MAX of them. Checked as the SQL the trim sends. */
+  const c = makeCtx();
+  const sent = [];
+  c.PG_ = { tenant: '00000000-0000-0000-0000-000000000001', dirty: {} };
+  c.pgDirty_ = n => { c.PG_.dirty[n] = 1; };
+  c.pgConn_ = () => ({ prepareStatement: sql => { const st = { sql, args: [] };
+    return { setString: (i, v) => { st.args[i - 1] = v; }, executeUpdate: () => sent.push(st), close: () => {} }; } });
+  c.perfTrim_({ __pg: true, getLastRow: () => c.PERF_MAX_KEEP + 1 + 7, deleteRows: () => { throw new Error('PG path must not use deleteRows'); } });
+  eq('one statement (one round trip)', sent.length, 1);
+  const q = sent[0] ? sent[0].sql : '', A = sent[0] ? sent[0].args : [];
+  ok_('drops only SUCCESSFUL rows, oldest first, exactly the overflow',
+    /"ok" = '1' order by "seq" limit \?::int\)/.test(q) && A[1] === '7');
+  ok_('drops failures older than ' + c.PERF_FAIL_KEEP_DAYS + ' days',
+    /"ok" is distinct from '1' and \("ts" < now\(\) - \(\?::int \* interval '1 day'\)/.test(q) && A[3] === String(c.PERF_FAIL_KEEP_DAYS));
+  ok_('keeps at most PERF_FAIL_MAX failures (the newest)',
+    /"ok" is distinct from '1' order by "seq" desc offset \?::int/.test(q) && A[5] === String(c.PERF_FAIL_MAX));
+  ok_('every clause is fenced to the tenant', (q.match(/"tenant_id" = \?::uuid/g) || []).length === 3 &&
+    A[0] === c.PG_.tenant && A[2] === c.PG_.tenant && A[4] === c.PG_.tenant);
+  ok_('failures kept for 30 days', c.PERF_FAIL_KEEP_DAYS === 30);
+  ok_('cache marked dirty', c.PG_.dirty.PERF_LOG === 1);
+  sent.length = 0;
+  c.perfTrim_({ __pg: true, getLastRow: () => c.PERF_MAX_KEEP + 1 });
+  eq('under the cap: nothing sent', sent.length, 0);
+}
+
 console.log('\n5) Telemetry never throws — a failure here must not become a user-facing error');
 {
   const c = makeCtx();
