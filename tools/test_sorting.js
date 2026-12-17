@@ -148,7 +148,8 @@ console.log('\n6) Nothing time-ordered was alphabetised by mistake');
     /\.sort\(\(a,b\)=>String\(b\.Date\)\.localeCompare\(String\(a\.Date\)\)\)\s*\n\s*\.map\(r=>`<div class="list-item"><span>\$\{esc\(ddmmyyyy\(r\.Date\)\)\}/.test(app));
   ok_('my holiday OT reads newest-first', /rows\.filter\(isLiveHolOT\)\.sort\(\(a,b\)=>String\(b\.Date\)\.localeCompare\(String\(a\.Date\)\)\)/.test(app));
   ok_('announcements still respect priority then date', /Number\(b\.Priority\|\|0\)-Number\(a\.Priority\|\|0\)/.test(app));
-  ok_('student leave rows still read newest-first', /s\.leaves\.sort\(\(a,b\)=>String\(b\.Date\)\.localeCompare\(String\(a\.Date\)\)\)/.test(app));
+  // v534: the history is one entry per leave (GroupID), newest leave first — days inside a leave run forward
+  ok_('student leave history still reads newest-first', /\.sort\(\(a,b\)=>ymd\(b\[0\]\.Date\)\.localeCompare\(ymd\(a\[0\]\.Date\)\)\)/.test(app));
 }
 
 console.log('\n' + (fail ? 'FAILED ' + fail + ' / ' : 'ALL PASS ') + (pass + fail) + ' checks');

@@ -546,16 +546,49 @@ a.btn.block{display:block;}
 .chk.on .box{background:var(--blue);border-color:var(--blue);color:var(--on-accent);}
 .chk.on{color:var(--ink);font-weight:600;}
 
-/* Admin student-leave management — grouped by class/student + multi-select delete */
-.slv-bar{position:sticky;top:58px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);
-  background:var(--bg);padding:var(--sp-2) var(--sp-0);margin-bottom:var(--sp-2);}
-.slv-pick{display:inline-flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-1);cursor:pointer;}
-.slv-pick input{width:auto;}
-.slv-stud{border-top:1px solid var(--line);padding:var(--sp-2) 0;}
-.slv-stud:first-of-type{border-top:none;}
-.slv-row{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);padding:var(--sp-1) 0 var(--sp-1) var(--sp-2);}
-.slv-row .slv-pick{flex:1;min-width:0;align-items:flex-start;}
-.slv-row .slv-pick span{min-width:0;}
+/* Admin การลาของนักเรียน — ดำเนินการ > นักเรียน (2026-12-17): search · period · class · one row per child */
+.slv-kpi{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);margin-bottom:var(--sp-2);}
+.slv-k{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-0);padding:var(--sp-2) var(--sp-3);margin:0;}
+.slv-k b{font-size:var(--fs-5);line-height:1.1;}
+.slv-ctl{display:flex;flex-direction:column;gap:var(--sp-2);}
+.slv-q{width:100%;font-size:var(--fs-3);}
+.slv-per{margin:0;}
+.slv-chips{display:flex;gap:var(--sp-1);overflow-x:auto;padding-bottom:var(--sp-0);-webkit-overflow-scrolling:touch;}
+.slv-chip{flex:none;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink-2);border-radius:var(--radius-pill);
+  padding:var(--sp-1) var(--sp-3);font-size:var(--fs-1);cursor:pointer;white-space:nowrap;}
+.slv-chip.on{background:var(--brand);border-color:var(--brand);color:var(--on-accent);}
+.slv-sumline{font-size:var(--fs-1);margin:var(--sp-1) var(--sp-1) var(--sp-2);display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);align-items:center;}
+.slv-legend{display:inline-flex;flex-wrap:wrap;gap:var(--sp-2);}
+.slv-legend span,.slv-tl{display:inline-flex;align-items:center;gap:var(--sp-1);}
+.slv-legend i,.slv-tl i{display:inline-block;width:var(--sp-2);height:var(--sp-2);border-radius:var(--radius-pill);}
+.slv-list{padding:0;overflow:hidden;}
+.slv-item{border-top:1px solid var(--line);}
+.slv-item:first-child{border-top:none;}
+.slv-item.open{background:var(--surface-2);}
+.slv-kid{display:grid;grid-template-columns:1fr auto;gap:var(--sp-1) var(--sp-2);width:100%;text-align:left;background:none;border:0;
+  padding:var(--sp-2) var(--sp-3);cursor:pointer;color:var(--ink);font:inherit;}
+.slv-nm{display:flex;align-items:baseline;gap:var(--sp-2);min-width:0;}
+.slv-nm b{font-size:var(--fs-3);}
+.slv-nm small{font-size:var(--fs-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.slv-n b{font-size:var(--fs-3);}
+.slv-tbar{grid-column:1 / -1;display:flex;height:var(--sp-1);border-radius:var(--radius-pill);overflow:hidden;background:var(--prog-track);}
+.slv-det{padding:0 var(--sp-3) var(--sp-3);}
+.slv-dh{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--sp-2);padding:var(--sp-2) 0;border-bottom:1px solid var(--line);}
+.slv-big{font-size:var(--fs-4);}
+.slv-dh .muted{font-size:var(--fs-1);}
+.slv-tot{text-align:right;font-size:var(--fs-1);color:var(--ink-2);}
+.slv-tot b{font-size:var(--fs-3);color:var(--ink);}
+.slv-types{display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-2) 0;}
+.slv-trow{display:grid;grid-template-columns:minmax(0,5.5em) 1fr auto;align-items:center;gap:var(--sp-2);font-size:var(--fs-1);}
+.slv-track{height:var(--sp-2);background:var(--prog-track);border-radius:var(--radius-pill);overflow:hidden;}
+.slv-track span{display:block;height:100%;}
+.slv-tn{white-space:nowrap;color:var(--ink-2);}
+.slv-ht{margin:var(--sp-2) 0 var(--sp-1);}
+.slv-h{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);padding:var(--sp-2);margin-bottom:var(--sp-2);}
+.slv-hh{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2);}
+.slv-rs,.slv-lock{font-size:var(--fs-1);margin-top:var(--sp-1);}
+.slv-day{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);padding:var(--sp-1) 0;border-top:1px dashed var(--line);margin-top:var(--sp-1);}
+.slv-delall{margin-top:var(--sp-2);}
 
 /* Admin categorized menu (จัดการข้อมูล & สิทธิ) */
 .amenu{padding:var(--sp-3) var(--sp-4);}

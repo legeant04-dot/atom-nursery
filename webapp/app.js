@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.533'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.534'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -936,6 +936,8 @@
     DUP:              ['มีรายการซ้ำอยู่แล้ว','A duplicate already exists','',''],
     VERIFY_FAILED:    ['ข้อมูลยืนยันไม่ตรงกับที่โรงเรียนมี','The details do not match the school’s records',
                        'ลองใช้เบอร์โทรที่แจ้งไว้กับโรงเรียน หรือเลขบัตรของผู้ปกครอง — หากยังไม่ได้ กรุณาติดต่อแอดมิน','Try the phone number you gave the school, or the parent’s National ID — otherwise contact the admin'],
+    PAST_LOCKED:      ['วันที่ผ่านมาแล้วแก้ไขหรือลบไม่ได้','A day that has passed cannot be changed or removed',
+                       'แก้ได้เฉพาะการลาของวันนี้และวันข้างหน้า','Only today’s and future leaves can be changed'],
     APP_PENDING:      ['ใบสมัครของบุตรหลานกำลังรอโรงเรียนอนุมัติ','Your child’s application is waiting for the school’s approval',
                        'เมื่อโรงเรียนอนุมัติแล้ว กรุณาลองเชื่อมข้อมูลอีกครั้ง หรือติดต่อแอดมิน','Once the school approves it, try connecting again — or contact the admin'],
     NO_RECORD:        ['ยังไม่มีข้อมูลผู้ปกครองของนักเรียนคนนี้','The school has no parent record for this child',
@@ -9810,7 +9812,9 @@
                    /* WHO IS LEAVING, WHO HAS LEFT, AND WHO IS AWAY — the ผอ.'s billing question.
                     * Asked 2026-09-30: "ผอ. ไม่ทราบเลยว่าต้องออกบิลเดือนใหม่ให้ใคร และไม่ต้องออกให้ใคร".
                     * Both facts existed (endingStudents / pausedStudents) and neither had a screen. */
-                   ['cap',EN()?'Leaving / left / on leave':'สิ้นสุดการเรียน & ลาชั่วคราว','A_studentStatus()']])}
+                   ['cap',EN()?'Leaving / left / on leave':'สิ้นสุดการเรียน & ลาชั่วคราว','A_studentStatus()'],
+                   // moved here from จัดการ (ผอ. 2026-12-17) — it is looked at and corrected day to day
+                   ['calendar',t('slv.title'),'A_studentLeaves()']])}
         <p class="muted" style="font-size:var(--fs-1)">${EN()?'Absences by day and class. Tap a day to see who is absent per class (history included).':'การลาแยกรายวันและชั้นเรียน · แตะวันเพื่อดูว่านักเรียนคนไหนขาดในแต่ละชั้น (ดูย้อนหลังได้)'}</p>
         <div class="card"><div id="calWrap">${studentLeaveCalRender()}</div></div>
         <div id="bdayCard">${birthdayCard(window._SALERTS)}</div>
@@ -11305,42 +11309,134 @@
     try{ await api('saveDspmCriteria',{staffId:USER.staffId,itemNo:itemNo!=null?itemNo:undefined,track:track||'Teacher',data}); m.remove(); confirmSaved(t('c.saved')); GO_('dspmCriteria'); }catch(e){err(e);} };
   window.A_dspmDel = async (itemNo,track)=>{ if(!confirm(t('manage.confirmDel')))return; try{ await api('deleteDspmCriteria',{staffId:USER.staffId,itemNo,track:track||'Teacher'}); toast(t('manage.deleted')); GO_('dspmCriteria'); }catch(e){err(e);} };
 
-  // ---- Admin: student-leave management — grouped by Class → student (with leave count) + multi-select delete ----
-  window.A_studentLeaves = async () => { const rows=await api('allStudentLeaves'); window._SLV=rows;
-    // group: class -> student -> [leaves]
-    const byClass={};
-    rows.forEach(l=>{ const c=l.class||'—'; const g=byClass[c]=byClass[c]||{}; const sid=l.StudentID;
-      (g[sid]=g[sid]||{name:l.nick||l.name||sid, sub:l.name||'', leaves:[]}).leaves.push(l); });
-    const classes=Object.keys(byClass).sort();
-    const classHtml=classes.map(c=>{ const studs=byClass[c]; const total=Object.values(studs).reduce((n,s)=>n+s.leaves.length,0);
-      const studHtml=Object.keys(studs).map(sid=>{ const s=studs[sid]; s.leaves.sort((a,b)=>String(b.Date).localeCompare(String(a.Date)));
-        return `<div class="slv-stud"><div class="spread"><b>${esc(s.name)}</b><span class="pill info">${s.leaves.length} ${EN()?'leaves':'ครั้ง'}</span></div>
-          ${s.leaves.map(l=>`<div class="slv-row"><label class="slv-pick"><input type="checkbox" class="slvchk" value="${esc(l.LeaveID)}" onchange="A_slvCount()"><span><b style="color:var(--blue)">${esc(ddmmyyyy(l.Date))}</b> <small class="muted">· ${esc(stdLeaveDesc(l))}</small></span></label>
-            <span class="row"><button class="btn sm outline" onclick="A_slvEdit('${l.LeaveID}')" aria-label="${EN()?"Edit":"แก้ไข"}" title="${EN()?"Edit":"แก้ไข"}">${ic('edit')}</button><button class="btn sm pink" onclick="A_slvDel('${l.LeaveID}')" aria-label="${EN()?"Delete":"ลบ"}" title="${EN()?"Delete":"ลบ"}">${ic('trash')}</button></span></div>`).join('')}</div>`; }).join('');
-      return `<div class="card"><div class="spread"><h3>👶 ${esc(c)}</h3><span class="muted" style="font-size:var(--fs-1)">${Object.keys(studs).length} ${EN()?'children':'คน'} · ${total} ${EN()?'leaves':'ครั้ง'}</span></div>${studHtml}</div>`; }).join('');
-    app.innerHTML=`<button class="btn sm outline backbtn" onclick="GO('manage')">${t('c.back')}</button>
+  /* ---- Admin: การลาของนักเรียน — ดำเนินการ > นักเรียน (ผอ. 2026-12-17) ----
+   *
+   * Was under จัดการ as one long list: every leave of every child, grouped by class, each line
+   * carrying type + reason. With 600+ rows nobody could find one child. Now:
+   *   · a search box — type a nickname and that child's history opens by itself
+   *   · one short row per child: nickname, class, days, a bar of the leave types
+   *   · tap → nickname, days, times, a breakdown by type, and the history
+   *   · a day before today is locked (🔒), and the SERVER refuses it too (src/Parent.gs stdLeaveLocked_)
+   * Counting: one row = one day; a multi-day leave shares a GroupID = one "ครั้ง". */
+  const SLV_TYPES = ['ลาป่วย','ลากิจ','ลาพักร้อน','ขาด','อื่นๆ'];
+  const SLV_COL = { 'ลาป่วย':'var(--bad)', 'ลากิจ':'var(--blue)', 'ลาพักร้อน':'var(--teal)', 'ขาด':'var(--warn)', 'อื่นๆ':'var(--ink-3)' };
+  const slvType = l => { const s=leaveTypeTH(String((l&&l.Type)||'').trim()); return SLV_TYPES.indexOf(s)>=0 ? s : 'อื่นๆ'; };
+  const slvTypeLbl = s => s==='อื่นๆ' ? (EN()?'Other':'อื่นๆ') : s==='ขาด' ? (EN()?'Absent':'ขาด') : tLeaveType(s);
+  const SLV_ST = { q:'', per:'year', cls:'', open:'' };
+  const slvFrom3m = today => { const x=new Date(today); x.setMonth(x.getMonth()-3); return x.getFullYear()+'-'+p2(x.getMonth()+1)+'-'+p2(x.getDate()); };
+  const slvInPer = (d, today) => SLV_ST.per==='all' ? true : SLV_ST.per==='month' ? d.slice(0,7)===today.slice(0,7)
+    : SLV_ST.per==='3m' ? d>=slvFrom3m(today) : d.slice(0,4)===today.slice(0,4);
+  const slvCanEdit = () => USER && USER.role!=='Observer';
+  // children with at least one leave in the chosen period, with their counts
+  function slvKids(){ const today=todayStr(), by={};
+    (window._SLV||[]).forEach(l=>{ const d=ymd(l.Date); if(!d || !slvInPer(d,today)) return;
+      const sid=String(l.StudentID||''); const k=by[sid]=by[sid]||{ sid, nick:l.nick||l.name||sid, name:l.name||'', nameEN:l.nameEN||'',
+        cls:l.class||'—', days:0, groups:{}, type:{}, leaves:[] };
+      const ty=slvType(l), g=String(l.GroupID||l.LeaveID);
+      k.days++; k.groups[g]=1; k.leaves.push(l);
+      const tt=k.type[ty]=k.type[ty]||{ days:0, groups:{} }; tt.days++; tt.groups[g]=1; });
+    return Object.values(by).map(k=>Object.assign(k,{ times:Object.keys(k.groups).length })); }
+  const slvBar = k => `<div class="slv-tbar">${SLV_TYPES.filter(ty=>k.type[ty]).map(ty=>
+    `<span style="flex:${k.type[ty].days};background:${SLV_COL[ty]}" title="${esc(slvTypeLbl(ty))} ${k.type[ty].days}"></span>`).join('')}</div>`;
+
+  window.A_studentLeaves = async () => { CURRENT='leaves'; setNav('leaves');
+    app.innerHTML=skel('rows',5);
+    let rows=[]; try{ rows=await api('allStudentLeaves')||[]; }catch(e){ err(e); }
+    window._SLV=rows; SLV_shell(); window.scrollTo(0,0); };
+  async function SLV_reload(){ try{ window._SLV=await api('allStudentLeaves')||[]; }catch(e){ err(e); } SLV_shell(); }
+  function SLV_shell(){ const rows=window._SLV||[], today=todayStr();
+    const todayKids=new Set(rows.filter(l=>ymd(l.Date)===today).map(l=>String(l.StudentID))).size;
+    const ahead=rows.filter(l=>ymd(l.Date)>today).length;
+    const classes=[...new Set(rows.map(l=>l.class).filter(Boolean))].sort();
+    const per=[['month',EN()?'This month':'เดือนนี้'],['3m',EN()?'3 months':'3 เดือน'],['year',EN()?'This year':'ปีนี้'],['all',EN()?'All':'ทั้งหมด']];
+    app.innerHTML=`<button class="btn sm outline backbtn" onclick="A_lvMain('student')">${t('c.back')}</button>
       <h2 class="page">🏠 ${esc(t('slv.title'))}</h2>
-      <div class="slv-bar"><label class="slv-pick"><input type="checkbox" id="slvAll" onchange="A_slvToggleAll(this)"> ${EN()?'Select all':'เลือกทั้งหมด'}</label>
-        <button class="btn sm pink" id="slvDelBtn" disabled onclick="A_slvDelSel(this)">${ic('trash')} ${EN()?'Delete selected':'ลบที่เลือก'} <span id="slvN">0</span></button></div>
-      ${rows.length?classHtml:`<div class="card">${empty('none')}</div>`}`;
-    window.scrollTo(0,0);
-  };
-  window.A_slvCount = ()=>{ const n=document.querySelectorAll('.slvchk:checked').length; const b=$('#slvDelBtn'), s=$('#slvN'); if(s)s.textContent='('+n+')'; if(b)b.disabled=!n;
-    const all=$('#slvAll'); if(all){ const tot=document.querySelectorAll('.slvchk').length; all.checked=n>0&&n===tot; } };
-  window.A_slvToggleAll = (cb)=>{ document.querySelectorAll('.slvchk').forEach(x=>{x.checked=cb.checked;}); A_slvCount(); };
-  window.A_slvDelSel = async (btn)=>{ const ids=[...document.querySelectorAll('.slvchk:checked')].map(x=>x.value); if(!ids.length)return;
-    if(!confirm((EN()?'Delete ':'ลบการลา ')+ids.length+(EN()?' selected leaves?':' รายการที่เลือก?')))return;
-    btn.disabled=true; try{ await api('deleteStudentLeaves',{staffId:USER.staffId,leaveIds:ids}); notify("ok",(EN()?'Deleted ':'ลบแล้ว ')+ids.length); GO_('studentLeaves'); }catch(e){err(e);btn.disabled=false;} };
-  window.A_slvEdit = (leaveId)=>{ const l=(window._SLV||[]).find(x=>x.LeaveID===leaveId)||{};
+      <div class="slv-kpi">
+        <div class="card slv-k"><small class="muted">${EN()?'Away today':'วันนี้ลา'}</small><b>${todayKids}</b><small class="muted">${EN()?'children':'คน'}</small></div>
+        <div class="card slv-k"><small class="muted">${EN()?'Booked ahead':'ลาล่วงหน้า'}</small><b>${ahead}</b><small class="muted">${EN()?'days':'วัน'}</small></div>
+      </div>
+      <div class="card slv-ctl">
+        <input type="search" id="slvQ" class="slv-q" value="${esc(SLV_ST.q)}" autocomplete="off"
+          placeholder="🔍 ${EN()?'Search a nickname or name':'พิมพ์ชื่อเล่น หรือชื่อนักเรียน'}" oninput="SLV_q(this.value)"/>
+        <div class="seg slv-per">${per.map(([k,lb])=>`<button class="${SLV_ST.per===k?'active':''}" onclick="SLV_per('${k}')">${esc(lb)}</button>`).join('')}</div>
+        <div class="slv-chips">${[['',EN()?'All classes':'ทุกชั้น'],...classes.map(c=>[c,c])].map(([c,lb])=>
+          `<button class="slv-chip${SLV_ST.cls===c?' on':''}" onclick="SLV_cls('${esc(c)}')">${esc(lb)}</button>`).join('')}</div>
+      </div>
+      <div id="slvSum"></div>
+      <div id="slvList"></div>`;
+    SLV_list(); }
+  function SLV_list(){ const box=$('#slvList'), sum=$('#slvSum'); if(!box) return;
+    const q=SLV_ST.q.trim().toLowerCase();
+    const all=slvKids().filter(k=>!SLV_ST.cls || k.cls===SLV_ST.cls);
+    const kids=all.filter(k=>!q || [k.nick,k.name,k.nameEN].some(x=>String(x||'').toLowerCase().indexOf(q)>=0))
+      .sort((a,b)=>b.days-a.days || String(a.nick).localeCompare(String(b.nick),'th'));
+    const days=kids.reduce((n,k)=>n+k.days,0), times=kids.reduce((n,k)=>n+k.times,0);
+    if(sum) sum.innerHTML=`<p class="muted slv-sumline">${kids.length} ${EN()?'children':'คน'} · ${days} ${EN()?'days':'วัน'} · ${times} ${EN()?'times':'ครั้ง'}
+      <span class="slv-legend">${SLV_TYPES.map(ty=>`<span><i style="background:${SLV_COL[ty]}"></i>${esc(slvTypeLbl(ty))}</span>`).join('')}</span></p>`;
+    if(!kids.length){ box.innerHTML=`<div class="card muted" style="text-align:center">${q
+      ? (EN()?'No leave found for that name in this period — try “All”.':'ไม่พบการลาของชื่อนี้ในช่วงที่เลือก — ลองเลือก “ทั้งหมด”')
+      : (EN()?'No leaves in this period.':'ไม่มีการลาในช่วงที่เลือก')}</div>`; return; }
+    // a search that leaves exactly one child opens that child's history straight away
+    const openId = (q && kids.length===1) ? kids[0].sid : SLV_ST.open;
+    box.innerHTML=`<div class="card slv-list">${kids.map(k=>`<div class="slv-item${openId===k.sid?' open':''}">
+        <button class="slv-kid" onclick="SLV_open('${esc(k.sid)}')" aria-expanded="${openId===k.sid}">
+          <span class="slv-nm"><b>${esc(k.nick)}</b><small class="muted">${esc(k.cls)}</small></span>
+          <span class="slv-n"><b>${k.days}</b> <small class="muted">${EN()?'days':'วัน'}</small></span>
+          ${slvBar(k)}
+        </button>
+        ${openId===k.sid?SLV_detail(k):''}</div>`).join('')}</div>`; }
+  function SLV_detail(k){ const today=todayStr(), can=slvCanEdit();
+    const types=SLV_TYPES.filter(ty=>k.type[ty]).map(ty=>{ const x=k.type[ty], n=Object.keys(x.groups).length, pc=Math.round(100*x.days/k.days);
+      return `<div class="slv-trow"><span class="slv-tl"><i style="background:${SLV_COL[ty]}"></i>${esc(slvTypeLbl(ty))}</span>
+        <span class="slv-track"><span style="width:${pc}%;background:${SLV_COL[ty]}"></span></span>
+        <span class="slv-tn"><b>${x.days}</b> ${EN()?'d':'วัน'} · ${n} ${EN()?'×':'ครั้ง'} · ${pc}%</span></div>`; }).join('');
+    // history, one entry per leave (GroupID), newest first
+    const gs={}; k.leaves.forEach(l=>{ const g=String(l.GroupID||l.LeaveID); (gs[g]=gs[g]||[]).push(l); });
+    const hist=Object.values(gs).map(ls=>ls.sort((a,b)=>ymd(a.Date).localeCompare(ymd(b.Date))))
+      .sort((a,b)=>ymd(b[0].Date).localeCompare(ymd(a[0].Date))).map(ls=>{
+        const from=ymd(ls[0].Date), to=ymd(ls[ls.length-1].Date), ty=slvType(ls[0]), rs=String(ls[0].Reason||'').trim();
+        const open=ls.filter(l=>ymd(l.Date)>=today), past=ls.length-open.length;
+        return `<div class="slv-h"><div class="slv-hh"><b>${esc(ddmmyyyy(from))}${to!==from?' – '+esc(ddmmyyyy(to)):''}</b>
+            <span class="pill" style="background:${SLV_COL[ty]};color:var(--on-accent)">${esc(slvTypeLbl(ty))}</span>
+            <small class="muted">${ls.length} ${EN()?'days':'วัน'}</small></div>
+          ${rs?`<div class="muted slv-rs">${esc(rs)}</div>`:''}
+          ${past?`<div class="muted slv-lock">🔒 ${open.length?past+' '+(EN()?'past days — locked':'วันที่ผ่านมาแล้ว — แก้ไม่ได้'):(EN()?'Past — cannot be changed':'ผ่านมาแล้ว — แก้ไม่ได้')}</div>`:''}
+          ${can&&open.length?open.map(l=>`<div class="slv-day"><span>${esc(ddmmyyyy(ymd(l.Date)))}${ymd(l.Date)===today?` <span class="pill info">${EN()?'today':'วันนี้'}</span>`:''}</span>
+              <span class="row"><button class="btn sm outline" onclick="A_slvEdit('${esc(l.LeaveID)}')" aria-label="${EN()?'Edit':'แก้ไข'}" title="${EN()?'Edit':'แก้ไข'}">${ic('edit')}</button>
+              <button class="btn sm pink" onclick="A_slvDel('${esc(l.LeaveID)}')" aria-label="${EN()?'Delete':'ลบ'}" title="${EN()?'Delete':'ลบ'}">${ic('trash')}</button></span></div>`).join('')
+            +(open.length>1?`<button class="btn sm outline block slv-delall" onclick="A_slvDelGroup('${esc(String(ls[0].GroupID||ls[0].LeaveID))}')">${ic('trash')} ${EN()?'Delete the whole leave':'ลบทั้งช่วง'} (${open.length} ${EN()?'days':'วัน'})</button>`:''):''}
+        </div>`; }).join('');
+    return `<div class="slv-det">
+      <div class="slv-dh"><div><b class="slv-big">${esc(k.nick)}</b><div class="muted">${esc(EN()?(k.nameEN||k.name):k.name)} · ${esc(k.cls)}</div></div>
+        <div class="slv-tot"><b>${k.days}</b> ${EN()?'days':'วัน'}<br><b>${k.times}</b> ${EN()?'times':'ครั้ง'}</div></div>
+      <div class="slv-types">${types}</div>
+      <h4 class="slv-ht">${EN()?'History':'ประวัติการลา'}</h4>${hist}</div>`; }
+  window.SLV_q = v => { SLV_ST.q=String(v||''); SLV_list(); };
+  window.SLV_per = k => { SLV_ST.per=k; SLV_shell(); };
+  window.SLV_cls = c => { SLV_ST.cls=c; SLV_shell(); };
+  window.SLV_open = sid => { SLV_ST.open = SLV_ST.open===sid ? '' : sid;
+    if(SLV_ST.q && !SLV_ST.open){ SLV_ST.q=''; const i=$('#slvQ'); if(i) i.value=''; }   // closing a searched child clears the search
+    SLV_list(); };
+  window.A_slvEdit = (leaveId)=>{ const l=(window._SLV||[]).find(x=>String(x.LeaveID)===String(leaveId))||{}; const cur=slvType(l);
     modal(`<h3>${ic('edit')} ${esc(t('slv.title'))}</h3>
       <div class="muted" style="font-size:var(--fs-1);margin-bottom:var(--sp-2)">${esc(l.nick||l.name||l.StudentID)}</div>
-      <label class="field"><span>${EN()?'Date':'วันที่'}</span><input type="date" id="slvDate" value="${esc(String(l.Date||'').slice(0,10))}"/></label>
+      <label class="field"><span>${EN()?'Date':'วันที่'}</span><input type="date" id="slvDate" min="${todayStr()}" value="${esc(ymd(l.Date))}"/></label>
+      <label class="field"><span>${EN()?'Type':'ประเภทการลา'}</span><select id="slvType">${SLV_TYPES.map(ty=>`<option value="${esc(ty)}"${ty===cur?' selected':''}>${esc(slvTypeLbl(ty))}</option>`).join('')}</select></label>
       <label class="field"><span>${esc(t('c.reason'))}</span><input id="slvReason" value="${esc(l.Reason||'')}"/></label>
-      <button class="btn block" onclick="A_slvSave('${leaveId}',this)">${esc(t('c.save'))}</button>`);
-  };
+      <button class="btn block" onclick="A_slvSave('${esc(leaveId)}',this)">${esc(t('c.save'))}</button>`); };
   window.A_slvSave = async (leaveId,btn)=>{ const m=btn.closest('.modal'); const g=id=>{const e=m.querySelector('#'+id);return e?e.value:'';};
-    try{ await api('editStudentLeave',{staffId:USER.staffId,leaveId,date:g('slvDate'),reason:g('slvReason')}); m.remove(); confirmSaved(t('c.saved')); GO_('studentLeaves'); }catch(e){err(e);} };
-  window.A_slvDel = async (leaveId)=>{ if(!confirm(t('manage.confirmDel')))return; try{ await api('deleteStudentLeave',{staffId:USER.staffId,leaveId}); toast(t('manage.deleted')); GO_('studentLeaves'); }catch(e){err(e);} };
+    if(g('slvDate') && g('slvDate')<todayStr()){ toast(EN()?'Pick today or a later day':'เลือกวันนี้หรือวันข้างหน้า'); return; }
+    btn.disabled=true;
+    try{ await api('editStudentLeave',{staffId:USER.staffId,leaveId,date:g('slvDate'),type:g('slvType'),reason:g('slvReason')}); m.remove(); confirmSaved(t('c.saved')); await SLV_reload(); }
+    catch(e){ err(e); btn.disabled=false; } };
+  window.A_slvDel = async (leaveId)=>{ if(!confirm(t('manage.confirmDel')))return;
+    try{ await api('deleteStudentLeave',{staffId:USER.staffId,leaveId}); toast(t('manage.deleted')); await SLV_reload(); }catch(e){err(e);} };
+  // the whole leave = its days from today on; the past days of it stay as history
+  window.A_slvDelGroup = async (gid)=>{ const today=todayStr();
+    const ids=(window._SLV||[]).filter(l=>String(l.GroupID||l.LeaveID)===String(gid) && ymd(l.Date)>=today).map(l=>l.LeaveID);
+    if(!ids.length) return;
+    if(!confirm((EN()?'Delete this leave — ':'ลบการลาครั้งนี้ทั้งช่วง ')+ids.length+(EN()?' days from today on?':' วัน (เฉพาะวันนี้และวันข้างหน้า)?'))) return;
+    try{ await api('deleteStudentLeaves',{staffId:USER.staffId,leaveIds:ids}); notify("ok",(EN()?'Deleted ':'ลบแล้ว ')+ids.length+(EN()?' days':' วัน')); await SLV_reload(); }catch(e){err(e);} };
 
   // ---- Admin: cleanse duplicate parents/students (preview → apply) ----
   window.A_dedup = async () => { let plan; try{ plan=await api('dedupData',{preview:true}); }catch(e){ return err(e); }
@@ -12261,7 +12357,6 @@
         ['🎓',EN()?'Certificates':'ใบประกาศนียบัตร','A_certificates()'],
         ['📒',t('jr.admin'),'A_journals()'],
         ['📍',EN()?'On-behalf check-in log':'ประวัติเช็คอิน-เอาท์แทน','A_checkinLog()'],
-        ['🏠',t('slv.title'),"GO_('studentLeaves')"],
         ['🛡️',t('ins2.manage'),'A_insurance()'],
         ['📈',t('dspm.manageTitle'),"GO_('dspmCriteria')"],
         ['🍚',EN()?'Food list (master)':'รายการอาหาร (ตัวหลัก)','A_foodItems()'],
@@ -12359,7 +12454,8 @@
   };
   // navigate to an admin sub-screen (kept off the bottom nav)
   var ADMIN_SUB_organize, ADMIN_SUB_holidays, ADMIN_SUB_importExport;
-  const ADMIN_SUB = { organize:()=>ADMIN_SUB_organize(), holidays:()=>ADMIN_SUB_holidays(), importExport:()=>ADMIN_SUB_importExport(), dspmCriteria:()=>A_dspmCriteria(), studentLeaves:()=>A_studentLeaves() };
+  const ADMIN_SUB = { organize:()=>ADMIN_SUB_organize(), holidays:()=>ADMIN_SUB_holidays(), importExport:()=>ADMIN_SUB_importExport(), dspmCriteria:()=>A_dspmCriteria(),
+    studentLeaves:()=>A_studentLeaves() /* now opens under ดำเนินการ; kept so an old link still lands */ };
   window.GO_=(k)=>{ CURRENT='manage'; setNav('manage'); (ADMIN_SUB[k]||(()=>{}))(); window.scrollTo(0,0); };
 
   // ---- Staff CRUD ----

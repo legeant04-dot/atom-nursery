@@ -59,7 +59,7 @@ function fixture() {
     { LeaveID: 'LV-1', StaffID: 'STF-T', Department: 'N1', Type: 'ลาป่วย', StartDate: '2026-11-17', EndDate: '2026-11-17', Days: 1, Reason: 'ไข้', Status: 'APPROVED', HalfDay: '', CreatedDate: '2026-11-01 09:00:00' },
     { LeaveID: 'LV-2', StaffID: 'STF-T', Department: 'N1', Type: 'ลากิจ', StartDate: '2026-11-20', EndDate: '2026-11-21', Days: 2, Reason: 'ธุระ', Status: 'PENDING_ADMIN', HalfDay: '', CreatedDate: '2026-11-02 09:00:00' },
     { LeaveID: 'LV-3', StaffID: 'STF-U', Department: 'N1', Type: 'ลากิจ', StartDate: '2026-11-17', EndDate: '2026-11-17', Days: 1, Reason: 'x', Status: 'APPROVED', HalfDay: '', CreatedDate: '2026-11-03 09:00:00' }];
-  M.studentLeaves = [{ LeaveID: 'LVS-1', StudentID: 'STD-1', Date: '2026-11-10', Reason: 'ป่วย', Type: 'sick', Status: 'Notified' }];
+  M.studentLeaves = [{ LeaveID: 'LVS-1', StudentID: 'STD-1', Date: '2099-11-10', Reason: 'ป่วย', Type: 'sick', Status: 'Notified' }];
   M.journals = [{ Date: '2026-11-05', StudentID: 'STD-1', TeacherID: 'STF-T', Mood: 'ยิ้ม', Theme: 'ผีเสื้อ', Status: 'SUBMITTED', SubmittedAt: '2026-11-05 16:00' },
     { Date: '2026-11-06', StudentID: 'STD-1', TeacherID: 'STF-T', Mood: 'ยิ้ม', Status: 'SUBMITTED', SubmittedAt: '2026-11-06 16:00' },
     { Date: '2026-11-06', StudentID: 'STD-2', TeacherID: 'STF-U', Mood: 'เฉย', Status: 'SUBMITTED', SubmittedAt: '2026-11-06 16:05' }];
@@ -144,7 +144,7 @@ const norm = (name, rows) => rows.map(r => { const o = Object.assign({}, r); del
       ['editLeave', 'handleEditLeave', { leaveId: 'LV-2', startDate: '2026-11-24', endDate: '2026-11-25', reason: 'ย้ายวัน' }],
       ['editLeave', 'handleEditLeave', { leaveId: 'LV-2', startDate: '2026-11-17', endDate: '2026-11-17' }],
       ['cancelLeave', 'handleCancelLeave', { leaveId: 'LV-3' }],
-      ['editStudentLeave', 'handleEditStudentLeave', { leaveId: 'LVS-1', date: '2026-11-11', reason: 'ไปหาหมอ' }],
+      ['editStudentLeave', 'handleEditStudentLeave', { leaveId: 'LVS-1', date: '2099-11-11', reason: 'ไปหาหมอ' }],
       ['unlockJournal', 'handleUnlockJournal', { studentId: 'STD-1', date: '2026-11-05' }],
       ['addAnnouncement', 'handleAddAnnouncement', { title: 'ปิดเทอม', content: 'หยุด 1-5 ธ.ค.', popup: true, startDate: '2026-11-07', priority: 2, startTime: '08:30' }],
       ['editAnnouncement', 'handleEditAnnouncement', { annId: 'ANN1', title: 'ประกาศแก้แล้ว', popup: true }],

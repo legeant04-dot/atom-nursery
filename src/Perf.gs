@@ -211,6 +211,8 @@ var PERF_EXPECTED_ = {
   ALREADY_REGISTERED: 1, VERIFY_FAILED: 1, AMOUNT_MISMATCH: 1,
   // APP_PENDING — a second parent connecting before the school has approved the child's application
   APP_PENDING: 1,
+  // PAST_LOCKED — a child's leave on a day that has passed; the lock asked for by the ผอ. 2026-12-17
+  PAST_LOCKED: 1,
   /* EMAIL_TAKEN — an email address is a way IN once Google sign-in is on, so it may belong to one
    * person only. Two parents on the family Gmail, or one mistyped character of a stranger's address,
    * and the wrong person is shown a child's information. Hitting this is the guard doing exactly

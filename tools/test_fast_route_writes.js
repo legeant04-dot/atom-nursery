@@ -48,7 +48,7 @@ const FIX = {
     { LeaveID: 'LV-1', StaffID: 'STF-T', Type: 'ลาป่วย', StartDate: '2026-11-17', EndDate: '2026-11-17', Days: 1, Reason: 'ไข้', Status: 'APPROVED', HalfDay: '' },
     { LeaveID: 'LV-2', StaffID: 'STF-T', Type: 'ลากิจ', StartDate: '2026-11-20', EndDate: '2026-11-21', Days: 2, Reason: 'ธุระ', Status: 'PENDING_ADMIN', HalfDay: '' },
     { LeaveID: 'LV-3', StaffID: 'STF-U', Type: 'ลากิจ', StartDate: '2026-11-17', EndDate: '2026-11-17', Days: 1, Reason: 'x', Status: 'APPROVED', HalfDay: '' }],
-  LEAVE_REQUEST_STD: [{ LeaveID: 'LVS-1', StudentID: 'STD-1', Date: '2026-11-10', Reason: 'ป่วย', Type: 'sick', Status: 'Notified' }],
+  LEAVE_REQUEST_STD: [{ LeaveID: 'LVS-1', StudentID: 'STD-1', Date: '2099-11-10', Reason: 'ป่วย', Type: 'sick', Status: 'Notified' }],
   STUDENTS: [{ StudentID: 'STD-1', Name: 'เด็กหนึ่ง', Nickname: 'หนึ่ง', Class: 'N1', Status: 'ACTIVE' },
              { StudentID: 'STD-2', Name: 'เด็กสอง', Nickname: 'สอง', Class: 'N1', Status: 'ACTIVE' },
              { StudentID: 'STD-3', Name: 'เด็กสาม', Nickname: 'สาม', Class: 'N1', Status: 'ACTIVE' }],
@@ -144,7 +144,7 @@ const STEPS = [
   ['editLeave', 'handleEditLeave', { leaveId: 'LV-2', startDate: '2026-11-17', endDate: '2026-11-17', staffId: 'STF-A' }, '🔴 แก้ไปทับใบเดิม → LEAVE_OVERLAP ไม่มีอะไรเปลี่ยน'],
   ['editLeave', 'handleEditLeave', { leaveId: 'LV-1', halfDay: 'PM', staffId: 'STF-A' }, 'เปลี่ยนเป็นครึ่งวันบ่าย'],
   ['cancelLeave', 'handleCancelLeave', { leaveId: 'LV-3', staffId: 'STF-A' }, 'แอดมินยกเลิกใบลา (ลบแถว)'],
-  ['editStudentLeave', 'handleEditStudentLeave', { leaveId: 'LVS-1', date: '2026-11-11', reason: 'ไปหาหมอ' }, 'แก้ใบลาของเด็ก'],
+  ['editStudentLeave', 'handleEditStudentLeave', { leaveId: 'LVS-1', date: '2099-11-11', reason: 'ไปหาหมอ' }, 'แก้ใบลาของเด็ก'],
   ['unlockJournal', 'handleUnlockJournal', { studentId: 'STD-1', date: '2026-11-05', staffId: 'STF-A' }, 'ดึงบันทึกที่ส่งแล้วกลับเป็นร่าง'],
   ['addAnnouncement', 'handleAddAnnouncement', { title: 'ปิดเทอม', content: 'หยุด 1-5 ธ.ค.', popup: true, startDate: '2026-11-07', priority: 2 }, 'เพิ่มประกาศ (รหัสถัดไป)'],
   ['editAnnouncement', 'handleEditAnnouncement', { annId: 'ANN1', title: 'ประกาศแก้แล้ว', popup: true }, 'แก้ประกาศ'],
@@ -192,7 +192,7 @@ console.log('\n3) 🔴 กฎที่ทำให้เขียนนอก Ap
   ROUTES.PORTED.saveDocInfo.appends = saved;
   ok_('🔴 เพิ่มแถวในชีตที่ไม่ได้ประกาศ → ล้ม', !noAppend.ok && noAppend.code === 'NOT_ON_FAST_HOST' && /does not declare/.test(noAppend.msg) && JSON.stringify(db) === before);
   const savedW = ROUTES.PORTED.editStudentLeave.writes; ROUTES.PORTED.editStudentLeave.writes = { LEAVE_REQUEST_STD: ['Date'] };
-  const badCol = host('editStudentLeave', { leaveId: 'LVS-1', date: '2026-11-12', reason: 'แอบแก้เหตุผล' });
+  const badCol = host('editStudentLeave', { leaveId: 'LVS-1', date: '2099-11-12', reason: 'แอบแก้เหตุผล' });
   ROUTES.PORTED.editStudentLeave.writes = savedW;
   ok_('🔴 แก้คอลัมน์ที่ไม่ได้ประกาศ → ล้มทั้งคำขอ (แม้ช่องแรกจะถูกต้อง)', !badCol.ok && badCol.code === 'NOT_ON_FAST_HOST' && /Reason/.test(badCol.msg) && JSON.stringify(db) === before);
   const savedD = ROUTES.PORTED.deleteAnnouncement.deletes; delete ROUTES.PORTED.deleteAnnouncement.deletes;
