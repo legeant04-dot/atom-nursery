@@ -595,12 +595,26 @@ function handleParentCancelLeave(p) {
   return { ok: true, cancelled: dates.length, dates: dates, from: dates[0], to: dates[dates.length - 1] };
 }
 
+/* 🔒 A DAY THAT HAS PASSED IS HISTORY (ผอ. 2026-12-17).
+ * The admin may change or remove a child's leave for today or later — a parent changing plans — but
+ * not one that has already happened: that day's absence is what the attendance, the absence
+ * follow-ups and the class report were built from. Enforced HERE, not only by hiding buttons, so the
+ * fast host (server/routes.js runs these same functions) and any old screen refuse it too.
+ * Mirrored in webapp/engine.js (stdLeaveLocked_). */
+function stdLeaveDay_(v) {
+  if (Object.prototype.toString.call(v) === '[object Date]') return dateStr_(v);
+  return String(v == null ? '' : v).slice(0, 10);
+}
+function stdLeaveLocked_(l) { var d = stdLeaveDay_(l && l.Date); return !!d && d < dateStr_(new Date()); }
+
 /** Admin edits a student leave in place. payload: { staffId, leaveId, date?, reason?, type? } */
 function handleEditStudentLeave(p) {
   p = p || {};
   var sh = sheet_(getMainSpreadsheet_(), 'LEAVE_REQUEST_STD');
   var l = findObject_(sh, function (r) { return String(r.LeaveID) === String(p.leaveId); });
   if (!l) throw apiError_('NOT_FOUND', 'ไม่พบการลา');
+  if (stdLeaveLocked_(l)) throw apiError_('PAST_LOCKED', 'วันที่ผ่านมาแล้วแก้ไขหรือลบไม่ได้ — แก้ได้เฉพาะวันนี้และวันข้างหน้า');
+  if (p.date != null && String(p.date).slice(0, 10) < dateStr_(new Date())) throw apiError_('PAST_LOCKED', 'ย้ายการลาไปวันที่ผ่านมาแล้วไม่ได้ — เลือกวันนี้หรือวันข้างหน้า');
   var patch = {};
   if (p.date != null) patch.Date = p.date;
   if (p.reason != null) patch.Reason = p.reason;
@@ -616,6 +630,7 @@ function handleDeleteStudentLeave(p) {
   var sh = sheet_(getMainSpreadsheet_(), 'LEAVE_REQUEST_STD');
   var l = findObject_(sh, function (r) { return String(r.LeaveID) === String(p.leaveId); });
   if (!l) throw apiError_('NOT_FOUND', 'ไม่พบการลา');
+  if (stdLeaveLocked_(l)) throw apiError_('PAST_LOCKED', 'วันที่ผ่านมาแล้วแก้ไขหรือลบไม่ได้ — แก้ได้เฉพาะวันนี้และวันข้างหน้า');
   sh.deleteRow(l._row);
   if (typeof cacheDel_ === 'function') { cacheDel_('col:LEAVE_REQUEST_STD'); cacheDel_('rows:LEAVE_REQUEST_STD'); }
   return { ok: true };
@@ -626,7 +641,10 @@ function handleDeleteStudentLeaves(p) {
   p = p || {};
   var ids = {}; (p.leaveIds || []).forEach(function (x) { ids[String(x)] = 1; });
   var sh = sheet_(getMainSpreadsheet_(), 'LEAVE_REQUEST_STD');
-  var rows = readObjects_(sh).filter(function (r) { return ids[String(r.LeaveID)]; }).map(function (r) { return r._row; }).sort(function (a, b) { return b - a; });
+  var hit = readObjects_(sh).filter(function (r) { return ids[String(r.LeaveID)]; });
+  // all or nothing: one past day in the selection refuses the whole batch, so nothing half-happens
+  if (hit.some(stdLeaveLocked_)) throw apiError_('PAST_LOCKED', 'วันที่ผ่านมาแล้วแก้ไขหรือลบไม่ได้ — แก้ได้เฉพาะวันนี้และวันข้างหน้า');
+  var rows = hit.map(function (r) { return r._row; }).sort(function (a, b) { return b - a; });
   rows.forEach(function (r) { sh.deleteRow(r); });   // bottom-up so indices stay valid
   if (typeof cacheDel_ === 'function') { cacheDel_('col:LEAVE_REQUEST_STD'); cacheDel_('rows:LEAVE_REQUEST_STD'); }
   return { ok: true, deleted: rows.length };

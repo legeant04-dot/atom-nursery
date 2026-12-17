@@ -281,6 +281,8 @@ function createAtomAPI(M, GROWTH_STD) {
   const cfg = M.config;
   const p2 = n => String(n).padStart(2,'0');
   const todayLocal = () => { const d=new Date(); return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()); };
+  // 🔒 a child's leave on a day before today is history (src/Parent.gs stdLeaveLocked_)
+  const stdLeaveLocked_ = l => { const d=String((l&&l.Date)!=null?ymd(l.Date):'').slice(0,10); return !!d && d<todayLocal(); };
   const timeLocal = () => { const d=new Date(); return p2(d.getHours())+':'+p2(d.getMinutes()); };
   const stampLocal = () => todayLocal()+' '+timeLocal();
   /* EVERY BUSINESS RULE THE ENGINE ENFORCES WAS BEING REPORTED AS A CRASH.
@@ -3062,16 +3064,21 @@ function createAtomAPI(M, GROWTH_STD) {
         groupId:group, from:dates[0], to, days:made.length, skipped:skipped.map(x=>x.date),
         parentNotified:made.length>0, duplicate:made.length===0}; },
     // ---- Admin: manage student leaves (list all / edit / delete). On GAS the mutations are in-place ROUTES. ----
+    // 🔒 src/Parent.gs stdLeaveLocked_ — a day before today is history: no edit, no delete
     allStudentLeaves: p => (M.studentLeaves||[]).slice().sort((a,b)=>String(b.Date).localeCompare(String(a.Date))).map(l=>{ const s=studentById(l.StudentID)||{};
       return Object.assign({},l,{name:s.NameTH||s.Name,nameEN:s.NameEN,nick:s.Nickname,class:s.Class}); }),
     editStudentLeave: p => { const ap=staffById(p.staffId); if(!adminLike_(ap))fail('NO_PERMISSION','เฉพาะแอดมิน');
       const l=(M.studentLeaves||[]).find(x=>x.LeaveID===p.leaveId); if(!l)fail('NOT_FOUND','ไม่พบการลา');
+      if(stdLeaveLocked_(l)) fail('PAST_LOCKED','วันที่ผ่านมาแล้วแก้ไขหรือลบไม่ได้ — แก้ได้เฉพาะวันนี้และวันข้างหน้า');
+      if(p.date!=null && String(p.date).slice(0,10)<todayLocal()) fail('PAST_LOCKED','ย้ายการลาไปวันที่ผ่านมาแล้วไม่ได้ — เลือกวันนี้หรือวันข้างหน้า');
       if(p.date!=null)l.Date=p.date; if(p.reason!=null)l.Reason=p.reason; if(p.type!=null)l.Type=p.type; return {ok:true,leaveId:l.LeaveID}; },
     deleteStudentLeave: p => { const ap=staffById(p.staffId); if(!adminLike_(ap))fail('NO_PERMISSION','เฉพาะแอดมิน');
-      const i=(M.studentLeaves||[]).findIndex(x=>x.LeaveID===p.leaveId); if(i<0)fail('NOT_FOUND','ไม่พบการลา'); M.studentLeaves.splice(i,1); return {ok:true}; },
+      const i=(M.studentLeaves||[]).findIndex(x=>x.LeaveID===p.leaveId); if(i<0)fail('NOT_FOUND','ไม่พบการลา');
+      if(stdLeaveLocked_(M.studentLeaves[i])) fail('PAST_LOCKED','วันที่ผ่านมาแล้วแก้ไขหรือลบไม่ได้ — แก้ได้เฉพาะวันนี้และวันข้างหน้า'); M.studentLeaves.splice(i,1); return {ok:true}; },
     // batch delete (admin ticks several leaves → one call)
     deleteStudentLeaves: p => { const ap=staffById(p.staffId); if(!adminLike_(ap))fail('NO_PERMISSION','เฉพาะแอดมิน');
       const ids=new Set((p.leaveIds||[]).map(String)); let n=0;
+      if((M.studentLeaves||[]).some(l=>ids.has(String(l.LeaveID))&&stdLeaveLocked_(l))) fail('PAST_LOCKED','วันที่ผ่านมาแล้วแก้ไขหรือลบไม่ได้ — แก้ได้เฉพาะวันนี้และวันข้างหน้า');
       for(let i=(M.studentLeaves||[]).length-1;i>=0;i--){ if(ids.has(String(M.studentLeaves[i].LeaveID))){ M.studentLeaves.splice(i,1); n++; } }
       return {ok:true,deleted:n}; },
     studentLeaves: p => M.studentLeaves.filter(l=>l.StudentID===p.studentId).sort((a,b)=>b.Date.localeCompare(a.Date)),
