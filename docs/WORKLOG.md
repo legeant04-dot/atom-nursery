@@ -5,6 +5,26 @@
 
 ---
 
+## 2026-12-18 · 💰 v536 คำสั่งเงินฝั่งแอดมิน (W4) ไปเครื่องเร็ว (ผู้ใช้สั่ง · ขึ้นพร้อม egress 18:00)
+
+- **ที่มา:** perf_log — payCombined · confirmSlip · verifySlip · recordCashPayment 15–30 วิบน Apps Script · route W4 ทั้งหมดย้ายและพิสูจน์บน staging ไว้แล้วตั้งแต่ 11 พ.ย. แต่แอปยังไม่ส่งไป
+- **เปลี่ยน:** `webapp/api.js` `FAST_MONEY_WRITES` 34 ตัว (รับเงิน/สลิป · บิล · ล่วงหน้า · เงินเดือน · เวลา/OT ของแอดมิน · cancelLeave) แยกจาก FAST_WRITES · โฮสต์ `MONEY_W4` ต้องตรงกันทุกตัว (test_fast_money_switch)
+- **ยังอยู่ Apps Script:** payCombined · verifySlip · adminAttachSlip · uploadSlip (Drive + SlipOK) · issueBill/generateMonthlyBills/prepay/addStudentCharge (เอนจิน) · holidayAttendSet · savePlans · setPayrollConfig
+- **PIN:** pinGate_ อยู่ใน applyIdentity_ ที่โฮสต์รันอยู่แล้ว (server/gate.js) — Atom ปิด PinForMoney แต่โรงเรียนที่เปิดยังถูกถาม
+- **พิสูจน์:** offline เทียบ Apps Script ทุกแถว (test_fast_route_payments 82 · payroll 139 · bills 58 · prepay 66 · checkin 350) ผ่านบนโค้ดวันนี้ · live (staging) รันไม่ได้ — staging หยุดอยู่ · ผู้ใช้เลือก "offline + เฝ้าคืนแรก"
+- **สวิตช์:** `gcloud run services update atom-fast-prod --region asia-southeast1 --project atom-nursery --update-env-vars MONEY_FAST_OFF=1` → ทุกคำขอที่มีเงินตอบ NOT_ON_FAST_HOST ก่อนแตะฐาน → แอปส่ง Apps Script เอง (ไม่ต้องปล่อยแอปใหม่)
+- **โฮสต์ล่ม:** ไม่มีรายการเงินตัวไหนถูกส่งซ้ำไป Apps Script — ผู้ใช้เห็น OFFLINE ให้ตรวจก่อนทำซ้ำ (test_fast_writes_web 10)
+
+## 2026-12-18 · 💸 egress รอบสอง: รอบล็อกของการเขียนใช้สำเนาได้ (เฉพาะตารางใหญ่ที่ไม่ใช่เงิน) · CHECKIN_STAFF/กระดิ่งผ่านสำเนา
+
+- **วัด (pg_stat_statements 16 ธ.ค. 14:51 → 18 ธ.ค. ~40 ชม.):** ≈104 MB/ชม. · `daily_journal` ทั้งตาราง 320 ครั้ง (27%) · `checkin_student` ทั้งตาราง 351 ครั้ง (27%) · `checkin_staff` 2,038 ครั้ง (12%) · `admin_inbox` หน้าต่างกระดิ่ง 886 ครั้ง (12%) — ทั้งหมดมาจากโฮสต์เร็ว (GAS อ่านด้วย json_agg)
+- **สาเหตุ:** ทุกการเขียนรันสองรอบ รอบที่ล็อก `useCache:false` อ่าน **ทุกตาราง** จากฐาน — รับเด็กหนึ่งครั้งอ่านสมุดทุกวันตั้งแต่ ก.ค. · `hydrateDerived` อ่าน CHECKIN_STAFF + PAYROLL_CONFIG ทุกคำขอไม่ผ่านสำเนา · ชีตที่ route อ่านอย่างเดียวก็เช่นกัน
+- **แก้:** `hydrateFast` รับ `fresh` (คีย์ที่ต้องอ่านจากฐาน) และคืน `vers` · `readSheetCached` ใช้สำเนาตามเวอร์ชันเดียวกัน (แถวมี id = อ่านสดเสมอ) · host.js รอบล็อกใช้สำเนาได้เฉพาะ `LOCK_CACHE_OK` = journals, checkinStudent, activityLog, studentLeaves, assessments และเฉพาะเมื่อคำขอนั้น**เขียนไม่ได้** (`lockFresh`: WRITE_PROVEN + routes engine/writes/appends/deletes) · เงิน/ตัวตน/ตั้งค่า อ่านสดเหมือนเดิม · PAYROLL_CONFIG สดเสมอใต้ล็อก
+- **ทำไมถูก:** ใต้ล็อกเวอร์ชันถูกอ่านหลังได้ล็อก และผู้เขียนทุกรายขยับเวอร์ชันก่อนปล่อยล็อก (โฮสต์ในธุรกรรมเดียวกัน · DbPg pgWriteLock_ ก่อน unlock) → สำเนาที่เวอร์ชันตรง = ของในฐาน · ตารางที่ถูกแก้แต่ไม่ได้ประกาศถูกปฏิเสธอยู่แล้ว จึงไม่มีทางบันทึกจากสำเนา
+- **ทดสอบ:** `test_hydrate_cache` 63 ข้อ (+26: fresh · readSheetCached · lockFresh ไม่มี write ที่ประกาศใดอ่านตารางของตัวเองจากสำเนา · ไม่มีชีตเงิน/ตัวตนในรายการ) · `test_all` 268/270 (2 ชุด staging ที่หยุดอยู่)
+- **ย้อนกลับ:** env `LOCK_CACHE_OFF=1` (รอบล็อกกลับไปอ่านฐานทั้งหมด) หรือ `HYDRATE_CACHE_OFF=1` · หรือ traffic กลับ rev `atom-fast-prod-00023-fsq`
+- **วัดซ้ำ v533:** attendanceAudit p50 4.0 s → 0.56–0.95 s (ช้าที่เห็นมาจากเครื่อง v532) · financeArrears 0.69 s · markNotifsRead 1.37 s · studentReportCard ยังไม่มีคนใช้หลังย้าย · adminAttachSlip (v535) ยังไม่มีการใช้จริง
+
 ## 2026-12-13 (บ่าย) · 🔔 ADMIN_INBOX: ย้ายแถวเก่ากว่า 14 วันไป archive.admin_inbox · ผอ. อัปเกรด Supabase เป็น Pro แล้ว
 
 - ภาพหน้าจอยืนยัน: ป้าย PRO, Spend cap ปิดแล้ว, รอบบิลใหม่ 13 ธ.ค.–13 ม.ค., egress 0/250 GB, ข้อจำกัดถูกปลดแล้ว

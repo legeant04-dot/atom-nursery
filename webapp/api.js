@@ -945,8 +945,30 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
      * (routes.js · tools/test_fast_routes.js) */
     markNotifsRead: 1
   };
+  /* ---- 💰 เงินฝั่งแอดมิน W4 (v536 · 2026-12-18 · ผู้ใช้สั่ง "ย้ายคำสั่งที่เกี่ยวกับเงินไปเครื่องเร็ว") -------------
+   * แยกจาก FAST_WRITES โดยตั้งใจ: งานประจำวันห้ามมีเงิน (test_fast_writes_web 7) · ตรงนี้คือเงินล้วน
+   * ทุกตัวเป็น route ของ Code.gs ที่ server/routes.js รันฟังก์ชัน Apps Script ตัวจริง และพิสูจน์แบบ offline แล้วว่า
+   * สถานะหลังเขียนเท่ากับ Apps Script ทุกแถว (test_fast_route_payments · _bills · _prepay · _payroll · _checkin · _pickup · _writes)
+   * PIN เงินตรวจที่ applyIdentity_ ตัวเดียวกัน (server/gate.js) · โฮสต์ล่ม = ไม่ส่งซ้ำ (OFFLINE ให้ผู้ใช้ตรวจก่อน)
+   * 🔴 ไม่อยู่ที่นี่: payCombined · verifySlip · adminAttachSlip · uploadSlip (Drive + SlipOK มีแต่ Apps Script) ·
+   *    issueBill/generateMonthlyBills/prepay/addStudentCharge (เอนจิน · ยังไม่พิสูจน์บนฐานจริงรอบนี้) · holidayAttendSet
+   * 🔴 ปิดทั้งกลุ่มได้ที่โฮสต์โดยไม่ต้องปล่อยแอปใหม่: env MONEY_FAST_OFF=1 → NOT_ON_FAST_HOST → ส่งต่อ Apps Script */
+  const FAST_MONEY_WRITES = {
+    // รับเงิน
+    recordCashPayment: 1, payCombinedCash: 1, confirmSlip: 1, rejectSlip: 1, rejectSlips: 1, deleteSlip: 1, deleteSlips: 1,
+    // บิล
+    notifyBills: 1, undoBillRun: 1, deleteBill: 1,
+    // ชำระล่วงหน้า
+    savePrepayTiers: 1, editPrepay: 1, cancelPrepay: 1, prepayAudit: 1,
+    // เงินเดือน (contributionReset · deletePayrollRow: ดูตัวอย่างที่นี่ ยืนยันจริงโฮสต์ส่งต่อ Apps Script เพราะต้องสำรองก่อน)
+    computePayroll: 1, approvePayslip: 1, adjustStaffPay: 1, payAdjustHistory: 1, markSalaryPaid: 1, recomputeContributions: 1,
+    payrollDuplicates: 1, contributionReset: 1, deletePayrollRow: 1,
+    // เวลา · OT ของแอดมิน · ยกเลิกใบลา
+    confirmTimeRequest: 1, editStaffAttendance: 1, adminAddOT: 1, adminAddHolidayOT: 1, adminEditOT: 1, adminDeleteOT: 1,
+    adminUpdateOT: 1, adminCancelOT: 1, adminRestoreOT: 1, confirmOT: 1, cancelLeave: 1
+  };
   const fastWritesOn = () => CONFIG.FAST_WRITES === true && !!CONFIG.FAST_URL;
-  const fastHas = a => !!FAST_ACTIONS[a] || (fastWritesOn() && !!FAST_WRITES[a]);
+  const fastHas = a => !!FAST_ACTIONS[a] || (fastWritesOn() && (!!FAST_WRITES[a] || !!FAST_MONEY_WRITES[a]));
 
   const READ_ONLY = {
     // โหมดสาธิต: ถามว่าเปิดอยู่ไหม — อ่านล้วน ต้องตรงกับ READ_ONLY_ACTIONS_ ใน src/Code.gs

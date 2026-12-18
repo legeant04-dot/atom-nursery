@@ -47,6 +47,7 @@ const names = (src, decl) => {
 };
 const FW = names(API, 'const FAST_WRITES = {');
 const FA = names(API, 'const FAST_ACTIONS = {');
+const FM = names(API, 'const FAST_MONEY_WRITES = {');
 
 function boot(opts) {
   opts = opts || {};
@@ -90,8 +91,9 @@ function boot(opts) {
   return { sent, api: (a, p) => ctx.api(a, p || {}) };
 }
 const settle = () => new Promise(r => setTimeout(r, 30));
-const MONEY_AND_W4 = ['confirmSlip', 'recordCashPayment', 'payCombinedCash', 'confirmOT', 'adminAddOT', 'computePayroll',
-  'issueBill', 'prepay', 'cancelLeave', 'confirmTimeRequest', 'editStaffAttendance', 'holidayAttendSet', 'uploadSlip', 'deleteBill'];
+/* v536: the admin's W4 money routes go to the host (FAST_MONEY_WRITES, section 9) — what is left on Apps Script: */
+const MONEY_AND_W4 = ['payCombined', 'verifySlip', 'adminAttachSlip', 'issueBill', 'issueBillsFor', 'generateMonthlyBills', 'prepay',
+  'addStudentCharge', 'removeStudentCharge', 'holidayAttendSet', 'uploadSlip', 'savePlans', 'setPayrollConfig'];
 
 (async () => {
 console.log('\nรายการ: FAST_WRITES ' + FW.length + ' ตัว · FAST_ACTIONS (อ่าน) ' + FA.length + ' ตัว');
@@ -136,7 +138,7 @@ console.log('\n4) รุ่น UAT: งานประจำวันไปโ�
   ok_('ไป URL ของ UAT', t.sent.host.every(x => x.url === UATHOST));
   const m = boot({ fastUrl: UATHOST, writes: true });
   for (const a of MONEY_AND_W4) await m.api(a, { x: 1 });
-  eq('🔴 เงิน + W4 → Apps Script ทั้งหมด', [m.sent.host.length, m.sent.gas.map(b => b.action)], [0, MONEY_AND_W4]);
+  eq('🔴 เงินที่ยังไม่ย้าย → Apps Script ทั้งหมด', [m.sent.host.length, m.sent.gas.map(b => b.action)], [0, MONEY_AND_W4]);
 }
 
 console.log('\n5) โฮสต์ปฏิเสธก่อนบันทึก (มีรูป) → Apps Script ครั้งเดียว');
@@ -224,6 +226,36 @@ console.log('\n9) build_web --uat: สวิตช์อยู่ในผลล
   eq('🔴 ปฏิเสธ URL ที่ไม่ใช่ Cloud Run', run(['--uat', '--fast', 'https://evil.example.com', '--gas', uatGas, '--liff', UL, path.join(tmp, 'y')]).status, 1);
   eq('🔴 ปฏิเสธ URL หน้าตาคล้าย', run(['--uat', '--fast', 'https://x.run.app.evil.com', '--gas', uatGas, '--liff', UL, path.join(tmp, 'z')]).status, 1);
   fs.rmSync(tmp, { recursive: true, force: true });
+}
+
+console.log('\n10) 💰 FAST_MONEY_WRITES (v536): the admin\'s W4 money routes → host · the rest of money stays');
+{
+  const R = require(path.join(ROOT, 'server', 'routes.js'));
+  ok_('มีรายการ (' + FM.length + ')', FM.length >= 30);
+  eq('ไม่มีชื่อซ้ำ', FM.length, new Set(FM).size);
+  eq('ไม่ซ้ำกับงานประจำวันหรือรายการอ่าน', FM.filter(a => FW.includes(a) || FA.includes(a)), []);
+  eq('🔴 ทุกตัวเป็น route ของ Code.gs ที่โฮสต์รันฟังก์ชัน Apps Script ตัวจริง (ไม่ใช่เอนจิน)', FM.filter(a => !R.has(a)), []);
+  eq('🔴 ไม่มีตัวที่ต้องใช้ Drive / SlipOK หรือที่ยังไม่ย้าย', FM.filter(a => MONEY_AND_W4.includes(a)), []);
+  const t = boot({ fastUrl: UATHOST, writes: true });
+  for (const a of FM) await t.api(a, { x: 1 });
+  eq('ทุกตัว → โฮสต์', [t.sent.host.map(x => x.body.action), t.sent.gas.length], [FM, 0]);
+  const off = boot({ fastUrl: UATHOST });
+  for (const a of FM) await off.api(a, { x: 1 });
+  eq('ไม่มี FAST_WRITES → Apps Script ทั้งหมด', [off.sent.host.length, off.sent.gas.length], [0, FM.length]);
+  /* 🔴 a route that writes must be a write to the app too — else a host that went down would see it sent again */
+  const resent = [], notTold = [];
+  for (const a of FM.filter(x => R.writes(x) || /Reset|delete/i.test(x))) {
+    const tt = boot({ fastUrl: UATHOST, writes: true, host: () => 'down' });
+    let threw = null; try { await tt.api(a, { x: 1 }); } catch (e) { threw = e; }
+    await settle();
+    if (tt.sent.gas.length) resent.push(a);
+    if (!threw || !/OFFLINE|TIMEOUT/.test(String(threw.code))) notTold.push(a);
+  }
+  eq('🔴 โฮสต์ล่ม: ไม่มีรายการเงินตัวไหนถูกส่งซ้ำไป Apps Script (กันบันทึกเงินสองครั้ง)', resent, []);
+  eq('...ทุกตัวบอกผู้ใช้ให้ตรวจก่อนทำซ้ำ (OFFLINE)', notTold, []);
+  const sw = boot({ fastUrl: UATHOST, writes: true, host: () => ({ ok: false, error: { code: 'NOT_ON_FAST_HOST', message: 'money writes are switched to Apps Script (MONEY_FAST_OFF)' } }) });
+  const d = await sw.api('confirmSlip', { slipId: 'x' });
+  eq('สวิตช์ MONEY_FAST_OFF ที่โฮสต์ → Apps Script ครั้งเดียว', [d && d.from, sw.sent.host.length, sw.sent.gas.length], ['gas', 1, 1]);
 }
 
 console.log('\n' + (fail ? '❌' : '✅') + ' test_fast_writes_web: ' + pass + ' passed, ' + fail + ' failed');

@@ -34,6 +34,7 @@ PG.applySheetOps = async () => ({});
 PG.bumpCacheVersions = async () => ({});
 PG.hydrateConfig = async () => ({ Departments: ['Nursery 1'] });
 PG.readSheet = async (client, tenant, sheet, opts) => { reads[sheet] = (opts && opts.since) || null; return []; };
+PG.readSheetCached = PG.readSheet;      // host.js reads a route's sheets through the copy since 2026-12-18 — same window
 PG.hydrateDerived = async () => () => [];
 PG.hydrateFast = async (client, tenant, keys, opts) => {
   scopes.push((opts && opts.scope) || {});

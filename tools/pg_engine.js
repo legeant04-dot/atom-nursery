@@ -266,6 +266,9 @@ async function hydrateFast(client, tenantId, keys, opts) {
    * opts.cache = makeHydrateCache() · opts.useCache=false = ไม่ใช้ของในแคช แต่ยังเติมของสดกลับเข้าไป */
   const cache = (opts && opts.cache) || null;
   const useCache = !!cache && !(opts && opts.useCache === false);
+  /* 💸 opts.fresh (2026-12-18): keys read from the database even when useCache is on — the locked pass of a write
+   * uses the copy only for the big tables it cannot write (server/host.js LOCK_CACHE_OK) and names the rest here */
+  const fresh = new Set((opts && opts.fresh) || []);
   let vers = null;
   const cacheKey = k => tenantId + '|' + k + '|' + ((DATE_COL[k] && scope[k]) ? scope[k] : '*');
   if (cache) {
@@ -276,7 +279,7 @@ async function hydrateFast(client, tenantId, keys, opts) {
   const now = Date.now();
   const toLoad = [];
   for (const k of asked) {
-    const e = useCache ? cache.byKey.get(cacheKey(k)) : null;
+    const e = (useCache && !fresh.has(k)) ? cache.byKey.get(cacheKey(k)) : null;
     if (e && e.ver === verOf(k) && now - e.at < cache.ttlMs) {
       M[k] = e.snap.map(s => JSON.parse(s));
       snapshot[k] = e.snap.slice();
@@ -285,7 +288,7 @@ async function hydrateFast(client, tenantId, keys, opts) {
     }
     toLoad.push(k);
   }
-  if (!toLoad.length) return { M, snapshot };
+  if (!toLoad.length) return { M, snapshot, vers };
   const sql = toLoad.map(k => {
     const col = DATE_COL[k], d = scope[k];
     let where = `tenant_id = '${tenantId}'`;
@@ -310,7 +313,28 @@ async function hydrateFast(client, tenantId, keys, opts) {
     }
   });
   if (cache) pruneHydrateCache_(cache, now);
-  return { M, snapshot };
+  return { M, snapshot, vers };
+}
+
+/* 💸 readSheet through the same copy (2026-12-18). pg_stat_statements 16–18 Dec: CHECKIN_STAFF was read whole on
+ * EVERY request (hydrateDerived, 12% of egress) and the bell's ADMIN_INBOX window on every route call (12%).
+ *   · opts.vers — the versions hydrateFast read for THIS request, before any row (the same rule: never a later one)
+ *   · rows with ids (withId — a route about to change them) are never served from the copy
+ *   · opts.useCache=false reads the database and refreshes the copy, like hydrateFast */
+async function readSheetCached(client, tenantId, sheet, opts) {
+  const o = opts || {}, cache = o.cache, vers = o.vers;
+  if (!cache || !vers || o.withId) return readSheet(client, tenantId, sheet, o);
+  const key = tenantId + '|raw|' + sheet + '|' + (o.since ? o.since.col + '>=' + o.since.from : '*');
+  const ver = vers[sheet] || '0', now = Date.now();
+  const e = o.useCache === false ? null : cache.byKey.get(key);
+  if (e && e.ver === ver && now - e.at < cache.ttlMs) {
+    cache.hits++; cache.hitRows += e.snap.length;
+    return e.snap.map(s => JSON.parse(s));
+  }
+  const rows = await readSheet(client, tenantId, sheet, o);
+  cache.byKey.set(key, { ver, at: now, snap: rows.map(r => JSON.stringify(r)) });
+  cache.misses++; cache.missRows += rows.length;
+  return rows;
 }
 
 /** The host's per-process copy of the tables (hydrateFast opts.cache). One per process; never shared across tenants
@@ -672,9 +696,13 @@ function lazy_(M, cache, key, loader, init) {
     get() { if (!(key in cache)) { cache[key] = plain_(loader()); init[key] = JSON.stringify(cache[key]); } return cache[key]; },
     set(v) { if (!(key in init)) init[key] = JSON.stringify(plain_(loader())); cache[key] = v; } });
 }
-async function hydrateDerived(client, tenantId, M, today) {
-  const raw = { CHECKIN_STAFF: await readSheet(client, tenantId, 'CHECKIN_STAFF'),
-                PAYROLL_CONFIG: await readSheet(client, tenantId, 'PAYROLL_CONFIG') };
+async function hydrateDerived(client, tenantId, M, today, opts) {
+  /* 💸 opts = { cache, vers, fresh: [sheet] } — through the copy like the collections (readSheetCached);
+   * a sheet in fresh is read from the database (the locked pass: PAYROLL_CONFIG decides pay) */
+  const o = opts || {}, fresh = new Set(o.fresh || []);
+  const rd = sheet => readSheetCached(client, tenantId, sheet, { cache: o.cache, vers: o.vers, useCache: !fresh.has(sheet) });
+  const raw = { CHECKIN_STAFF: await rd('CHECKIN_STAFF'),
+                PAYROLL_CONFIG: await rd('PAYROLL_CONFIG') };
   const cache = {}, init = {}, ro = {};
   const def = (Mx, _c, _s, key, loader) => lazy_(Mx, cache, key, loader, init);
   /* lazyRO_ keys (feed, calendar, …) are READ-ONLY on Apps Script: GasEngine's setter keeps the change in
@@ -685,4 +713,4 @@ async function hydrateDerived(client, tenantId, M, today) {
   return function derivedChanged() { return Object.keys(init).filter(k => !ro[k] && JSON.stringify(cache[k]) !== init[k]); };
 }
 
-module.exports = { COLLECTIONS, hydrate, hydrateFast, makeHydrateCache, hydrateConfig, hydrateDerived, readSheet, updateSheetRows, insertSheetRow, deleteSheetRow, applySheetOps, colsOf, bumpCacheVersions, writePayrollConfig, persist, decode_, encode_, snake, liftGas_, SHEET_COLS: () => SHEET_COLS };
+module.exports = { COLLECTIONS, hydrate, hydrateFast, makeHydrateCache, hydrateConfig, hydrateDerived, readSheet, readSheetCached, updateSheetRows, insertSheetRow, deleteSheetRow, applySheetOps, colsOf, bumpCacheVersions, writePayrollConfig, persist, decode_, encode_, snake, liftGas_, SHEET_COLS: () => SHEET_COLS };
