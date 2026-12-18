@@ -12,6 +12,8 @@
  *   · the locked pass of a write (useCache:false) always reads the database, and refreshes the copy
  *   · a one-day scope and the whole table are separate copies; tenants never share one; ttl expires a copy
  *   · host.js passes the copy only to the unlocked pass
+ *   · 2026-12-18: ...and to the locked pass for the five big non-money tables the request cannot write
+ *     (lockFresh) · readSheetCached gives CHECKIN_STAFF / PAYROLL_CONFIG / a route's read-only sheets the same copy
  */
 const path = require('path');
 const fs = require('fs');
@@ -204,8 +206,88 @@ function seed(db, tenant, tag) {
   {
     const host = fs.readFileSync(path.join(__dirname, '..', 'server', 'host.js'), 'utf8');
     ok_('one copy per process, with an off switch', /const HYDRATE_CACHE = process\.env\.HYDRATE_CACHE_OFF === '1' \? null : PG\.makeHydrateCache\(\)/.test(host));
-    ok_('🔴 the copy is used only by the unlocked pass', /hydrateFast\(client, tenant, ALL_KEYS, \{ scope, cache: HYDRATE_CACHE, useCache: !locked \}\)/.test(host));
+    ok_('🔴 the locked pass uses the copy only with fresh = lockFresh(calls)',
+      /useCache: !locked \|\| lockedCache, fresh: lockedCache \? lockFresh\(callsIn\) : \[\]/.test(host));
+    ok_('...and has an off switch', /const LOCK_CACHE = process\.env\.LOCK_CACHE_OFF !== '1'/.test(host));
+    ok_('derived sheets go through the copy; PAYROLL_CONFIG is fresh under the lock',
+      /hydrateDerived\(client, tenant, M, today, \{ cache: HYDRATE_CACHE, vers,/.test(host) && /\['PAYROLL_CONFIG'\] : \['PAYROLL_CONFIG', 'CHECKIN_STAFF'\]/.test(host));
+    ok_('a route reads with ids (fresh) what it may change', /readSheetCached\(client, tenant, s, \{ withId: mayWrite\.has\(s\)/.test(host));
     ok_('a slow request logs where its time went', /if \(msOut\.total > 5000\)/.test(host) && /lock: locked \? tH0 - tLk0 : 0/.test(host));
+  }
+
+  console.log('\n11) 💸 opts.fresh: those keys come from the database, the rest from the copy (2026-12-18)');
+  {
+    const db = fakeDb(); seed(db, T1, '');
+    const cache = PG.makeHydrateCache();
+    await PG.hydrateFast(db, T1, KEYS, { cache });
+    db.log.length = 0;
+    const r = await PG.hydrateFast(db, T1, KEYS, { cache, fresh: ['students', 'checkinStudent'] });
+    eq('only the fresh keys are read', db.tablesRead().sort(), ['checkin_student', 'students']);
+    ok_('...the rest is the copy, rows intact', r.M.journals.length === 2);
+    ok_('the versions this request read come back (for readSheetCached)', r.vers && typeof r.vers === 'object');
+    db.bump(T1, 'journals'); db.log.length = 0;
+    await PG.hydrateFast(db, T1, KEYS, { cache, fresh: ['students'] });
+    eq('a moved version is read even when not fresh', db.tablesRead().sort(), ['daily_journal', 'students']);
+  }
+
+  console.log('\n12) 💸 readSheetCached — the same rules for a sheet a route or the deriver reads');
+  {
+    const reads = [];
+    const sheetDb = { query: async (sql, params) => {
+      reads.push(sql);
+      const m = /from (\w+) where/.exec(sql);
+      return { rows: [{ date: '2026-12-18', staff_id: 'S1', check_in: '08:00', __id: 'id1', inbox_id: 'I1', text: 'x', read: '' }] };
+    } };
+    const cache = PG.makeHydrateCache();
+    const vers = { CHECKIN_STAFF: '5', ADMIN_INBOX: '2' };
+    const a = await PG.readSheetCached(sheetDb, T1, 'CHECKIN_STAFF', { cache, vers });
+    const b = await PG.readSheetCached(sheetDb, T1, 'CHECKIN_STAFF', { cache, vers });
+    ok_('second read at the same version is the copy', reads.length === 1);
+    eq('...and equal to what the database gave', b, a);
+    b[0].StaffID = 'CHANGED';
+    const c = await PG.readSheetCached(sheetDb, T1, 'CHECKIN_STAFF', { cache, vers });
+    ok_('🔴 a caller that edits its rows cannot reach the copy', c[0].StaffID === 'S1');
+    await PG.readSheetCached(sheetDb, T1, 'CHECKIN_STAFF', { cache, vers: { CHECKIN_STAFF: '6' } });
+    ok_('a moved version reads again', reads.length === 2);
+    await PG.readSheetCached(sheetDb, T1, 'CHECKIN_STAFF', { cache, vers: { CHECKIN_STAFF: '6' }, useCache: false });
+    ok_('useCache:false reads again', reads.length === 3);
+    await PG.readSheetCached(sheetDb, T1, 'CHECKIN_STAFF', { cache, vers: { CHECKIN_STAFF: '6' }, withId: true });
+    await PG.readSheetCached(sheetDb, T1, 'CHECKIN_STAFF', { cache, vers: { CHECKIN_STAFF: '6' }, withId: true });
+    ok_('🔴 rows with ids (about to be changed) never come from the copy', reads.length === 5);
+    await PG.readSheetCached(sheetDb, T1, 'ADMIN_INBOX', { cache, vers, since: { col: 'Date', from: '2026-12-10' } });
+    await PG.readSheetCached(sheetDb, T1, 'ADMIN_INBOX', { cache, vers, since: { col: 'Date', from: '2026-12-11' } });
+    ok_('a different window is a different copy', reads.length === 7);
+    await PG.readSheetCached(sheetDb, T2, 'ADMIN_INBOX', { cache, vers, since: { col: 'Date', from: '2026-12-11' } });
+    ok_('🔴 another school never gets this copy', reads.length === 8);
+    await PG.readSheetCached(sheetDb, T1, 'CHECKIN_STAFF', { cache, vers: null });
+    await PG.readSheetCached(sheetDb, T1, 'CHECKIN_STAFF', {});
+    ok_('without versions or a cache it is plain readSheet', reads.length === 10);
+  }
+
+  console.log('\n13) 🔴 lockFresh — what the locked pass of a write still reads from the database');
+  {
+    const host = require(path.join(__dirname, '..', 'server', 'host.js'));
+    const all = Object.keys(C);
+    const big = [...host.LOCK_CACHE_OK];
+    eq('only the big non-money tables may come from the copy', big.sort(), ['activityLog', 'assessments', 'checkinStudent', 'journals', 'studentLeaves']);
+    const pick = host.lockFresh(['parentCheckin']);
+    ok_('a pick-up reads its own CHECKIN_STUDENT fresh', pick.indexOf('checkinStudent') >= 0);
+    ok_('...but not every journal since July', pick.indexOf('journals') < 0);
+    ok_('every other table is fresh (money, identity, settings)', all.filter(k => !host.LOCK_CACHE_OK.has(k)).every(k => pick.indexOf(k) >= 0));
+    ok_('a journal save reads journals fresh', host.lockFresh(['submitJournal']).indexOf('journals') >= 0);
+    ok_('an engine write declared in WRITE_PROVEN is fresh (editGrowth → activityLog)', host.lockFresh(['editGrowth']).indexOf('activityLog') >= 0);
+    ok_('...for every call in a batch', host.lockFresh(['getJournal', 'editGrowth', 'parentCheckin']).indexOf('activityLog') >= 0
+      && host.lockFresh(['getJournal', 'editGrowth', 'parentCheckin']).indexOf('checkinStudent') >= 0);
+    const { WRITE_PROVEN } = require(path.join(__dirname, '..', 'server', 'write_proven.js'));
+    /* derived keys (payrollConfig) are not collections — PAYROLL_CONFIG is always fresh under the lock (wiring, 10) */
+    const leak = Object.keys(WRITE_PROVEN).filter(a => WRITE_PROVEN[a].some(k => C[k] && host.lockFresh([a]).indexOf(k) < 0));
+    eq('🔴 no proven write ever reads a table it writes from the copy', leak, []);
+    const R = require(path.join(__dirname, '..', 'server', 'routes.js'));
+    const leakR = Object.keys(R.PORTED).filter(a => R.writable([a]).some(s => {
+      const k = all.find(x => C[x].sheet === s); return k && host.lockFresh([a]).indexOf(k) < 0; }));
+    eq('🔴 no ported route ever reads a sheet it writes from the copy', leakR, []);
+    ok_('no money or identity sheet is cacheable under the lock',
+      ['BILLING', 'PAYMENT_SLIPS', 'PAYROLL', 'PAYROLL_CONFIG', 'STUDENTS', 'PARENTS', 'STAFF', 'USER_LINKS', 'OT_RECORDS', 'OT_DAILY'].every(s => !host.LOCK_CACHE_OK_SHEETS.has(s)));
   }
 
   console.log('\n' + (fail ? '🔴 ' : '✅ ') + pass + ' passed, ' + fail + ' failed');

@@ -59,6 +59,25 @@ const ALL_KEYS = Object.keys(PG.COLLECTIONS);
 /* 💸 this process's copy of the tables, keyed by cache_version (tools/pg_engine.js hydrateFast). HYDRATE_CACHE_OFF=1
  * turns it off without a code change — every request then reads every table again, as before 2026-12-13. */
 const HYDRATE_CACHE = process.env.HYDRATE_CACHE_OFF === '1' ? null : PG.makeHydrateCache();
+/* 💸 THE LOCKED PASS MAY USE THE COPY — FOR THESE TABLES ONLY (2026-12-18). Every write runs twice: unlocked, then
+ * under the school's lock, and the locked pass read EVERY table from the database. pg_stat_statements 16–18 Dec:
+ * daily_journal and checkin_student whole, ~320 times each in 40 h — a parent's pick-up re-read every journal
+ * since July. Under the lock the versions are read AFTER the lock is held, and every writer bumps its version
+ * before it lets go of that lock (this host in its transaction · DbPg.gs pgWriteLock_ before unlock), so a copy
+ * whose version still matches is what the database holds.
+ *   · only the big tables that decide no money and no identity are listed — everything else stays fresh
+ *   · a table the request MAY write (WRITE_PROVEN · routes.js engine/writes/appends/deletes) is always fresh
+ *   · LOCK_CACHE_OFF=1 puts the locked pass back on the database without a code change */
+const LOCK_CACHE_OK = new Set(['journals', 'checkinStudent', 'activityLog', 'studentLeaves', 'assessments']);
+const LOCK_CACHE_OK_SHEETS = new Set(['DAILY_JOURNAL', 'CHECKIN_STUDENT', 'ACTIVITY_LOG', 'LEAVE_REQUEST_STD',
+  'DSPM_ASSESSMENT', 'CHECKIN_STAFF', 'ADMIN_INBOX', 'ANNOUNCEMENTS']);
+const LOCK_CACHE = process.env.LOCK_CACHE_OFF !== '1';
+/* which collections the locked pass must read from the database for these calls (exported for the test) */
+function lockFresh(callsIn) {
+  const may = new Set(), sheets = new Set(ROUTES_PORT.writable(callsIn));
+  callsIn.forEach(a => { (WRITE_PROVEN[a] || []).forEach(k => may.add(k)); if (ROUTES_PORT.has(a)) ROUTES_PORT.engineWrites(a).forEach(k => may.add(k)); });
+  return ALL_KEYS.filter(k => !LOCK_CACHE_OK.has(k) || may.has(k) || sheets.has(PG.COLLECTIONS[k].sheet));
+}
 
 /* action ที่พิสูจน์แล้วว่าโหลดเฉพาะวันนี้แล้วตอบเหมือนเดิม — ดู tools/test_narrow_safe.js
  * ลืมใส่ = ช้าเท่าเดิม (ยอมได้) · ใส่ผิด = คำตอบขาดข้อมูลย้อนหลัง (ยอมไม่ได้) */
@@ -253,7 +272,11 @@ async function handle(req, res, body) {
       const scope = canNarrow ? { journals: today, checkinStudent: today } : {};
       /* 💸 egress (2026-12-13): a READ uses the copy of every table whose cache_version has not moved; the locked
        * pass of a write always reads the database (useCache:false) and puts what it read back into the copy */
-      const { M, snapshot } = await PG.hydrateFast(client, tenant, ALL_KEYS, { scope, cache: HYDRATE_CACHE, useCache: !locked });
+      /* ...and since 2026-12-18 the locked pass too, for the big read-only tables only (LOCK_CACHE_OK above) */
+      const lockedCache = locked && LOCK_CACHE;
+      const routeW = new Set(ROUTES_PORT.writable(callsIn));
+      const { M, snapshot, vers } = await PG.hydrateFast(client, tenant, ALL_KEYS, { scope, cache: HYDRATE_CACHE,
+        useCache: !locked || lockedCache, fresh: lockedCache ? lockFresh(callsIn) : [] });
       const cfgRows = [];                 // SCHOOL_CONFIG as a sheet, from the same query — for server/routes.js
       M.config = await PG.hydrateConfig(client, tenant, { rows: cfgRows });
       /* 🔴 "ออกจากระบบทุกเครื่อง" (2026-11-13) — the signature only proves WHO minted the token, not that it is
@@ -269,7 +292,10 @@ async function handle(req, res, body) {
           return { refused: { ok: false, error: { code: 'NO_SESSION', message: 'ต้องเข้าสู่ระบบใหม่ (เซสชันหมดอายุ)' } }, t: {} };
         }
       }
-      const derivedChanged = await PG.hydrateDerived(client, tenant, M, today);
+      /* CHECKIN_STAFF (read-only for the engine: staffAttendanceToday has no writer) and PAYROLL_CONFIG through the
+       * copy — under the lock PAYROLL_CONFIG is always fresh, CHECKIN_STAFF unless a route here may write it */
+      const derivedChanged = await PG.hydrateDerived(client, tenant, M, today, { cache: HYDRATE_CACHE, vers,
+        fresh: !locked ? [] : (lockedCache && !routeW.has('CHECKIN_STAFF')) ? ['PAYROLL_CONFIG'] : ['PAYROLL_CONFIG', 'CHECKIN_STAFF'] });
       /* 🧊 WRITE_FREEZE (src/Freeze.gs) — SCHOOL_CONFIG WriteFreeze, read in THIS attempt: the locked attempt
        * re-reads it after taking the school's lock, so a write that waited behind freezeWrites() sees it */
       const frozen = isFrozen(M.config);
@@ -284,8 +310,11 @@ async function handle(req, res, body) {
         /* SCHOOL_CONFIG was just read for M.config — reuse those rows unless a route may write it (needs ids) */
         if (s === 'SCHOOL_CONFIG' && !mayWrite.has(s)) { raw[s] = cfgRows; continue; }
         /* 🔔 the bell's sheet: only its recent window (routes.js RECENT_) — the rows the bell can show */
-        raw[s] = await PG.readSheet(client, tenant, s, { withId: mayWrite.has(s),
-          since: ROUTES_PORT.recentOf(s) || (dayWin[s] ? { col: 'Date', from: dayWin[s] } : null) });
+        /* 💸 a sheet the route only READS comes through the copy (rows it may change are always read with ids, fresh);
+         * under the lock only the big read-only sheets (LOCK_CACHE_OK_SHEETS) */
+        raw[s] = await PG.readSheetCached(client, tenant, s, { withId: mayWrite.has(s),
+          since: ROUTES_PORT.recentOf(s) || (dayWin[s] ? { col: 'Date', from: dayWin[s] } : null),
+          cache: HYDRATE_CACHE, vers, useCache: !locked || (lockedCache && LOCK_CACHE_OK_SHEETS.has(s)) });
       }
       const tHydrate = Date.now() - tH0;
       const before = {};
@@ -526,6 +555,8 @@ if (require.main === module) {
 }
 
 module.exports = { server, handle, corsFor, ALLOWED_ORIGINS,
+  /** tests only — which collections the locked pass reads from the database (2026-12-18 egress) */
+  lockFresh, LOCK_CACHE_OK, LOCK_CACHE_OK_SHEETS,
   /** tests only — replace the call to LINE's profile endpoint */
   __setLineProfileFetch: f => { lineProfileFetch = f; } };
 
