@@ -232,7 +232,9 @@ console.log('\n8) the wiring, and where a person finds it');
   ok_('...and are admin-only', /payrollDuplicates: 1, deletePayrollRow: 1,/.test(codeGs));
   /* "deletePayrollRow" starts with a mutating verb, so the classifier already calls it a write —
    * unlike payrollDuplicates, which only reads and must not take the write lock. */
-  ok_('the finder is not mistaken for a write', !/payrollDuplicates: 1/.test(R('webapp/api.js')));
+  /* the app's WRITES list only — since v536 the name also sits in FAST_MONEY_WRITES (which host it goes to, not what it is) */
+  const apiSrc = R('webapp/api.js'), wi = apiSrc.indexOf('const WRITES = {');
+  ok_('the finder is not mistaken for a write', wi > 0 && !/payrollDuplicates: 1/.test(apiSrc.slice(wi, apiSrc.indexOf('};', wi))));
   ok_('there is a button for it', /onclick="A_payrollDups\(this\)"/.test(app));
   /* ABOVE the fund tools in the settings list on purpose: the provident-fund total is COMPUTED FROM
    * these rows, so clearing a total while the duplicates are still there rebuilds it wrong. */

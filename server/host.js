@@ -72,6 +72,15 @@ const LOCK_CACHE_OK = new Set(['journals', 'checkinStudent', 'activityLog', 'stu
 const LOCK_CACHE_OK_SHEETS = new Set(['DAILY_JOURNAL', 'CHECKIN_STUDENT', 'ACTIVITY_LOG', 'LEAVE_REQUEST_STD',
   'DSPM_ASSESSMENT', 'CHECKIN_STAFF', 'ADMIN_INBOX', 'ANNOUNCEMENTS']);
 const LOCK_CACHE = process.env.LOCK_CACHE_OFF !== '1';
+/* 💰 W4 money and admin-pay routes the app sends here since v536 — the switch above handle() turns them all back
+ * to Apps Script. Every PIN_MONEY action ported in routes.js, plus the admin's non-PIN steps that decide pay. */
+const MONEY_FAST_OFF = process.env.MONEY_FAST_OFF === '1';
+const MONEY_W4 = new Set(['recordCashPayment', 'payCombinedCash', 'confirmSlip', 'rejectSlip', 'rejectSlips', 'deleteSlip',
+  'deleteSlips', 'notifyBills', 'undoBillRun', 'deleteBill', 'savePrepayTiers', 'editPrepay', 'cancelPrepay',
+  'prepayAudit', 'computePayroll', 'approvePayslip', 'adjustStaffPay', 'payAdjustHistory', 'markSalaryPaid',
+  'recomputeContributions', 'payrollDuplicates', 'contributionReset', 'deletePayrollRow', 'confirmTimeRequest',
+  'editStaffAttendance', 'adminAddOT', 'adminAddHolidayOT', 'adminEditOT', 'adminDeleteOT', 'adminUpdateOT',
+  'adminCancelOT', 'adminRestoreOT', 'confirmOT', 'cancelLeave']);
 /* which collections the locked pass must read from the database for these calls (exported for the test) */
 function lockFresh(callsIn) {
   const may = new Set(), sheets = new Set(ROUTES_PORT.writable(callsIn));
@@ -231,6 +240,12 @@ async function handle(req, res, body) {
   if (!isBatch && GATE.isClosed(action)) {
     reply(res, action, { ok: false, error: { code: 'UNKNOWN_ACTION', message: 'ไม่รู้จัก action: ' + action } });
     return auditClosed_(tenant, [action]);
+  }
+  /* 💰 THE MONEY SWITCH (2026-12-18, v536 — the admin's money writes come here). MONEY_FAST_OFF=1 sends every
+   * request with a money call back to Apps Script before the database is touched: nothing runs, nothing is
+   * saved, and the app forwards it (FAST_FORWARD) — one `gcloud run services update --update-env-vars`. */
+  if (MONEY_FAST_OFF && calls.some(c => MONEY_W4.has(String((c && c.action) || '')))) {
+    return notHere(res, action, 'money writes are switched to Apps Script (MONEY_FAST_OFF)');
   }
   const closedSeen = new Set();          // closed calls inside a batch — recorded once, after the answer
   if (!isBatch && isObs && GATE.isMutating(action) && action !== OWN_SESSION) {
@@ -556,7 +571,7 @@ if (require.main === module) {
 
 module.exports = { server, handle, corsFor, ALLOWED_ORIGINS,
   /** tests only — which collections the locked pass reads from the database (2026-12-18 egress) */
-  lockFresh, LOCK_CACHE_OK, LOCK_CACHE_OK_SHEETS,
+  lockFresh, LOCK_CACHE_OK, LOCK_CACHE_OK_SHEETS, MONEY_W4,
   /** tests only — replace the call to LINE's profile endpoint */
   __setLineProfileFetch: f => { lineProfileFetch = f; } };
 
