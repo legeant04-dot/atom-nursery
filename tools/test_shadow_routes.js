@@ -161,7 +161,10 @@ console.log('\n2) THE 115 — a new one is a behaviour silently replaced');
      * above them on this list — REPLACES the whole row from its payload, so a bulk call built that
      * way would have blanked every draft it touched. §7 of this file pins the two copies against
      * each other: the same refusals, in the same order, for the same reasons. */
-    'recallJournalsMany', 'submitJournalsMany'
+    'recallJournalsMany', 'submitJournalsMany',
+    /* 2026-12-18 — the admin attaches a family's slip. The route needs SlipOK and Drive; the engine copy is the
+     * demo's and deliberately never marks paid (no SlipOK there). tools/test_admin_attach_slip.js */
+    'adminAttachSlip'
   ];
   const actual = ROUTES.filter(r => HANDLERS.indexOf(r) >= 0).sort();
   eq('NEWLY shadowed (a route now replaces an engine handler — check it reproduces the engine)',

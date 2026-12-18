@@ -212,7 +212,10 @@ console.log('\n2) 🔴 รายชื่อ shadow ที่เป็นกา�
   /* 142 → 143 (2026-11-13, ค่าดูแลวันหยุด): holidayAttendSet — src/HolidayCare.gs calls engineDispatch_ first
    * (the engine decides the list, the bills and the lock) and only then notifies each family on parent.bill.
    * tools/test_holiday_care.js pins both halves. */
-  eq('จำนวน shadow ทั้งหมด', shadows.length, 143);
+  /* 143 → 144 (2026-12-18, แอดมินแนบสลิปแทนผู้ปกครอง): adminAttachSlip — src/PaySlips.gs must reach SlipOK and
+   * Drive, which the engine cannot; the engine copy is the demo's (never marks paid without SlipOK).
+   * tools/test_admin_attach_slip.js pins the live one. */
+  eq('จำนวน shadow ทั้งหมด', shadows.length, 144);
   /* 17 → 16 (2026-11-16): checkStaffPassword left the read-only list on purpose — it now counts wrong
    * answers and locks after 5 (Password.gs pwLock*_, Script Properties), which the engine cannot do.
    * tools/test_pw_lock.js pins it. */

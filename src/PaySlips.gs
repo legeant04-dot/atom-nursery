@@ -403,7 +403,7 @@ function handlePrepayAudit(p) {
  * so Admin sees they are one transfer. Every bill's student must belong to the caller (parentOwnsStudent_).
  * payload: { bills:[billingId…], slipAmount, slipName, slipData, qrData? }  (uid injected by applyIdentity_)
  */
-function handlePayCombined(p) {
+function handlePayCombined(p, opts) {
   p = p || {};
   // items: [{kind:'bill'|'charge'|'ot', id}] (legacy: p.bills = bill ids)
   var list = Array.isArray(p.items) ? p.items : ((p.bills || []).map(function (id) { return { kind: 'bill', id: id }; }));
@@ -474,8 +474,79 @@ function handlePayCombined(p) {
       names.push(st ? (st.Nickname || st.Name || x.tgt.studentId) : x.tgt.studentId); }
   });
   recCacheBust_('PAYMENT_SLIPS'); recCacheBust_('BILLING'); recCacheBust_('OT_DAILY'); recCacheBust_('STUDENT_CHARGES');
-  try { notifyAdmins_('💳 สลิปรวม ' + names.length + ' คน (' + names.join(', ') + ') · ' + items.length + ' รายการ · ฿' + total + ' — รอตรวจสอบ', { kind: 'combined_slip' }); } catch (e) {}
+  // the admin's own attach (handleAdminAttachSlip) does not ring the admins' bell about itself.
+  // opts is a second ARGUMENT, never a payload field — a family cannot switch the notice off.
+  if (!(opts && opts.quiet)) try { notifyAdmins_('💳 สลิปรวม ' + names.length + ' คน (' + names.join(', ') + ') · ' + items.length + ' รายการ · ฿' + total + ' — รอตรวจสอบ', { kind: 'combined_slip' }); } catch (e) {}
   return { ok: true, groupId: groupId, total: total, count: items.length };
+}
+
+/**
+ * 📎 THE ADMIN ATTACHES THE FAMILY'S SLIP (ผอ. 18/12/26).
+ *
+ * "บางทีอยากจะอำนวยความสะดวกให้ผู้ปกครองที่ส่งสลิปมาในกลุ่มไลน์" — the family sent the slip to the
+ * school's LINE group instead of the app. Until now the admin's only door was recordCashPayment, which
+ * takes the admin's word and checks nothing. This takes the IMAGE and puts it through exactly what a
+ * family's own upload goes through:
+ *   · handlePayCombined — the three duplicate layers (ref · file hash · transfer), SlipOK asked once
+ *     against the TOTAL of the ticked items, the image to Drive, one row per item;
+ *   · then, ONLY when SlipOK answered YES (a real transfer, to the school's account, for exactly that
+ *     total, not seen before), each row is confirmed — paid, dated the day the money MOVED.
+ * Anything else — SlipOK objected, or could not look (quota, outage) — is left SUBMITTED, in the same
+ * queue as a family's slip, with SlipOK's reason on it. Nothing is paid on the admin's word here.
+ *
+ * One child per slip (the ผอ.'s choice): items must all belong to the same student.
+ * An item that already has a DIFFERENT slip waiting is refused — confirming both would take the money
+ * twice; that slip is confirmed or rejected first. Same file again = a re-submit, handled upstream.
+ * payload: { items:[{kind,id}], slipData, slipName?, staffId } — admin only (Code.gs ADMIN_ONLY). */
+function handleAdminAttachSlip(p) {
+  p = p || {};
+  var list = (Array.isArray(p.items) ? p.items : []).filter(function (x) { return x && x.id; })
+    .map(function (x) { return { kind: String(x.kind || 'bill'), id: String(x.id) }; });
+  if (!list.length) throw apiError_('BAD_INPUT', 'ยังไม่ได้เลือกรายการ');
+  var b64 = paySlipB64_(p);
+  if (!b64) throw apiError_('BAD_INPUT', 'ยังไม่ได้แนบรูปสลิป');
+  var hash = paySlipHash_(b64);
+  var live = paySlipLiveRows_(), sid = '', total = 0;
+  list.forEach(function (it) {
+    if (['bill', 'ot', 'charge'].indexOf(it.kind) < 0) throw apiError_('BAD_INPUT', 'ประเภทรายการไม่ถูกต้อง');
+    var tgt = paySlipTarget_(it.kind, it.id);
+    if (!tgt) throw apiError_('NOT_FOUND', 'ไม่พบรายการ ' + it.id);
+    if (sid && String(tgt.studentId) !== sid) throw apiError_('BAD_INPUT', 'สลิปหนึ่งใบเลือกได้เฉพาะรายการของนักเรียนคนเดียวกัน');
+    sid = String(tgt.studentId);
+    if (String(tgt.obj.Status || '').toUpperCase() === 'CANCELLED') throw apiError_('BAD_INPUT', paySlipRefLabel_(it.kind, it.id) + ' ถูกยกเลิกแล้ว');
+    var other = live.filter(function (r) { return String(r.RefKind) === it.kind && String(r.RefID) === it.id
+      && String(r.Status || '') === 'SUBMITTED' && String(r.FileHash || '') !== hash; });
+    if (other.length) throw apiError_('HAS_PENDING_SLIP', paySlipRefLabel_(it.kind, it.id) +
+      ' มีสลิปอีกใบรอตรวจอยู่แล้ว — ยืนยันหรือปฏิเสธสลิปนั้นก่อน');
+    total += Math.max(0, tgt.due - paySlipSum_(it.kind, it.id, ['CONFIRMED']));
+  });
+  total = Math.round(total * 100) / 100;
+  if (!(total > 0)) throw apiError_('ALREADY_PAID', 'รายการที่เลือกชำระครบแล้ว');
+
+  var r = handlePayCombined({ items: list, slipAmount: total, slipData: p.slipData, qrData: p.qrData,
+    slipName: p.slipName || ('slip-admin-' + sid + '.jpg') }, { quiet: true });
+
+  // the rows this slip now holds for the ticked items — new ones, or the earlier upload of the same file
+  var want = {}; list.forEach(function (it) { want[it.kind + '|' + it.id] = 1; });
+  var mine = paySlipLiveRows_().filter(function (row) {
+    return want[String(row.RefKind) + '|' + String(row.RefID)]
+      && ((r.groupId && String(row.SlipGroup || '') === String(r.groupId)) || (hash && String(row.FileHash || '') === hash));
+  });
+  var verified = mine.length ? String(mine[0].Verified || '') : '';
+  var transDate = mine.length ? paySlipYmd_(mine[0].TransDate) : '';
+  var confirmed = 0;
+  if (verified === 'YES') {
+    mine.forEach(function (row) {
+      if (String(row.Status || '') !== 'SUBMITTED') return;
+      handleConfirmSlip({ slipId: row.SlipID, paidDate: transDate || dateStr_(new Date()) });
+      confirmed++;
+    });
+  }
+  var paid = verified === 'YES' && mine.every(function (row) { return String(row.Status || '') === 'CONFIRMED' || String(row.Status || '') === 'SUBMITTED'; });
+  try { logAudit(p.staffId || 'admin', 'ADMIN_SLIP', 'PAYMENT_SLIPS', sid + ' ' + list.map(function (x) { return x.kind + ':' + x.id; }).join(',') +
+    ' ฿' + total + ' SlipOK=' + (verified || '-') + (paid ? ' → PAID' : ' → รอตรวจ')); } catch (e) {}
+  return { ok: true, studentId: sid, total: total, count: list.length, verified: verified, paid: paid,
+    confirmed: confirmed, transDate: transDate, alreadySubmitted: !!r.alreadySubmitted, groupId: r.groupId || '' };
 }
 
 /**

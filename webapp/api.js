@@ -781,7 +781,7 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
     /* what the family owes. Every money write, AND parentCheckin — collecting a child late RAISES an
      * OT charge (otUpsertForPickup_), so a pick-up really can change this number. That one is easy
      * to miss and is the reason this whole table is written next to its handlers. */
-    parentDue:       /^(upload|confirm|reject|delete)Slip|^pay(Combined|CombinedCash|Charge|Prepay|OT)$|^prepay$|^cancelPrepay|^recordCashPayment|^notifyCash|^issueBill|^deleteBill|^(add|remove)StudentCharge|^admin(Update|Cancel|Restore)OT|^parentCheckin$|^editStudentAttendance/i
+    parentDue:       /^(upload|confirm|reject|delete)Slip|^pay(Combined|CombinedCash|Charge|Prepay|OT)$|^prepay$|^cancelPrepay|^recordCashPayment|^adminAttachSlip|^notifyCash|^issueBill|^deleteBill|^(add|remove)StudentCharge|^admin(Update|Cancel|Restore)OT|^parentCheckin$|^editStudentAttendance/i
   };
   /* The other half of the safety property, and the one that is easy to get wrong: the table above
    * says which writes DO change a read — so an unknown write, one nobody has thought about yet,
@@ -804,7 +804,7 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
     'submitTimeRequest', 'approveTimeRequest', 'confirmTimeRequest',
     // money — bills and slips are live data; only the SETTINGS are cached long
     'uploadSlip', 'payCombined', 'payCombinedCash', 'payCharge', 'payPrepay', 'prepay', 'cancelPrepay',
-    'confirmSlip', 'rejectSlip', 'deleteSlip', 'rejectSlips', 'deleteSlips', 'recordCashPayment', 'notifyCash', 'issueBillsFor',
+    'confirmSlip', 'rejectSlip', 'deleteSlip', 'rejectSlips', 'deleteSlips', 'recordCashPayment', 'adminAttachSlip', 'notifyCash', 'issueBillsFor',
     // a bill or an extra charge, one child at a time — and a corrected pick-up time, which can raise
     // or remove a late-pickup OT (otReconcile_) and is therefore a MONEY write as well as a time one
     'issueBill', 'deleteBill', 'addStudentCharge', 'removeStudentCharge', 'editStudentAttendance',
@@ -995,6 +995,7 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
      * ใน src/Code.gs เสมอ ไม่งั้นหน้าจอจะโชว์ยอดเก่าหลังกดยกเลิกรอบบิล */
     undoBillRun: 1, adjustStaffPay: 1, contributionReset: 1,
     recordCashPayment: 1, teacherStudentLeave: 1, unlockJournal: 1, unlockInjury: 1,
+    adminAttachSlip: 1,   // 📎 slip rows + may mark paid — must match Code.gs WRITES_ACTIONS_
     // A parent correcting or withdrawing their own leave. Both start with "parent", so the anchored
     // verb test calls them reads — and a write the cache does not know about is a family deleting a
     // leave and going on being shown it.
