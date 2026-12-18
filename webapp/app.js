@@ -54,7 +54,7 @@
    * ตอนนี้ถาม api.js ก่อนเสมอ · กฎเดาจากชื่อเหลือไว้เป็นทางถอยเผื่อ api.js ยังไม่ทันโหลด */
   const _mutRe = /^(submit|save|add|remove|delete|set|register|pay|upload|confirm|reject|issue|generate|move|export|import|compute|cancel|prepay|link|notify|request|mark|approve|edit|rename|update|change|seed|dedup|reindex)/i;
   const _isMut = a => window.__atomIsMutating ? !!window.__atomIsMutating(a)
-    : (_mutRe.test(a) || /check(in|out)|absence|payOT$|^orgMove|^unlink|^claim|^recall/i.test(a));
+    : (_mutRe.test(a) || /check(in|out)|absence|payOT$|^orgMove|^unlink|^claim|^recall|^adminAttach/i.test(a));
   const _EN = () => (typeof EN==='function' && EN());
   const _busyTxt = () => _EN() ? 'Processing…' : 'ระบบกำลังดำเนินการ…';
   let _busyN = 0, _busyEl = null, _busyFail = false, _busyOkT = null;
@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.534'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.535'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -5565,18 +5565,10 @@
    *   anything mixed    -> the school's main account
    */
   window._PICK={groups:[], items:[], due:0};
-  async function P_pickLoad(){
-    const kids=window._PAY_KIDS||[];
-    const [data,plans,qr] = await Promise.all([
-      Promise.all(kids.map(k=>Promise.all([api('payments',{studentId:k.StudentID}),api('studentCharges',{studentId:k.StudentID}),api('otDaily',{studentId:k.StudentID})]))),
-      api('getPlans').catch(()=>[]), api('getQRCodes').catch(()=>({qrs:[],otQrId:''}))]);
-    const qrs=(qr&&qr.qrs)||[]; const imgOf=id=>{ const q=qrs.find(x=>x.id===id); return q?q.image:''; };
-    window._PICKQR={ ot: imgOf(qr&&qr.otQrId)||MOCK.config.QRCode_OT||'',
-      school: MOCK.config.QRCode_Monthly||MOCK.config.QRCode||MOCK.config.PromptPayQR||'',
-      byKid: {} };
-    return kids.map((k,i)=>{ const pv=data[i][0]||[], chs=data[i][1]||[], ot=data[i][2]||[]; const rows=[];
-      const plan=(plans||[]).find(p=>p.id===k.Plan)||{};
-      window._PICKQR.byKid[k.StudentID]=imgOf(plan.qrId)||window._PICKQR.school;
+  /* WHAT ONE CHILD STILL OWES, as tickable rows — ONE set of rules for both doors: the family's own
+   * payment screen (P_pickLoad) and the admin attaching the family's slip (A_attachSlip). Two copies
+   * would drift, and then the admin and the family would be shown different totals for one child. */
+  function payableRows(pv, chs, ot){ const rows=[];
       pv.forEach(b=>{ const out=Number(b.Outstanding!=null?b.Outstanding:(b.TotalDue!=null?b.TotalDue:b.Amount));
         if(b.Status!=='PAID'&&b.VerifiedStatus!=='PREPAID'&&out>0) rows.push({kind:'bill',id:b.BillingID,label:(EN()?'Tuition ':'ค่าเทอม ')+monthNameYear(b.Month),out}); });
       /* 💰 A DISCOUNT IS NOT A ROW TO TICK — it has already been taken off the items above
@@ -5592,6 +5584,20 @@
           note:Number(c.Discount||0)>0?((EN()?'after discount ':'หลังหักส่วนลด ')+baht(Number(c.Discount))):''}); });
       ot.forEach(o=>{ if(o.Status!=='PAID'&&o.Status!=='PENDING_VERIFY'&&o.Status!=='PARTIAL'&&Number(o.Amount)>0)
         rows.push({kind:'ot',id:o.OTID,label:'OT '+ddmmyyyy(o.Date),out:Number(o.Amount)}); });
+    return rows; }
+  async function P_pickLoad(){
+    const kids=window._PAY_KIDS||[];
+    const [data,plans,qr] = await Promise.all([
+      Promise.all(kids.map(k=>Promise.all([api('payments',{studentId:k.StudentID}),api('studentCharges',{studentId:k.StudentID}),api('otDaily',{studentId:k.StudentID})]))),
+      api('getPlans').catch(()=>[]), api('getQRCodes').catch(()=>({qrs:[],otQrId:''}))]);
+    const qrs=(qr&&qr.qrs)||[]; const imgOf=id=>{ const q=qrs.find(x=>x.id===id); return q?q.image:''; };
+    window._PICKQR={ ot: imgOf(qr&&qr.otQrId)||MOCK.config.QRCode_OT||'',
+      school: MOCK.config.QRCode_Monthly||MOCK.config.QRCode||MOCK.config.PromptPayQR||'',
+      byKid: {} };
+    return kids.map((k,i)=>{ const pv=data[i][0]||[], chs=data[i][1]||[], ot=data[i][2]||[];
+      const plan=(plans||[]).find(p=>p.id===k.Plan)||{};
+      window._PICKQR.byKid[k.StudentID]=imgOf(plan.qrId)||window._PICKQR.school;
+      const rows=payableRows(pv,chs,ot);
       /* A child whose only row is the DISCOUNT line owes nothing — the discount cleared the month.
        * Showing "เลือกรายการที่จะชำระ" with one green line and a ฿0 total would read as a bill. */
       return {kid:k, rows}; }).filter(g=>g.rows.some(r=>!r.info));
@@ -18575,12 +18581,60 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     modal(`<h3>💰 ${esc(dispNick(s)||sid)} <small class="muted" style="font-size:var(--fs-1)">${nmSub(s)?esc(nmSub(s))+' · ':''}${esc(planLabel(s.Plan))}${s.Class?' · '+esc(s.Class):''}</small></h3>
       <p class="muted" style="font-size:var(--fs-1)">${EN()?'Month':'เดือน'} <b>${esc(month)}</b> — ${EN()?'change the month at the finance page':'เปลี่ยนเดือนได้ที่หน้าการเงิน'}</p>
       <div class="card" style="padding:var(--sp-2)"><b>🧾 ${EN()?'Monthly bill':'บิลรายเดือน'}</b>${discBox}${billBox}</div>
+      <button class="btn outline block att-open" onclick="A_attachSlip('${esc(sid)}')">${ic('attach')} ${EN()?'Attach the family’s slip (checked by SlipOK)':'แนบสลิปแทนผู้ปกครอง (ตรวจด้วย SlipOK)'}</button>
       <div class="card" style="padding:var(--sp-2)"><b>💵 ${EN()?'Extra charges':'ค่าใช้จ่ายเพิ่มเติม'}</b>${chargeBox}</div>
       <div class="card" style="padding:var(--sp-2)"><b>💰 ${EN()?'Advance payments':'ชำระล่วงหน้า'}</b>${preBox}</div>
       <div class="card" style="padding:var(--sp-2)"><b>⏰ ${EN()?'Late pick-up OT':'OT รับช้า'}</b>${otBox}</div>
       <button class="btn outline block" style="margin-top:var(--sp-2)" onclick="this.closest('.modal').remove()">${esc(t('c.close'))}</button>`);
   };
   const _finReopen=(sid,month)=>{ const x=document.querySelector('.modal'); if(x)x.remove(); if(month) FIN_MONTH=month; A_finStudent(sid); };
+  /* 📎 THE ADMIN ATTACHES THE FAMILY'S SLIP (ผอ. 18/12/26) — "ผู้ปกครองที่ส่งสลิปมาในกลุ่มไลน์".
+   * The same list the family would tick (payableRows), the same SlipOK check, the same duplicate
+   * guards (src/PaySlips.gs handleAdminAttachSlip). SlipOK YES → paid at once, dated the day of the
+   * transfer. Anything else → waits in the slip queue with SlipOK's reason; nothing is paid on our word.
+   * One child per slip. An item already holding another slip that is waiting is shown, not tickable. */
+  window.A_attachSlip=async(sid)=>{
+    const s=(A_CACHE.students||[]).find(x=>x.StudentID===sid)||{StudentID:sid};
+    let pv=[],chs=[],ot=[],slips=[];
+    try{ [pv,chs,ot,slips]=await Promise.all([api('payments',{studentId:sid}),api('studentCharges',{studentId:sid}),
+      api('otDaily',{studentId:sid}),api('paymentSlips',{studentId:sid})]); }catch(e){ return err(e); }
+    const waiting=(k,id)=>(slips||[]).some(x=>String(x.RefKind)===k&&String(x.RefID)===String(id)&&String(x.Status)==='SUBMITTED');
+    const otLive=(ot||[]).filter(o=>String(o.Status)!=='CANCELLED');
+    const rows=payableRows(pv||[],chs||[],otLive).filter(r=>!r.info).map(r=>Object.assign(r,{wait:waiting(r.kind,r.id)}));
+    window._ATT={sid,rows};
+    // ticked to start with: the bill of the month the admin has open (else the first bill that can take a slip)
+    const curBill=((pv||[]).find(b=>String(b.Month||'').slice(0,7)===String(FIN_MONTH||monthStr()).slice(0,7))||{}).BillingID;
+    const pre=rows.findIndex(r=>!r.wait&&r.kind==='bill'&&(curBill?r.id===curBill:true));
+    const body=rows.length?rows.map((r,i)=>`<label class="att-row${r.wait?' att-wait':''}">
+        <span class="att-line"><input type="checkbox" class="attCb" data-i="${i}" ${r.wait?'disabled':(i===pre?'checked':'')} onchange="A_attSum()"/>
+          <span class="att-lb">${esc(r.label)}${r.note?` <small class="muted">${esc(r.note)}</small>`:''}${r.wait?`<br><small class="att-note">⏳ ${EN()?'another slip is waiting — confirm or reject it first':'มีสลิปอีกใบรอตรวจอยู่ — ยืนยันหรือปฏิเสธใบนั้นก่อน'}</small>`:''}</span>
+          <b>${baht(r.out)}</b></span></label>`).join('')
+      :`<div class="muted">${EN()?'Nothing outstanding for this child.':'นักเรียนคนนี้ไม่มียอดค้างชำระ'}</div>`;
+    modal(`<h3>${ic('attach')} ${EN()?'Attach the family’s slip':'แนบสลิปแทนผู้ปกครอง'}</h3>
+      <p class="muted att-sub"><b>${esc(dispNick(s)||sid)}</b>${nmSub(s)?' · '+esc(nmSub(s)):''}<br>
+        ${EN()?'SlipOK checks it. If it passes, the ticked items are marked paid on the transfer date. If not, it waits in the slip queue with the reason.'
+             :'ระบบส่งให้ SlipOK ตรวจ · ผ่าน = บันทึกชำระทันที (ลงวันที่ตามวันที่โอนบนสลิป) · ไม่ผ่าน/ตรวจไม่ได้ = เข้าคิว "รอตรวจ" พร้อมเหตุผล'}</p>
+      <div class="att-list">${body}</div>
+      <div class="spread att-tot"><span>${EN()?'Total on the slip must be':'ยอดบนสลิปต้องเท่ากับ'}</span><b id="attTot">${baht(0)}</b></div>
+      <label class="field"><span>${EN()?'Slip image':'รูปสลิป'}</span><input type="file" id="attF" accept="image/*"/></label>
+      <button class="btn block" id="attGo" onclick="A_attachSlipDo(this)" ${rows.some(r=>!r.wait)?'':'disabled'}>${ic('attach')} ${EN()?'Check with SlipOK and record':'ตรวจกับ SlipOK และบันทึก'}</button>
+      <button class="btn outline block" style="margin-top:var(--sp-2)" onclick="this.closest('.modal').remove()">${esc(t('c.close'))}</button>`);
+    A_attSum(); };
+  window.A_attSum=()=>{ const A=window._ATT||{rows:[]}; let sum=0;
+    document.querySelectorAll('.attCb').forEach(c=>{ if(c.checked) sum+=Number((A.rows[Number(c.dataset.i)]||{}).out||0); });
+    const el=document.getElementById('attTot'); if(el) el.textContent=baht(Math.round(sum*100)/100); return sum; };
+  window.A_attachSlipDo=async(btn)=>{ const m=btn.closest('.modal'), A=window._ATT||{rows:[]};
+    const items=[...m.querySelectorAll('.attCb')].filter(c=>c.checked).map(c=>A.rows[Number(c.dataset.i)]).filter(Boolean).map(r=>({kind:r.kind,id:r.id}));
+    if(!items.length){ toast(EN()?'Tick what the slip pays for':'เลือกรายการที่สลิปนี้ชำระ'); return; }
+    const f=m.querySelector('#attF').files[0]; if(!f){ toast(EN()?'Choose the slip image':'เลือกรูปสลิป'); return; }
+    btn.disabled=true;
+    try{ const dataUrl=await slipDataUrl(f);
+      const r=await api('adminAttachSlip',{items,slipData:dataUrl,slipName:f.name,staffId:USER.staffId});
+      m.remove();
+      if(r.paid) notify('ok',(EN()?`✅ SlipOK passed — paid ${baht(r.total)}`:`✅ SlipOK ตรวจผ่าน · บันทึกชำระแล้ว ${baht(r.total)}`)+(r.transDate?(EN()?' · transferred ':' · โอนวันที่ ')+ddmmyyyy(r.transDate):''));
+      else notify('warn',(EN()?'Saved as waiting — ':'บันทึกแล้ว · รอตรวจ — ')+(r.verified?slipVerInfo(r.verified).text:(EN()?'SlipOK could not check it right now':'SlipOK ตรวจไม่ได้ในขณะนี้')));
+      _finReopen(A.sid);
+    }catch(e){ err(e); btn.disabled=false; } };
   /**
    * "Money received at the desk" for any payable. Families rarely pay one clean way: the enrolment fee
    * comes in cash while the tuition is transferred, or two months are paid ahead in one go. Recording

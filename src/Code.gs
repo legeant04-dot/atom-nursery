@@ -235,6 +235,7 @@ var ROUTES = {
   payCombined:    function (p) { return handlePayCombined(p); },
   // the same selection, handed over in cash at the school — no slip, but the same amount rule
   payCombinedCash: function (p) { return handlePayCombinedCash(p); },
+  adminAttachSlip: function (p) { return handleAdminAttachSlip(p); },   // 📎 admin attaches a family's slip; SlipOK decides (src/PaySlips.gs)
   payOT:          function (p) { return handlePayOT(p); },
   payCharge:      function (p) { return handlePayCharge(p); },
   teacherPayOT:   function (p) { return handlePayOT(p); },   // teacher pays a student's OT on behalf (same in-place slip pipeline; read is class-scoped in the engine)
@@ -578,6 +579,7 @@ function applyIdentity_(action, payload, sess) {
   var ADMIN_ONLY = { listParents: 1, parentLinkCounts: 1,
     deleteParent: 1, removeStudent: 1, saveStudent: 1, saveParent: 1,
     confirmSlip: 1, rejectSlip: 1, rejectSlips: 1, deleteSlips: 1, saveInsuranceAdmin: 1,
+    adminAttachSlip: 1,   // 📎 attaches a family's slip and can mark it paid — never a family's or a teacher's door
     approvePayslip: 1, adjustStaffPay: 1, saveAttendanceSince: 1,
     generateMonthlyBills: 1, issueBill: 1, billRunLast: 1, undoBillRun: 1,
     deleteBill: 1, adminResetPassword: 1, getStaffPassword: 1, setSchoolConfig: 1, recomputeAttendance: 1, diagDay: 1,
@@ -1235,6 +1237,7 @@ var WRITES_ACTIONS_ = { pinSet: 1, pinVerify: 1, pinReset: 1,
    * เขียนชนกับงานอื่นได้ และหน้าจอโชว์ตัวเลขเก่าหลังกด ทั้งสามเรื่องคือเงิน */
   undoBillRun: 1, adjustStaffPay: 1, contributionReset: 1,
   recordCashPayment: 1, teacherStudentLeave: 1, unlockJournal: 1, unlockInjury: 1,
+  adminAttachSlip: 1,     // 📎 writes slip rows and may mark items paid; "admin" is not a mutating verb
   commentAssessment: 1,   // writes a note onto an assessment row; "comment" is not a mutating verb
   // A parent correcting or withdrawing their own leave. Both start with "parent", so MUTATING_RE —
   // which is anchored — treats them as reads. That means no write lock on the server and no cache
@@ -1348,7 +1351,7 @@ var PIN_ACTIONS_ = { pinStatus: 1, pinSet: 1, pinVerify: 1, pinReset: 1 };
 var PIN_MONEY_ACTIONS_ = {
   // money received
   recordCashPayment: 1, confirmPayment: 1, rejectPayment: 1, confirmSlip: 1, rejectSlip: 1, rejectSlips: 1,
-  deleteSlip: 1, deleteSlips: 1, payCombinedCash: 1,
+  deleteSlip: 1, deleteSlips: 1, payCombinedCash: 1, adminAttachSlip: 1,
   // bills and charges
   issueBill: 1, issueBillsFor: 1, generateMonthlyBills: 1, deleteBill: 1, undoBillRun: 1,
   addStudentCharge: 1, removeStudentCharge: 1, holidayAttendSet: 1, holidayAttendRemove: 1,

@@ -3429,6 +3429,27 @@ function createAtomAPI(M, GROWTH_STD) {
       logAct('payCombined', groupId, items.length+' รายการ รวม ฿'+total, actorOf(p));
       return {ok:true, groupId, total, count:items.length}; },
 
+    /* 📎 The admin attaches a family's slip (src/PaySlips.gs handleAdminAttachSlip). The demo has no
+     * SlipOK, so — exactly as live when SlipOK cannot look — the rows stay SUBMITTED ("รอตรวจ"): the
+     * demo must never show a slip paid that nobody checked. */
+    adminAttachSlip: p => { { const me=staffById(p&&p.staffId); if(!adminLike_(me)) fail('NO_PERMISSION','เฉพาะแอดมิน'); }
+      const list=(Array.isArray(p.items)?p.items:[]).filter(x=>x&&x.id).map(x=>({kind:String(x.kind||'bill'),id:String(x.id)}));
+      if(!list.length) fail('BAD_INPUT','ยังไม่ได้เลือกรายการ');
+      if(!p.slipData) fail('BAD_INPUT','ยังไม่ได้แนบรูปสลิป');
+      let sid='', total=0;
+      list.forEach(it=>{ const tgt=slipTarget_(it.kind,it.id); if(!tgt) fail('NOT_FOUND','ไม่พบรายการ '+it.id);
+        if(sid && String(tgt.studentId)!==sid) fail('BAD_INPUT','สลิปหนึ่งใบเลือกได้เฉพาะรายการของนักเรียนคนเดียวกัน');
+        sid=String(tgt.studentId);
+        if(paySlips_().some(r=>String(r.RefKind)===it.kind&&String(r.RefID)===it.id&&String(r.Status)==='SUBMITTED'))
+          fail('HAS_PENDING_SLIP','รายการนี้มีสลิปอีกใบรอตรวจอยู่แล้ว — ยืนยันหรือปฏิเสธสลิปนั้นก่อน');
+        total+=Math.max(0,tgt.due-sumSlips_(it.kind,it.id,['CONFIRMED'])); });
+      total=Math.round(total*100)/100; if(!(total>0)) fail('ALREADY_PAID','รายการที่เลือกชำระครบแล้ว');
+      const groupId='SG-'+Date.now();
+      list.forEach(it=>{ const tgt=slipTarget_(it.kind,it.id);
+        recordSlip_(it.kind,it.id,{slipAmount:Math.max(0,tgt.due-sumSlips_(it.kind,it.id,['CONFIRMED'])),slipData:p.slipData,slipName:p.slipName,slipGroup:groupId,role:'Admin'}); });
+      logAct('adminAttachSlip',groupId,sid+' · '+list.length+' รายการ ฿'+total+' · รอตรวจ',actorOf(p));
+      return {ok:true,studentId:sid,total,count:list.length,verified:'',paid:false,confirmed:0,transDate:'',alreadySubmitted:false,groupId}; },
+
     /**
      * The same selection, paid in CASH at the school. Money changes hands at the door as often as it
      * goes through the bank, and the parent had no way to say so — they were left staring at a QR
