@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.536'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.537'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -17504,10 +17504,12 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     // rule as the annual review: Role Teacher (คุณครู/หัวหน้าครู/ผู้ช่วย), not left, not noPayroll.
     // Rows already saved for someone outside it still show in the month's list below.
     const people=reviewStaff(A_CACHE.staff);
+    // 👁️ Observer: the saved records read-only, no entry form (the save buttons were already hidden; the inputs were not)
+    const hotRO=!!(USER&&USER.role==='Observer'), roAttr=hotRO?' disabled':'';
     const row=o=>`<div class="card" style="padding:var(--sp-2)">
       <div class="spread"><b>${esc(dnick(o))}</b><span class="pill ok" style="font-size:var(--fs-1)">${esc(ddmmyyyy(o.Date))}</span></div>
-      <label class="field" style="margin-top:var(--sp-2)"><span>${EN()?'Amount (฿)':'จำนวนเงิน (฿)'}</span><input type="number" min="0" id="hot_a_${o.OTRecordID}" value="${esc(o.Amount)}"/></label>
-      <label class="field"><span>${EN()?'Details':'รายละเอียด'}</span><textarea id="hot_n_${o.OTRecordID}" rows="2">${esc(o.Note||'')}</textarea></label>
+      <label class="field" style="margin-top:var(--sp-2)"><span>${EN()?'Amount (฿)':'จำนวนเงิน (฿)'}</span><input type="number" min="0" id="hot_a_${o.OTRecordID}" value="${esc(o.Amount)}"${roAttr}/></label>
+      <label class="field"><span>${EN()?'Details':'รายละเอียด'}</span><textarea id="hot_n_${o.OTRecordID}" rows="2"${roAttr}>${esc(o.Note||'')}</textarea></label>
       <!-- the children bound to that DAY. They belong to the date, not to this one teacher's row, so
            two teachers working the same holiday see (and edit) the same list — said out loud below. -->
       <div id="hotKids_${esc(ymd(o.Date))}" class="muted" style="font-size:var(--fs-1);margin:var(--sp-1) 0">…</div>
@@ -17516,7 +17518,8 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
         <button class="btn sm pink" onclick="A_hotDel('${o.OTRecordID}','${esc(ymd(o.Date))}')">${ic('trash')} ${EN()?'Delete':'ลบ'}</button></div></div>`;
     modal(`<h3>🎉 ${EN()?'Holiday OT':'OT วันหยุด'}</h3>
       <label class="field"><span>${EN()?'Month':'เดือน'}</span><input type="month" id="hotMonth" value="${HOT_MONTH}" onchange="A_holidayOT(this.value)"/></label>
-      <details class="card" style="padding:var(--sp-2)" ${hol.length?'':'open'}>
+      ${hotRO?`<p class="muted" style="font-size:var(--fs-1)">👁️ ${EN()?'View only — the records are shown, nothing here can be changed.':'ดูอย่างเดียว — แสดงรายการที่บันทึกไว้ แก้ไขไม่ได้'}</p>`:''}
+      ${hotRO?'':`<details class="card" style="padding:var(--sp-2)" ${hol.length?'':'open'}>
         <summary style="cursor:pointer;font-weight:700">${ic('plus')} ${EN()?'Record holiday OT':'บันทึก OT วันหยุด'}</summary>
         <label class="field" style="margin-top:var(--sp-2)"><span>${EN()?'Date worked (holidays only)':'วันที่มาทำงาน (เฉพาะวันหยุด)'}</span><input type="date" id="hotDate" value="${todayStr()}" onchange="A_hotDate(this.value)"/></label>
         <div id="hotDateWhy" style="font-size:var(--fs-1);margin:-4px 0 var(--sp-2)"></div>
@@ -17544,13 +17547,12 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
         <div id="hotStd" style="max-height:34vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:var(--sp-2)">
           ${skel('lines',2)}</div>
         <div id="hotFeeSum" style="font-size:var(--fs-1);margin-top:var(--sp-1)"></div>
-        <button class="btn block green" style="margin-top:var(--sp-2)" onclick="A_hotAdd(this)">${ic('save')} ${esc(t('c.save'))}</button>
-      </details>
+        <button class="btn block green" style="margin-top:var(--sp-2)" onclick="A_hotAdd(this)">${ic('save')} ${esc(t('c.save'))}</button>
+      </details>`}
       ${hol.length?`<div class="spread" style="margin:var(--sp-2) 0"><b>${EN()?'This month':'เดือนนี้'} (${hol.length})</b><b>${esc(baht(total))}</b></div>`:''}
       <div style="max-height:44vh;overflow:auto">${hol.length?hol.map(row).join(''):`<small class="muted">${EN()?'No holiday OT this month':'ยังไม่มี OT วันหยุดในเดือนนี้'}</small>`}</div>
       <button class="btn outline block" style="margin-top:var(--sp-2)" onclick="this.closest('.modal').remove()">${esc(t('c.close'))}</button>`);
-    A_hotSel();
-    A_hotDate();
+    if(!hotRO){ A_hotSel(); A_hotDate(); }
     // fill in each record's "children on this day" line — one call per DATE, not per record
     [...new Set(hol.map(o=>ymd(o.Date)))].forEach(async d=>{
       let l=null; try{ l=await api('holidayAttendList',{date:d,staffId:USER.staffId}); }catch(e){}
@@ -19435,12 +19437,22 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
    * so it never flashes. The api guard stays as the second layer, and the server is still the one
    * that decides. */
   const OBS_EDIT_RE = /^A_(add|edit|del|delete|dup|cancel|link|unlink|appApprove|appAttach|appBill|firstBill|chargePresets|appReject|appVisit|appCfgSave|appSig|appPrintSave|approve|reject|confirm|issue|cycleIssue|gen|save|remove|resume|pause|staffPause|staffResume|staffReturn|staffEnd|studentEnd|reset|restore|recalc|recompute|reimport|reinstall|process|pull|dedup|orph|bulk|ot(Save|Waive|Cancel|Restore|Verify|w)|hot(Add|Del|Save|KidsSave|KidsEdit|Fill)|qr(Add|Del|Save)|pp(Add|Del|Save|Toggle)|pkg(Delete|Save|Form)|sv(Save|Delete|Close|Form|Q)|slv(Del|Save|Edit)|slip(Approve|OkSave|OkUndo)|bill(Undo)|fin(AddCharge|Cash|DelBill|DelCharge|IssueBill|SaveBase|Compute)|fi(Save|Edit|Photo|Retire|Seed)|fm(Save)|inj(Decide|Delete|EditSave|Edit|Unlock)|insurance(Save|Edit)|cert(SaveText|Upload|Settings|Clear)|contrib|soc(Batch)|sot(Batch)|sperfAdjust|term(Do|Form|Cancel)|tzFix|unlock|viewAs|viewAsParent|viewAsStaff|signOutStaff|resetPw|resetPin|viewPw|lineWho(Add|Del|Save|Set)|setGroup|setLeave|setMoney|setNotify|setTools|set$|requireCI|reqCI|saveReqCI|attPunch|editAtt|editStaffTime|docInfoSave|backfillConfig|packages|importFile|consentSet|childOnToggle|bc(Add|Remove|SaveHours)|salaryPaid|dspm(Del|Save|Form)|assessComment|editAssess|payTypeToggle|planFill|sendLine|rejectOT|confirmOT|deleteOT|perfClear|renameDep|yrevSinceSave)/;
+  /* A_prepayAudit is here although it only "checks" (2026-12-21, ผอ./owner decision): its one action,
+   * prepayAudit, both reads and — with {apply:true} — repairs bills, so it counts as a write on GAS and
+   * on the fast host and an Observer could never open it. Splitting a read-only action out would move
+   * the rule that decides which rows reach Postgres; for a one-off repair tool the button is hidden. */
+  const OBS_EDIT_OTHER_ = ['ATR_decide', 'CCR_decide', 'A_prepayAudit'];
   window.__atomObsStyle = () => {
     const on = isObserver();
     document.body.classList.toggle('ro-observer', on);
     let st = document.getElementById('obsHide');
     if (!on) { if (st) st.remove(); return; }
-    const names = Object.keys(window).filter(k => /^A_\w+$/.test(k) && typeof window[k] === 'function' && OBS_EDIT_RE.test(k));
+    /* ...AND THE DECIDE BUTTONS THAT ARE NOT NAMED A_ (2026-12-21). คำขอลงเวลา and คำขอย้ายชั้น approve
+     * and reject through ATR_decide / CCR_decide, which the A_ filter never looked at — an Observer
+     * opening either list was shown ✔ อนุมัติ / ✕ ไม่อนุมัติ that could only answer "ดูอย่างเดียว".
+     * Listed by name: a prefix rule would also catch the teacher-side T_ screens an Observer never sees. */
+    const names = Object.keys(window).filter(k => typeof window[k] === 'function'
+      && ((/^A_\w+$/.test(k) && OBS_EDIT_RE.test(k)) || OBS_EDIT_OTHER_.indexOf(k) >= 0));
     /* rebuilt whenever more A_ functions exist than last time: a session restored at start-up paints the
      * header BEFORE the admin screens have been defined, and the first build then holds nothing */
     if (st && Number(st.dataset.n) >= names.length) return;

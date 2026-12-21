@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-21 · 📱 v537 แถบบนไม่จมใต้กล้องหน้า iPhone · ผู้สังเกตการณ์ดูอย่างเดียวครบทุกปุ่ม
+
+- **ที่มา (ผู้ใช้ลองบน iOS ล่าสุด):** index.html ใช้ `viewport-fit=cover` + status bar `black-translucent` → เปิดจากไอคอนหน้าโฮมแอปวาดตั้งแต่ขอบบนสุด แต่ `.topbar` ไม่เคยเว้น `safe-area-inset-top` → แถบบนอยู่ใต้ Dynamic Island/รอยบาก
+- **แก้ (styles.css):** `.topbar` เว้นบน `8px + inset` (กฎอยู่หลัง media query มือถือที่ตั้ง padding ทั้งก้อน) · ซ้าย/ขวาเว้นรอยบากตอนตะแคง (16px จอใหญ่ / 12px มือถือ เท่าเดิม) · แผ่นล่างเว้นแถบโฮม และสูงไม่เกินใต้กล้อง · เครื่องที่ไม่มีรอยบากและเบราว์เซอร์ปกติ inset = 0 → วัดแล้วเท่าเดิม (8/16/16/8 ที่ 1024 · 8/12/12/8 ที่ 375)
+- **กันกลับมา:** `test_safe_area` 5 ข้อ (กฎอยู่หลัง padding shorthand ตัวสุดท้าย)
+- **ผู้สังเกตการณ์ (ค้างจากการตรวจปุ่ม):** ซ่อน ATR_decide · CCR_decide · A_prepayAudit (`OBS_EDIT_OTHER_`) · OT วันหยุดเป็นดูอย่างเดียว (ไม่มีฟอร์มเพิ่ม ช่องแก้ disabled) · `test_observer_readonly` 59 ข้อ
+- **ไม่แตะเซิร์ฟเวอร์:** src/ ไม่เปลี่ยน → ไม่ deploy Apps Script รอบนี้ · `test_all` 270/272 (2 ชุด staging ที่หยุดอยู่ ENOTFOUND)
+
 ## 2026-12-18 · 💰 v536 คำสั่งเงินฝั่งแอดมิน (W4) ไปเครื่องเร็ว (ผู้ใช้สั่ง · ขึ้นพร้อม egress 18:00)
 
 - **ที่มา:** perf_log — payCombined · confirmSlip · verifySlip · recordCashPayment 15–30 วิบน Apps Script · route W4 ทั้งหมดย้ายและพิสูจน์บน staging ไว้แล้วตั้งแต่ 11 พ.ย. แต่แอปยังไม่ส่งไป

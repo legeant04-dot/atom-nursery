@@ -29,7 +29,7 @@ console.log('\n1) what an Observer must NOT see — the ones the review named, a
 console.log('\n2) what an Observer MUST still see — reading is the whole role');
 ['A_previewAnn', 'A_annTab', 'A_lvMain', 'A_lvTab', 'A_staffOT', 'A_holidayOT', 'A_timeRequests', 'A_injuries',
  'A_finTab', 'A_finStudent', 'A_studentOT', 'A_cls', 'A_staffMonth', 'A_yearReview', 'A_viewJournal', 'A_viewInjury',
- 'A_exitViewAs', 'A_search', 'A_studentReport', 'A_prepayAudit', 'A_payLog']
+ 'A_exitViewAs', 'A_search', 'A_studentReport', 'A_payLog']
   .forEach(n => ok_(n + ' shown', !RE.test(n) && defined.includes(n)));
 
 console.log('\n3) the mechanism');
@@ -41,6 +41,23 @@ ok_('removed for anyone who is not an Observer (an Admin after an Observer on th
   /if \(!on\) \{ if \(st\) st\.remove\(\); return; \}/.test(app));
 ok_('run from setHeader and from every GO()', (app.match(/window\.__atomObsStyle\) window\.__atomObsStyle\(\)/g) || []).length >= 2);
 ok_('the api guard is still the second layer', /isObserver\(\) && window\.__atomIsMutating && window\.__atomIsMutating\(action\)/.test(app));
+
+console.log('\n4) decide buttons not named A_ (2026-12-21) — คำขอลงเวลา · คำขอย้ายชั้น');
+const other = /const OBS_EDIT_OTHER_ = \[([^\]]*)\];/.exec(app);
+// A_prepayAudit: its action reads AND repairs, so it is a write and an Observer could never open it — hidden (21 Dec)
+['ATR_decide', 'CCR_decide', 'A_prepayAudit'].forEach(n => ok_(n + ' hidden', !!other && other[1].includes("'" + n + "'")
+  && new RegExp('window\\.' + n + '\\s*=').test(app)));
+ok_('OBS_EDIT_OTHER_ is part of the generated rule', /OBS_EDIT_OTHER_\.indexOf\(k\) >= 0/.test(app));
+ok_('…and is exact names, not a prefix (T_approveOT is a teacher screen an Observer never reaches)',
+  !!other && !/[*^$]/.test(other[1]));
+
+console.log('\n5) OT วันหยุด for an Observer: the month\'s records to read, no entry form');
+const hot = (/window\.A_holidayOT=async[\s\S]*?\n  window\./.exec(app) || [''])[0];
+ok_('A_holidayOT found', hot.length > 200);
+ok_('decides hotRO from the Observer role', /const hotRO=!!\(USER&&USER\.role==='Observer'\)/.test(hot));
+ok_('the entry form (<details> … A_hotAdd) is not drawn when hotRO', /\$\{hotRO\?'':`<details/.test(hot) && /A_hotAdd\(this\)[\s\S]{0,140}<\/details>`\}/.test(hot));
+ok_('saved amount and details are disabled when hotRO', /id="hot_a_\$\{o\.OTRecordID\}"[^>]*\$\{roAttr\}/.test(hot) && /id="hot_n_\$\{o\.OTRecordID\}"[^>]*\$\{roAttr\}/.test(hot));
+ok_('the form helpers are not run against a form that is not there', /if\(!hotRO\)\{ A_hotSel\(\); A_hotDate\(\); \}/.test(hot));
 
 console.log('\n' + (fail ? 'FAILED' : 'PASSED') + ' ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

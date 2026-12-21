@@ -896,6 +896,19 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--blue);bo
  * (measured 5.75:1 light / 7.43:1 dark against the bar). Same rule as the "แนะนำ" row on the login
  * screen: emphasis must never rest on a tint alone. */
 .bottomnav{box-shadow:0 -1px 8px rgba(16,24,40,.06);padding-bottom:env(safe-area-inset-bottom,0);}
+
+/* Top bar under the iPhone camera (2026-12-21). index.html asks for viewport-fit=cover and a
+ * black-translucent status bar, so an app opened from the home-screen icon draws from the very top
+ * of the glass — and the bar sat under the Dynamic Island / notch with nothing reserving the space.
+ * The inset is 0 on phones without one and in a normal browser tab, so nothing else moves. This rule
+ * sits after the phone media query on purpose: that one sets the whole padding shorthand. Left/right
+ * insets cover a notched phone turned sideways. The sheet gets the bottom inset so its last button
+ * is never under the home indicator, and can never grow up into the camera either. */
+.topbar{padding-top:calc(var(--sp-2) + env(safe-area-inset-top,0px));
+  padding-left:max(var(--sp-4),env(safe-area-inset-left,0px));padding-right:max(var(--sp-4),env(safe-area-inset-right,0px));}
+@media(max-width:600px){.topbar{padding-left:max(var(--sp-3),env(safe-area-inset-left,0px));padding-right:max(var(--sp-3),env(safe-area-inset-right,0px));}}
+.modal .sheet{padding-bottom:calc(var(--sp-4) + env(safe-area-inset-bottom,0px));
+  max-height:min(85vh,calc(100vh - env(safe-area-inset-top,0px) - 12px));}
 .bottomnav button{position:relative;transition:color var(--dur),background var(--dur);}
 
 /* Modal: stronger elevation + gentle rise-in */
