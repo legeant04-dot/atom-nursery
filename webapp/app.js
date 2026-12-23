@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.538'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.539'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -13308,6 +13308,34 @@
      * น้องนูรีน" the ผอ. reported. */
     const det=window._LINKDETAIL||{}; const cnt0=p=>Number((det[p]||{}).active||0);
     const paList=sortBy(A_CACHE.parents||[], p=>vaLabel(p,EN())).sort((a,b)=>(cnt0(b.ParentID)>0?1:0)-(cnt0(a.ParentID)>0?1:0));
+    /* 👁️ หน้าตาใหม่: แผ่นล่างรายชื่อเดียวพร้อมช่องค้นหา แทน dropdown สองอัน (แบบ ⑤ · ผอ. 2026-12-23)
+     * ผู้ปกครอง → คุณครู → แถบพับ "สิ้นสุดการทำงานแล้ว" · แตะแถว = เข้ามุมมองทันที (ทางออกคือ "กลับเป็น Admin" เดิม)
+     * ใช้รายชื่อ ลำดับ และ A_viewAsStaff/A_viewAsParent ชุดเดียวกับหน้าตาเดิม — ต่างกันแค่วิธีเลือก
+     * ค้นได้จากชื่อ ชื่อเล่นลูก และเบอร์โทร (เบอร์ใช้ค้นเท่านั้น ไม่แสดงบนแถว) */
+    if(document.documentElement.classList.contains('glassui')){
+      const ini=t=>{ const m=String(t||'').trim().replace(/^[\u0E40-\u0E44]/,'').match(/^.[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]*/); return m?m[0]:'?'; };
+      const qOf=(...a)=>esc(a.filter(Boolean).join(' ').toLowerCase());
+      const POS={Leader:EN()?'Head teacher':'หัวหน้าครู',Officer:EN()?'Officer':'เจ้าหน้าที่',Assistant:EN()?'Assistant':'ผู้ช่วยครู',Staff:EN()?'Teacher':'คุณครู'};
+      const kidsOf=p=>(window._PKIDS||{})[p.ParentID]||[];
+      const pRow=p=>{ const lb=vaLabel(p,EN()), k=kidsOf(p)[0]||{}, n=cnt0(p.ParentID);
+        return `<button type="button" class="va-row" data-q="${qOf(lb,p.NameTH,p.NameEN,...kidsOf(p).map(x=>[x.Nickname,x.NicknameEN,x.NameTH].join(' ')),String(p.Phone||'').replace(/\D/g,''))}" onclick="A_viewAsParent(this,'${esc(p.ParentID)}')">
+          <span class="va-av">${esc(ini(k.Nickname||lb))}</span><span class="va-tx"><b>${esc(lb)}</b><span>👶 ${n} ${EN()?(n===1?'child':'children'):'คน'}</span></span></button>`; };
+      const sRow=st=>{ const obs=String(st.Role||'')==='Observer';
+        const sub=[obs?(EN()?'Observer — view only':'ผู้ตรวจสอบ (ดูอย่างเดียว)'):(POS[st.PositionLevel]||st.PositionLevel||''), st.paused?(EN()?'on leave':'ลาชั่วคราว'):''].filter(Boolean).join(' · ');
+        return `<button type="button" class="va-row" data-q="${qOf(nm(st),nick(st),st.NameEN,String(st.Phone||'').replace(/\D/g,''))}" onclick="A_viewAsStaff(this,'${esc(st.StaffID)}')">
+          <span class="va-av">${esc(ini(nick(st)||nm(st)))}</span><span class="va-tx"><b>${esc(nick(st)||nm(st))}</b><span>${esc(sub)}</span></span></button>`; };
+      const stf=(A_CACHE.staff||[]).filter(x=>x.Role!=='Admin'), live=stf.filter(x=>!x.ended), gone=stf.filter(x=>x.ended);
+      modal(`<div class="va-sheet"><h3 class="va-title">${ic('eye')} ${EN()?'View as':'มุมมอง'}</h3>
+        <p class="muted va-lead">${EN()?'Tap a name to see the app exactly as they do. You stay admin — "Back to Admin" returns.':'แตะชื่อเพื่อดูแอปแบบที่คนนั้นเห็นจริง (ยังเป็นแอดมินอยู่) — กด "กลับเป็น Admin" เพื่อกลับ'}</p>
+        <div class="va-search"><span aria-hidden="true">🔎</span><input id="vaQ" type="search" autocomplete="off" placeholder="${EN()?'Type a name or nickname…':'พิมพ์ชื่อเล่น…'}" oninput="A_vaFilter(this)"></div>
+        <div class="va-list">
+          <div class="va-grp"><div class="va-head">${EN()?'Parents':'ผู้ปกครอง'}</div>${paList.map(pRow).join('')}</div>
+          <div class="va-grp"><div class="va-head">${EN()?'Teachers & staff':'คุณครู'}</div>${live.map(sRow).join('')}</div>
+          ${gone.length?`<details class="va-grp va-ended"><summary>🚪 ${EN()?'Employment ended':'สิ้นสุดการทำงานแล้ว'} (${gone.length})</summary>${gone.map(sRow).join('')}</details>`:''}
+          <p class="muted va-none" hidden>${EN()?'No one matches':'ไม่พบชื่อนี้'}</p>
+        </div></div>`);
+      return;
+    }
     modal(`<h3>${ic('eye')} ${EN()?'View as role':'ดูในมุมมอง (สลับ Role)'}</h3>
     <p class="muted" style="font-size:var(--fs-1)">${EN()?'Preview the app exactly as this person sees it. You stay logged in as admin — tap "Back to Admin" to return.':'ดูแอปแบบที่คน ๆ นั้นเห็นจริง (ยังเป็นแอดมินอยู่) — กด "กลับเป็น Admin" เพื่อกลับ'}</p>
     <label class="field"><span>👩‍🏫 ${EN()?'As teacher / leader':'มุมมองครู / หัวหน้า'}</span><select id="va_staff"><option value="">—</option>${/* somebody who has left is still listed — an admin needs to be able to look at their screens to
@@ -13318,7 +13346,14 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     <div style="height:12px"></div>
     <label class="field"><span>👪 ${EN()?'As parent (all their children)':'มุมมองผู้ปกครอง (เห็นลูกทุกคนที่ผูก)'}</span><select id="va_parent"><option value="">—</option>${paList.map(p=>`<option value="${esc(p.ParentID)}">${esc(vaLabel(p,EN()))}${p.Phone?' · '+esc(phoneFmt(p.Phone)):''} · 👶 ${cnt0(p.ParentID)}</option>`).join('')}</select></label>
     <button class="btn outline block" onclick="A_viewAsParent(this)">${EN()?'View as this parent':'ดูมุมมองผู้ปกครองคนนี้'}</button>`); };
-  window.A_viewAsStaff=(btn)=>{ const m=btn.closest('.modal'); const sid=m.querySelector('#va_staff').value; if(!sid){toast(EN()?'Pick a staff member':'เลือกครูก่อน');return;} const s=findStaff(sid); m.remove();
+  /* the sheet's search: every word typed must appear; a group with nothing left hides, and the folded
+     "ended" group opens by itself when the match is inside it */
+  window.A_vaFilter=(el)=>{ const sh=el.closest('.va-sheet'); if(!sh) return; const ws=String(el.value||'').toLowerCase().trim().split(/\s+/).filter(Boolean);
+    let any=0; sh.querySelectorAll('.va-grp').forEach(g=>{ let n=0;
+      g.querySelectorAll('.va-row').forEach(r=>{ const q=r.dataset.q||''; const hit=ws.every(w=>q.indexOf(w)>=0); r.hidden=!hit; if(hit) n++; });
+      g.hidden=!n; any+=n; if(g.tagName==='DETAILS') g.open=!!ws.length&&n>0; });
+    const none=sh.querySelector('.va-none'); if(none) none.hidden=!!any; };
+  window.A_viewAsStaff=(btn,id)=>{ const m=btn.closest('.modal'); const sid=id||m.querySelector('#va_staff').value; if(!sid){toast(EN()?'Pick a staff member':'เลือกครูก่อน');return;} const s=findStaff(sid); m.remove();
     // Preview the person's OWN role. This said 'Teacher' for everybody, so previewing an Observer
     // showed the teacher screens — the very thing the preview exists to check. Their real role is on
     // their staff record; anything that is not an Observer previews as a teacher exactly as before.
@@ -13338,7 +13373,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
       // shown in the view-as bar, so the admin can see WHY the screens are closed
       _paused:!!s.paused, _pauseTo:String(s.pauseTo||s.PauseTo||'').slice(0,10),
       _ended:!!s.ended, _notStarted:!!s.notStarted}); };
-  window.A_viewAsParent=(btn)=>{ const m=btn.closest('.modal'); const pid=m.querySelector('#va_parent').value; if(!pid){toast(EN()?'Pick a parent':'เลือกผู้ปกครองก่อน');return;}
+  window.A_viewAsParent=(btn,id)=>{ const m=btn.closest('.modal'); const pid=id||m.querySelector('#va_parent').value; if(!pid){toast(EN()?'Pick a parent':'เลือกผู้ปกครองก่อน');return;}
     const p=(A_CACHE.parents||[]).find(x=>String(x.ParentID)===String(pid))||{}; m.remove();
     /* uid = their LINE UID so visibleStudents returns EVERY linked child (multi-child view);
      * parentId for legacy links.
