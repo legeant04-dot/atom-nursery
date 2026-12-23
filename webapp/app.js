@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.541'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.542'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -307,6 +307,14 @@
   // the letter in a round avatar: a leading Thai vowel (เ แ โ ใ ไ) is skipped and the tone/vowel marks
   // only a TONE mark is kept — เลอา → ล, บีม → บ, ก้อย → ก้ (as in the design)
   const thInitial = t => { const m=String(t||'').trim().replace(/^[\u0E40-\u0E44]/,'').match(/^.[\u0E48-\u0E4B]?/); return m?m[0]:'?'; };
+  /* HEADINGS OUTSIDE THE CARD (new look only · design "sechead", ผอ. 2026-12-23).
+   * A card marked .lift keeps its heading row inside in the old look; in glass the row is moved out
+   * to sit just above the card, buttons and all (onclick is inline, ids move with it, so nothing that
+   * looks them up notices). .lifted stops a second pass from lifting the card's NEXT row. */
+  const liftHeads = (root) => { if(!document.documentElement.classList.contains('glassui')) return;
+    (root||document).querySelectorAll('.card.lift:not(.lifted)').forEach(c=>{ c.classList.add('lifted');
+      const h=c.firstElementChild; if(!h||!h.classList.contains('spread')||!c.parentNode) return;
+      h.classList.add('sec-out'); c.parentNode.insertBefore(h,c); }); };
   // the same as an inline pill, for list rows
   const nickPill = o => nick(o) ? ` <span class="pill info">${esc(nick(o))}</span>` : '';
   const dn = o => o ? (LANG()==='en' ? (o.nameEN||o.name||'') : (o.name||o.nameEN||'')) : '';
@@ -9028,7 +9036,7 @@
     const _line=(icon,label,col,out,warn)=>`
       <div class="spread" style="font-size:var(--fs-1)"><span>${icon} ${esc(label)}</span><span class="muted">${EN()?'this month':'เดือนนี้'}</span></div>
       <div class="spread" style="font-size:var(--fs-1)"><span class="muted">${EN()?'Collected':'เก็บได้'} <b style="color:var(--ok)">${baht(col)}</b></span><span class="muted">${EN()?'Outstanding':'ค้างชำระ'} <b style="color:${out>0?(warn?'var(--warn)':'var(--bad)'):'var(--ok)'}">${baht(out)}</b></span></div>`;
-    const payHtml=`<div class="card a-pay"><div class="spread"><h3>💰 ${EN()?'Payment tracking':'ติดตามการชำระเงิน'} <small class="muted">(${esc(monthNameYear(fin.month||monthStr()))})</small></h3><button class="btn sm outline" onclick="GO('finance')">${EN()?'Details':'รายละเอียด'}</button></div>
+    const payHtml=`<div class="card a-pay lift"><div class="spread"><h3>💰 ${EN()?'Payment tracking':'ติดตามการชำระเงิน'} <small class="muted">(${esc(monthNameYear(fin.month||monthStr()))})</small></h3><button class="btn sm outline" onclick="GO('finance')">${EN()?'Details':'รายละเอียด'}</button></div>
       <div style="text-align:center;margin:var(--sp-2) 0 var(--sp-2);padding:var(--sp-2);background:var(--surface-2);border-radius:10px">
         <small class="muted">${EN()?'Total billed this month (tuition + extras + student OT)':'ยอดทั้งหมดเดือนนี้ (ค่าเทอม + ค่าใช้จ่ายเพิ่มเติม + OT นักเรียน)'}</small>
         <div style="font-size:var(--fs-5);font-weight:800;line-height:1.2">${baht(_allTotal)}</div>
@@ -9102,7 +9110,7 @@
         return `<div class="list-item" style="cursor:pointer;padding:var(--sp-2) 0" onclick="${TODO_GO[it.key] || "GO('manage')"}">
           <span><span class="pill ${tone}" style="min-width:34px;text-align:center;font-weight:700">${it.n}</span>
             <span style="margin-left:var(--sp-2)">${esc(EN() ? L[1] : L[0])}</span></span><span class="muted">›</span></div>`; };
-      return `<div class="card" style="border-color:var(--blue-line)">
+      return `<div class="card lift" style="border-color:var(--blue-line)">
         <div class="spread"><b>📋 ${EN() ? 'To do today' : 'สิ่งที่ต้องทำวันนี้'}</b>
           <b style="color:var(--blue)">${td.total}</b></div>
         ${td.items.map(row).join('')}</div>`;
@@ -9187,7 +9195,7 @@
         ${pbar(v)}</div>`;
 
       if (!tr.length) return '';
-      return `<div class="card">
+      return `<div class="card lift">
         <div class="spread"><b>📊 ${EN() ? 'Overview' : 'สรุปภาพรวม'}</b>
           <button class="btn sm outline" onclick="GO('finance')">${EN() ? 'Finance' : 'การเงิน'} ›</button></div>
         <small class="muted" style="display:block;margin-bottom:var(--sp-2)">${EN() ? 'Received against spent, last 6 months — the same figures as the finance screen' : 'เงินที่ <b>รับจริง</b> เทียบกับ <b>รายจ่าย</b> ย้อนหลัง 6 เดือน — ตัวเลขชุดเดียวกับหน้าการเงิน'}</small>
@@ -9254,7 +9262,7 @@
       ${kpi}${quick}
       ${summaryCard()}
       ${payHtml}<div id="arrDash"></div>
-      <div class="card"><div class="spread"><h3>👶 ${EN()?'Attendance by class':'การมาเรียนแต่ละชั้น'}</h3>${_closed?`<span class="pill" style="background:var(--surface-3);color:var(--ink-3)">🏖️ ${EN()?'Holiday':'วันหยุด'}</span>`:''}</div>
+      <div class="card lift"><div class="spread"><h3>👶 ${EN()?'Attendance by class':'การมาเรียนแต่ละชั้น'}</h3>${_closed?`<span class="pill" style="background:var(--surface-3);color:var(--ink-3)">🏖️ ${EN()?'Holiday':'วันหยุด'}</span>`:''}</div>
         ${_closed?`<div style="text-align:center;color:var(--ink-3);padding:var(--sp-3) 0"><b>${EN()?'School closed — no attendance today':'โรงเรียนหยุด — ไม่มีการมาเรียนวันนี้'}</b></div>`:`
         ${(()=>{ const ts=d.classes.reduce((a,c)=>{a.p+=c.in+c.out;a.t+=c.total;return a;},{p:0,t:0}); const tp=ts.t?Math.round(ts.p/ts.t*100):100;
           return `<div class="spread" style="font-size:var(--fs-2);margin-bottom:var(--sp-2)"><b>${EN()?'Total':'รวมทั้งหมด'}</b><b style="color:${pctColor(tp)}">${tp}% <small class="muted" style="font-weight:400">(${ts.p}/${ts.t})</small></b></div>`; })()}
@@ -9278,7 +9286,7 @@
            จัดการข้อมูล ซึ่งมีหัวข้อของมันอยู่แล้ว (sec-staff-gone) และเป็นที่ที่จัดการได้จริง
            ไม่ใช่แค่ดู · หน้าหลักคือ "วันนี้ต้องทำอะไร" ส่วนคนที่ลาออกไปแล้วไม่ใช่งานของวันนี้ */''}
       ${A_pausedCard(d.paused)}${A_startingCard(d.starting)}
-      <div class="card"><div class="spread"><h3>👩‍🏫 ${EN()?'Staff today':'พนักงานวันนี้'}</h3>${_closedStaff?`<span class="pill" style="background:var(--surface-3);color:var(--ink-3)">🏖️ ${EN()?'Holiday':'วันหยุด'}</span>`:(_day.bigCleaning?`<span class="pill wait">${BC_ICON} ${BC_SHORT()}</span>`:'')}</div>
+      <div class="card lift"><div class="spread"><h3>👩‍🏫 ${EN()?'Staff today':'พนักงานวันนี้'}</h3>${_closedStaff?`<span class="pill" style="background:var(--surface-3);color:var(--ink-3)">🏖️ ${EN()?'Holiday':'วันหยุด'}</span>`:(_day.bigCleaning?`<span class="pill wait">${BC_ICON} ${BC_SHORT()}</span>`:'')}</div>
         ${_closedStaff?`<div style="text-align:center;color:var(--ink-3);padding:var(--sp-3) 0"><b>${EN()?'School closed — nobody is expected in today':'โรงเรียนหยุด — ไม่มีใครต้องเข้างานวันนี้'}</b></div>`:
         (()=>{ const present=d.staff.filter(s=>s.status==='IN'||s.status==='OUT').length; const t=d.staff.length; const pct=t?Math.round(present/t*100):100;
           const onTime=d.staff.filter(s=>(s.status==='IN'||s.status==='OUT')&&!s.late); const late=d.staff.filter(s=>s.late); const absent=d.staff.filter(s=>s.status==='ABSENT'||s.status==='LEAVE');
@@ -9291,9 +9299,10 @@
             ${late.length?`<div style="margin-top:var(--sp-2)"><span class="pill bad">⏰ ${EN()?'Late':'มาสาย'} (${late.length})</span> <small style="color:var(--warn)">${late.map(s=>esc(dnick(s))+esc(inOut(s))+(s.late?` (${EN()?'late ':'สาย '}${s.late}${EN()?'m':'น.'})`:'')).join(', ')}</small></div>`:''}
             ${absent.length?`<div style="margin-top:var(--sp-2)"><span class="pill wait">⛔ ${EN()?'Absent/leave':'ขาด/ลา'} (${absent.length})</span> <small class="muted">${absent.map(s=>esc(dnick(s))+(s.status==='LEAVE'?(EN()?' (leave)':' (ลา)'):'')).join(', ')}</small></div>`:''}
             ${!late.length&&!absent.length?`<small style="color:var(--ok)">✓ ${EN()?'All present & on time':'มาครบ ตรงเวลา'}</small>`:''}`; })()}</div>
-      <div class="card"><div class="spread"><h3>🚑 ${EN()?'Injury reports':'รายงานอุบัติเหตุ'}</h3><button class="btn sm outline" onclick="A_injuries()">${EN()?'Open':'ดูรายงาน'}</button></div>
+      <div class="card lift"><div class="spread"><h3>🚑 ${EN()?'Injury reports':'รายงานอุบัติเหตุ'}</h3><button class="btn sm outline" onclick="A_injuries()">${EN()?'Open':'ดูรายงาน'}</button></div>
         <small class="muted">${EN()?'Read what a teacher reported and see the month at a glance.':'อ่านรายงานที่คุณครูแจ้งมา และดูสรุปรายเดือน'}</small></div>
-      <div class="card"><div class="spread"><h3>📢 ${EN()?"Announcements":"ประกาศ"}</h3><div id="annTabs"></div></div><div id="anns"></div></div>`;
+      <div class="card lift"><div class="spread"><h3>📢 ${EN()?"Announcements":"ประกาศ"}</h3><div id="annTabs"></div></div><div id="anns"></div></div>`;
+    liftHeads(app);
     A_arrearsCard('arrDash','dash');   // its own request, after the screen is drawn — never holds the dashboard up
     /* WHO IS AT SCHOOL ON A DAY THE SCHOOL IS SHUT.
      *
@@ -18662,13 +18671,13 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
         <span><b>${esc(dnick(s))}</b>${dnSub(s)?` <small class="muted">${esc(dnSub(s))}</small>`:''}${s.paused?` <span class="pill wait" style="font-size:var(--fs-1)">${EN()?'on leave':'ลาชั่วคราว'}</span>`:''}</span>
         <b style="color:var(--bad)">${baht(s.total)}</b>
         <div style="flex-basis:100%;display:flex;flex-wrap:wrap;gap:var(--sp-1)">${s.months.map(m=>`<button class="btn sm outline" style="font-size:var(--fs-1)" onclick="FIN_set('${esc(m.month)}')">${esc(monthNameYear(m.month))} · ${kinds(m)}${m.pending>0?` · ⏳ ${EN()?'slip waiting':'รอตรวจสลิป'} ${baht(m.pending)}`:''}</button>`).join('')}</div></div>`;
-    el.innerHTML=`<div class="card"><div class="spread"><h3>📒 ${EN()?'Still owed from earlier months':'ค้างชำระจากเดือนก่อนๆ'}</h3>${dash?`<button class="btn sm outline" onclick="GO('finance')">${EN()?'Details':'รายละเอียด'}</button>`:''}</div>
+    el.innerHTML=`<div class="card lift"><div class="spread"><h3>📒 ${EN()?'Still owed from earlier months':'ค้างชำระจากเดือนก่อนๆ'}</h3>${dash?`<button class="btn sm outline" onclick="GO('finance')">${EN()?'Details':'รายละเอียด'}</button>`:''}</div>
       <small class="muted">${EN()?'Checked ':'ตรวจช่วง '}${esc(range)} · ${EN()?'not counting this month':'ไม่รวมเดือนนี้'}</small>
       <div class="spread" style="margin:var(--sp-2) 0"><span>${EN()?`${list.length} ${list.length===1?'child':'children'}`:`${list.length} คน`}</span><b style="color:var(--bad);font-size:var(--fs-3)">${baht(r.total)}</b></div>
       ${parts?`<small class="muted">${parts}</small>`:''}${r.pending>0?`<br><small class="muted">⏳ ${EN()?'of which slips waiting to be checked':'ในนี้มีสลิปรอตรวจ'} ${baht(r.pending)}</small>`:''}
       <div style="margin-top:var(--sp-2)">${rows.map(child).join('')}</div>
       ${dash&&list.length>SHOW?`<button class="btn sm outline block" style="margin-top:var(--sp-2)" onclick="GO('finance')">${EN()?`See all ${list.length}`:`ดูทั้งหมด ${list.length} คน`}</button>`:''}
-      ${dash?'':`<small class="muted" style="font-size:var(--fs-1)">${EN()?'Tap a month to open it and record the payment there.':'แตะเดือนเพื่อเปิดเดือนนั้น แล้วบันทึกรับเงินหรือยกเลิกรายการได้ตามปกติ'}</small>`}</div>`;
+      ${dash?'':`<small class="muted" style="font-size:var(--fs-1)">${EN()?'Tap a month to open it and record the payment there.':'แตะเดือนเพื่อเปิดเดือนนั้น แล้วบันทึกรับเงินหรือยกเลิกรายการได้ตามปกติ'}</small>`}</div>`; liftHeads(el);
   };
 
   /* ---- วันตัดรอบบิล — the roster cut by the day of the month each family pays on ----------------
