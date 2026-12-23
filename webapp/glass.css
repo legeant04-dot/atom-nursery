@@ -636,3 +636,15 @@ html.glassui .ops-strip .n{display:block;font-size:22px;font-weight:700;line-hei
 html.glassui .ops-strip .hot .n{color:var(--warn);}
 html.glassui .ops-strip .l{display:block;margin-top:2px;font-size:12px;color:var(--ink-3);white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis;}
+
+/* ═══ §34 หัวข้ออยู่นอกการ์ด (design .sechead) — หน้าหลักแอดมิน/ผู้สังเกตการณ์ + การเงิน ════════════
+ * liftHeads() ใน app.js ย้ายแถวหัวข้อ (.spread แรกของ .card.lift) ออกมาไว้เหนือการ์ด แล้วติด .sec-out
+ * ปุ่มด้านขวาเป็นลิงก์ตัวอักษรสีน้ำเงินแบบในแบบ · ป้าย (pill) และแท็บประกาศยังอยู่บรรทัดเดียวกัน */
+html.glassui .sec-out{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;
+  margin:18px 2px 8px!important;padding:0!important;}
+html.glassui .sec-out>h3,html.glassui .sec-out>b{margin:0!important;font-size:17px;font-weight:700;color:var(--ink);}
+html.glassui .sec-out>h3 small{font-size:13px;font-weight:500;}
+html.glassui .sec-out>.btn{background:none!important;border:0!important;box-shadow:none!important;padding:2px 0!important;
+  min-height:0;color:var(--blue);font-size:14px;font-weight:600;white-space:nowrap;flex:none;}
+html.glassui .sec-out>b[style*="--blue"]{font-size:17px;}
+html.glassui .card.lifted{margin-top:0;}
