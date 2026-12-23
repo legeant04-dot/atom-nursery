@@ -652,7 +652,7 @@ a.btn.block{display:block;}
 
 .att{display:flex;gap:var(--sp-2);align-items:center;font-size:var(--fs-1);padding:var(--sp-1) 0;}
 .dot-s{width:9px;height:9px;border-radius:50%;display:inline-block;}
-.dot-in{background:var(--ok-2);} .dot-out{background:var(--ink-3);} .dot-leave{background:var(--warn-2);} .dot-absent{background:var(--bad-2);}
+.dot-in{background:var(--ok-2);} .dot-out{background:transparent;box-shadow:inset 0 0 0 2px var(--ink-3);} .dot-leave{background:var(--warn-2);} .dot-absent{background:var(--bad-2);}
 
 .micbtn{background:var(--surface);border:1px solid var(--blue);color:var(--blue);border-radius:8px;padding:var(--sp-2) var(--sp-3);cursor:pointer;font-family:inherit;font-size:var(--fs-1);}
 .micbtn.rec{background:var(--bad-2);color:var(--on-accent);border-color:var(--bad-2);}
@@ -1277,3 +1277,6 @@ input::placeholder,textarea::placeholder{color:var(--ink-3);}
 /* Markup that exists only for the new look (glass.css shows it under html.glassui). Hidden here, so
  * the current look is unchanged pixel for pixel while the NewUI switch is off. */
 .nu-only{display:none;}
+/* สมุดรายงานประจำวัน — คำอธิบายสีจุด (ผอ. 2026-12-23) · "กลับบ้านแล้ว" เป็นวงโปร่ง ไม่ให้ดูเหมือนสีดำ/ขาด */
+.att-leg{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);margin:var(--sp-2) 2px var(--sp-1);font-size:var(--fs-1);color:var(--ink-3);}
+.att-leg span{display:inline-flex;align-items:center;gap:var(--sp-1);}

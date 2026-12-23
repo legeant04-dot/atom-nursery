@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.542'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.543'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -19322,7 +19322,12 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
           <div class="kpi pink" style="cursor:default"><span class="kic">⛔</span><b class="kn" style="color:${T.absent?'var(--bad)':'var(--ok)'}">${T.absent}</b><span class="kl">${EN()?'Absent':'ขาด'}</span></div></div>`;
     app.innerHTML=`<div class="dash-h"><h2 class="page">📋 ${esc(t('daily.title'))}</h2><span class="dash-date">${esc(r.date)}</span></div>
       ${summary}
-      ${r.classes.map(c=>`<div class="card"><div class="spread"><b>${esc(c.className)}</b><span class="muted">${esc(t('lbl.present'))} ${c.in}·${esc(t('lbl.onleave'))} ${c.leave}·${esc(t('lbl.absent'))} ${c.absent}/${c.total}</span></div>
+      ${/* ONE MEANING OF "มา" ON THE WHOLE SCREEN (ผอ. 2026-12-23). The summary counted IN+OUT and each
+           class counted IN only, so at 20:51 the top said มา 38 and every class said มา 0 — every child
+           had simply gone home. A class now counts everyone who came, with how many have gone home
+           beside it, and the dots say what they mean. */
+        _closed?'':`<div class="att-leg"><span><i class="dot-s dot-in"></i>${EN()?'At school':'อยู่ที่โรงเรียน'}</span><span><i class="dot-s dot-out"></i>${EN()?'Gone home':'กลับบ้านแล้ว'}</span><span><i class="dot-s dot-leave"></i>${EN()?'On leave':'ลา'}</span><span><i class="dot-s dot-absent"></i>${EN()?'Absent':'ขาด'}</span></div>`}
+      ${r.classes.map(c=>`<div class="card"><div class="spread"><b>${esc(c.className)}</b><span class="muted">${esc(t('lbl.present'))} ${c.in+c.out}${c.out?` (${EN()?'home':'กลับแล้ว'} ${c.out})`:''}·${esc(t('lbl.onleave'))} ${c.leave}·${esc(t('lbl.absent'))} ${c.absent}/${c.total}</span></div>
         <div>${c.students.map(s=>`<span class="att" style="display:inline-flex;margin-right:var(--sp-3)"><span class="dot-s ${dot(s.status)}"></span>${esc(dnick(s))}${s.status==='LEAVE'?' ('+esc(t('lbl.onleave'))+')':s.status==='ABSENT'?' ('+esc(t('lbl.absent'))+')':''}</span>`).join('')}</div></div>`).join('')}
       <div class="card"><h3>⏰ ${esc(t('daily.lateStaff'))}</h3>${r.lateStaff.length?r.lateStaff.map(s=>`<div class="list-item"><span><b>${esc(dnick(s))}</b>${dnSub(s)?` <small class="muted">${esc(dnSub(s))}</small>`:""}</span><span class="pill bad">${esc(t('lbl.late'))} ${s.late} ${esc(t('lbl.min'))}</span></div>`).join(''):`${empty('done', EN()?'No one was late':'ไม่มีใครมาสาย')}`}</div>
       <div class="card" style="background:var(--warn-bg);border-color:var(--warn-line)"><h3>🚨 ${esc(t('daily.absenceAlert'))}</h3>
