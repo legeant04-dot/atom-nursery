@@ -156,7 +156,9 @@ console.log('\n6) one screen, one answer to "does anybody owe us money?"');
     /ค่าเทอมครบ · ยังค้างอื่นๆ/.test(app));
   ok_('...and a slip already sent does not hold the tick back', /othReal=Math\.max\(0,othOpen-othPend\)/.test(app));
   ok_('...the amount and the pill can no longer disagree',
-    app.indexOf('const stillOwed = tuiReal + othReal;') < app.indexOf('const pill = pending>0'));
+    app.indexOf('const stillOwed = tuiReal + othReal;') < app.indexOf('const st = pending>0') &&
+    // (since 2026-12-23 the status is decided once in st, and BOTH the pill and the new-look row read it)
+    app.indexOf('const st = pending>0') < app.indexOf("const pill = st==='wait'"));
 }
 
 console.log('\n' + (fail ? 'FAILED ' : 'PASSED ') + pass + ' passed, ' + fail + ' failed\n');

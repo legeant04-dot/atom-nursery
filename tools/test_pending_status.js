@@ -46,12 +46,12 @@ const esc = s => String(s == null ? '' : s);
 const TH_MON = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 const ddmmyyyy = v => { const d = new Date(v); if (isNaN(d)) return String(v || '');
   return ('0' + d.getDate()).slice(-2) + ' ' + TH_MON[d.getMonth()] + ' ' + (d.getFullYear() + 543); };
-const row = new Function('EN', 'baht', 'esc', 't', 'dnick', 'dnSub', 'planLabel', 'prepaySpan', 'monthNameYear', 'ddmmyyyy', `
+const row = new Function('EN', 'baht', 'esc', 't', 'dnick', 'dnSub', 'planLabel', 'prepaySpan', 'monthNameYear', 'ddmmyyyy', 'thInitial', `
   ${fnSrc('finStudentRow', '\n  SCREENS.Admin.finance')}
   return finStudentRow;`)(
   () => false, baht, esc,
   k => ({ 's.paid': 'ชำระแล้ว', 's.unpaid': 'ค้างชำระ', 'fin.noBill': 'ยังไม่ออกบิล' }[k] || k),
-  s => s.nick, () => '', () => 'รายเดือน', () => '', m => m, ddmmyyyy
+  s => s.nick, () => '', () => 'รายเดือน', () => '', m => m, ddmmyyyy, x => String(x || '').charAt(0)
 );
 
 const base = { studentId: 'STD-1', nick: 'x', plan: 'p', status: 'UNPAID' };

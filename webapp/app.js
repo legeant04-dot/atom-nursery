@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.539'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.540'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -304,6 +304,9 @@
   const nick = o => o ? (LANG()==='en' ? (o.NicknameEN||o.Nickname||'') : (o.Nickname||o.NicknameEN||'')) : '';
   // full name + nickname, for plain-text spots (<option>, chips, headings) where a pill can't be used
   const nmn = o => { const n=nm(o), k=nick(o); return k ? `${n} (${k})` : n; };
+  // the letter in a round avatar: a leading Thai vowel (เ แ โ ใ ไ) is skipped and the tone/vowel marks
+  // only a TONE mark is kept — เลอา → ล, บีม → บ, ก้อย → ก้ (as in the design)
+  const thInitial = t => { const m=String(t||'').trim().replace(/^[\u0E40-\u0E44]/,'').match(/^.[\u0E48-\u0E4B]?/); return m?m[0]:'?'; };
   // the same as an inline pill, for list rows
   const nickPill = o => nick(o) ? ` <span class="pill info">${esc(nick(o))}</span>` : '';
   const dn = o => o ? (LANG()==='en' ? (o.nameEN||o.name||'') : (o.name||o.nameEN||'')) : '';
@@ -13313,7 +13316,7 @@
      * ใช้รายชื่อ ลำดับ และ A_viewAsStaff/A_viewAsParent ชุดเดียวกับหน้าตาเดิม — ต่างกันแค่วิธีเลือก
      * ค้นได้จากชื่อ ชื่อเล่นลูก และเบอร์โทร (เบอร์ใช้ค้นเท่านั้น ไม่แสดงบนแถว) */
     if(document.documentElement.classList.contains('glassui')){
-      const ini=t=>{ const m=String(t||'').trim().replace(/^[\u0E40-\u0E44]/,'').match(/^.[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]*/); return m?m[0]:'?'; };
+      const ini=thInitial;
       const qOf=(...a)=>esc(a.filter(Boolean).join(' ').toLowerCase());
       const POS={Leader:EN()?'Head teacher':'หัวหน้าครู',Officer:EN()?'Officer':'เจ้าหน้าที่',Assistant:EN()?'Assistant':'ผู้ช่วยครู',Staff:EN()?'Teacher':'คุณครู'};
       const kidsOf=p=>(window._PKIDS||{})[p.ParentID]||[];
@@ -18464,16 +18467,25 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
      * It is also the only one of the three the ADMIN can act on: a slip in the queue is work on this
      * screen, where ค้างชำระ is a phone call to a parent and ชำระแล้ว is nothing at all. So it takes
      * the pill, and anything genuinely still owed is stated underneath rather than merged into it. */
-    const pill = pending>0
+    /* ONE DECISION, TWO DRAWINGS (2026-12-23): the old look's pill and the new look's row both read `st`,
+     * so the order below — waiting first, "other charges" never called paid — cannot drift between them. */
+    const st = pending>0 ? 'wait'
+      : s.prepaid && tuiOpen<=0 && stillOwed<=0 ? 'prepaid'
+      : (s.paid || s.prepaid) && stillOwed>0 ? 'other'
+      : s.paid ? 'paid'
+      : s.partial ? 'partial'
+      : s.status==='NO_BILL' && stillOwed>0 ? 'owed'
+      : s.status==='NO_BILL' ? 'nobill'
+      : 'owed';
+    const pill = st==='wait'
         ? `<span class="pill wait">🕐 ${EN()?`awaiting your check ${baht(pending)}`:`รอตรวจสอบ ${baht(pending)}`}</span>`
-      : s.prepaid && tuiOpen<=0 && stillOwed<=0
+      : st==='prepaid'
         ? `<span class="pill ok">💰 ${EN()?'paid in advance':'ชำระล่วงหน้าแล้ว'}</span>`
-      : (s.paid || s.prepaid) && stillOwed>0
+      : st==='other'
         ? `<span class="pill wait">${EN()?'tuition paid · other charges due':'ค่าเทอมครบ · ยังค้างอื่นๆ'}</span>`
-      : s.paid ? `<span class="pill ok">${esc(t('s.paid'))}</span>`
-      : s.partial ? `<span class="pill wait">${EN()?'partial':'บางส่วน'} ${baht(s.collected)}</span>`
-      : s.status==='NO_BILL' && stillOwed>0 ? `<span class="pill bad">${esc(t('s.unpaid'))}</span>`
-      : s.status==='NO_BILL' ? `<span class="pill info">${esc(t('fin.noBill'))}</span>`
+      : st==='paid' ? `<span class="pill ok">${esc(t('s.paid'))}</span>`
+      : st==='partial' ? `<span class="pill wait">${EN()?'partial':'บางส่วน'} ${baht(s.collected)}</span>`
+      : st==='nobill' ? `<span class="pill info">${esc(t('fin.noBill'))}</span>`
       : `<span class="pill bad">${esc(t('s.unpaid'))}</span>`;
     // what the waiting is FOR, and what is still genuinely owed on top of it — one line each, so
     // "รอตรวจสอบ 100" never has to stand for both
@@ -18499,7 +18511,24 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
       : s.pauseScheduled
       ? `<br><small style="color:var(--warn);font-weight:400">📅 ${EN()?`temporary leave from ${esc(ddmmyyyy(s.pauseFrom))}${s.pauseTo?` to ${esc(ddmmyyyy(s.pauseTo))}`:''} — still here until then`:`จะลาชั่วคราว ${esc(ddmmyyyy(s.pauseFrom))}${s.pauseTo?` – ${esc(ddmmyyyy(s.pauseTo))}`:''} · ยังมาเรียนอยู่`}</small>`
       : '';
-    return `<div class="list-item" style="cursor:pointer${s.paused?';opacity:.75':''}" onclick="A_finStudent('${s.studentId}')">
+    /* 🆕 หน้าตาใหม่ (design a-fin "รายคน"): วงกลมอักษร · ชื่อเล่น + ป้ายเดียว · บรรทัดรองบอกยอดและเหตุผลของป้าย
+     * ตัวเลขทุกตัวคือตัวแปรชุดเดียวกับแถวเดิมข้างล่าง ยังไม่มีวันที่ (ผอ. 2026-12-23: ไม่ใส่วันที่ก่อน) */
+    const NU={ wait:['wait',EN()?'Slip to check':'รอตรวจสลิป'], prepaid:['ok',EN()?'Paid in advance':'ชำระล่วงหน้าแล้ว'],
+      other:['wait',EN()?'Tuition paid · other due':'ค่าเทอมครบ · ยังค้างอื่นๆ'], paid:['ok',EN()?'Paid in full':'ชำระครบแล้ว'],
+      partial:['wait',EN()?'Part paid':'ชำระบางส่วน'], owed:['bad',EN()?'Unpaid':'ค้างชำระ'], nobill:['info',EN()?'No bill yet':'ยังไม่ออกบิล'] }[st];
+    const nuSub = st==='wait' ? [(EN()?'slip sent ':'แนบสลิปแล้ว ')+baht(pending), stillOwed>0?(EN()?'still due ':'ยังค้าง ')+baht(stillOwed):'']
+      : st==='prepaid' ? [prepaySpan(s.prepay)]
+      : st==='other' ? [(EN()?'other charges due ':'ค้างอื่นๆ (ไม่ใช่ค่าเทอม) ')+baht(othReal)]
+      : st==='paid' ? [baht(s.collected||tuiOpen+othOpen), EN()?'confirmed':'ยืนยันแล้ว']
+      : st==='partial' ? [(EN()?'received ':'รับแล้ว ')+baht(s.collected), (EN()?'due ':'คงค้าง ')+baht(stillOwed)]
+      : st==='nobill' ? [planLabel(s.plan)]
+      : [(EN()?'due ':'คงค้าง ')+baht(stillOwed||tuiOpen+othOpen)];
+    if(s.paused) nuSub.push(EN()?'on temporary leave':'ลาชั่วคราว'); else if(s.pauseScheduled) nuSub.push((EN()?'leave from ':'จะลาชั่วคราว ')+ddmmyyyy(s.pauseFrom));
+    const nuRow = `<button type="button" class="nu-only fin-row${s.paused?' fin-paused':''}" onclick="A_finStudent('${s.studentId}')">
+      <span class="fr-av">${esc(thInitial(dnick(s)))}</span>
+      <span class="fr-tx"><span class="fr-top"><b>${esc(dnick(s))}</b><span class="pill ${NU[0]}">${esc(NU[1])}</span></span>
+        <small>${esc(nuSub.filter(Boolean).join(' · '))}</small></span><span class="nu-chev">›</span></button>`;
+    return nuRow + `<div class="list-item fin-old" style="cursor:pointer${s.paused?';opacity:.75':''}" onclick="A_finStudent('${s.studentId}')">
       <span><b>${esc(dnick(s))}</b><br><small class="muted" style="font-weight:400">${dnSub(s)?esc(dnSub(s))+" · ":""}${esc(planLabel(s.plan))}</small>${sub}${pausedTag}</span>
       <span style="text-align:right">${amount} ${pill}${otherPill} <span class="muted">›</span></span></div>`;
   }
@@ -18525,7 +18554,10 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
         ${_all>0?`<div class="fh-sub">🏫 ${baht(_t)} · ⏰ ${baht(_o)}${_c?` · ➕ ${baht(_c)}`:''}</div>`:''}</div>`; };
     const stat=(cls,n,l,sub)=>`<div class="stat ${cls}"><div class="n">${n}</div><div class="l">${esc(l)}${sub?`<br><span style="opacity:.85;font-size:var(--fs-1)">${sub}</span>`:''}</div></div>`;
     // income tab: tuition/OT/charges collection per student
-    const inTab=`<div class="card"><div class="spread"><h3>👶 ${esc(t('fin.tuition'))}</h3><span class="pill ${f.studentsPaid>=f.studentsTotal?'ok':'wait'}">${f.studentsPaid}/${f.studentsTotal} ${esc(t('fin.paid'))}</span></div>
+    const _pct=f.studentsTotal?Math.round(100*f.studentsPaid/f.studentsTotal):0;
+    const inTab=`<div class="nu-only card fin-prog"><div class="spread"><span><b>${EN()?'Tuition':'ค่าเทอมนักเรียน'}</b><small>${EN()?`${f.studentsPaid} of ${f.studentsTotal} paid`:`ชำระแล้ว ${f.studentsPaid} จาก ${f.studentsTotal} คน`}</small></span><b class="fp-pct">${_pct}%</b></div><div class="fp-bar"><i style="width:${_pct}%"></i></div></div>
+      <h3 class="nu-only p-sec">${EN()?'By child · A–Z':'รายคน เรียงตามชื่อ'}</h3>
+      <div class="card fin-in"><div class="spread fin-old"><h3>👶 ${esc(t('fin.tuition'))}</h3><span class="pill ${f.studentsPaid>=f.studentsTotal?'ok':'wait'}">${f.studentsPaid}/${f.studentsTotal} ${esc(t('fin.paid'))}</span></div>
         ${sortBy(f.students,dnick).sort((a,b)=>(a.paused?1:0)-(b.paused?1:0)).map(s=>finStudentRow(s)).join('')}
         <!-- collectedAll counts each kind once; tuitionCollected+otCollected counted the OT twice -->
         <div class="spread" style="margin-top:var(--sp-2)"><b>${esc(t('fin.collected'))}</b><b style="color:var(--ok)">${baht(f.collectedAll!=null?f.collectedAll:(f.tuitionCollected+f.otCollected))}</b></div>
