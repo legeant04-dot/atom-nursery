@@ -622,3 +622,17 @@ html.glassui .fin-row .fr-top b{font-size:15px;}
 html.glassui .fin-row .fr-top .pill{font-size:11.5px;padding:2px 8px;}
 html.glassui .fin-row small{display:block;margin-top:2px;font-size:12.5px;color:var(--ink-3);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+/* ═══ §33 ดำเนินการ — แถบนับงานด้านบน (design glass-admin-pilot "2 · ดำเนินการ") ═══════════════════
+ * 4 ช่อง: ใบลา · OT ครู · ขอลงเวลา · ย้ายชั้น — แตะแล้วไปหน้าที่อนุมัติเรื่องนั้น
+ * ตัวเลขมาจาก opsPending ตัวเดียวกับป้ายแดงมุมปุ่ม · ช่องที่มีงานรอ (.hot) เป็นสีส้ม */
+html.glassui .ops-strip{display:flex;margin:0 0 12px;background:var(--surface);border:1px solid var(--line);
+  border-radius:16px;overflow:hidden;}
+html.glassui .ops-strip>button{flex:1;min-width:0;margin:0;padding:12px 4px;position:relative;text-align:center;
+  background:transparent;border:0;border-radius:0;color:var(--ink);font:inherit;cursor:pointer;}
+html.glassui .ops-strip>button+button:before{content:"";position:absolute;left:0;top:11px;bottom:11px;width:1px;background:var(--line);}
+html.glassui .ops-strip>button:active,html.glassui .ops-strip>button:hover{background:var(--blue-bg);}
+html.glassui .ops-strip .n{display:block;font-size:22px;font-weight:700;line-height:1.15;color:var(--ink-3);}
+html.glassui .ops-strip .hot .n{color:var(--warn);}
+html.glassui .ops-strip .l{display:block;margin-top:2px;font-size:12px;color:var(--ink-3);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;}
