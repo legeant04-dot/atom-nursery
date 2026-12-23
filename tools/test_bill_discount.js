@@ -145,7 +145,7 @@ console.log('\n4) หน้าจอ — ผู้ปกครองต้อง
    * ไปถึง 🏷️ ได้ไม่เกิน 200 ตัวอักษร ซึ่งพังทันทีที่ค่า style ยาวขึ้น ทั้งที่ความปลอดภัยไม่ได้เปลี่ยน
    * สิ่งที่ต้องจริงคือ: กิ่งของส่วนลด **ไม่มีช่องติ๊ก** ไม่ใช่ว่ามันสั้นแค่ไหน */
   {
-    const a = app.indexOf('? `<div class="field"'), b = app.indexOf(': `<label class="field"');
+    const a = app.indexOf('? `<div class="field'), b = app.indexOf(': `<label class="field');   // prefix: the new look adds a class (2026-12-21)
     const disc = a > -1 && b > a ? app.slice(a, b) : '';
     ok_('🔴 ...แต่ติ๊กไม่ได้ (ไม่มี checkbox) — กันไม่ให้ใช้ส่วนลดซ้ำกับรายการที่ไม่ได้ถูกหัก',
       disc.indexOf('🏷️') > -1 && disc.indexOf('type="checkbox"') === -1);

@@ -1,0 +1,564 @@
+/* glass.css — หน้าตาใหม่: ธีม AllPay + iOS 18 (ผอ. อนุมัติ 30 ต.ค.) + ชั้น Liquid Glass ทับแอปจริง
+ * โหลดทุกครั้งแต่ไม่มีผลอะไรเลยจนกว่า <html> จะมี class="glassui" (สวิตช์ NewUI · index.html ตัดสินก่อนวาดหน้าแรก)
+ * ทุกกฎอยู่ใต้ html.glassui → ปุ่มในแผงทดสอบปิด/เปิดเพื่อเทียบกับหน้าตาปัจจุบันได้ทันที
+ * หลักเดียวกับ design/glass.css: กระจกเฉพาะส่วนควบคุม (แถบบน · แท็บล่าง · แผ่นล่าง · ปุ่มรอง)
+ * การ์ดเนื้อหาและตัวเลขเงินทึบเสมอ · Safari/iOS ไม่มี refraction → ใช้เบลออย่างเดียว
+ * โหมดลดความโปร่งใส/เพิ่มคอนทราสต์/forced-colors → ทึบทั้งหมด */
+
+/* ── 1 · สี: ชี้ตัวแปรเดิมของแอปไปที่ค่าของ AllPay (ไม่ได้เพิ่มชื่อสีใหม่) ───────────── */
+html.glassui{
+  --surface:#ffffff; --surface-2:#f2f5fc; --surface-3:#e9eefa;
+  --line:#e8edf7; --line-strong:#dbe3f3;
+  --ink:#141b34; --ink-2:#3a4567; --ink-3:#5c6478;
+  /* 21 ธ.ค.: สีตัวอักษรเข้มขึ้นหนึ่งขั้น — บนการ์ดกระจกที่โปร่ง 78% สีเดิม (#677085 · #d12b55 · #0d8059) เหลือ 3.9–4.2 ตรงจุดที่พื้นเข้มสุด
+     ตกเกณฑ์ 4.5 · ค่าใหม่วัดได้ ≥ 4.88 ที่จุดเดียวกัน (ปุ่มใช้สีไล่เฉดคงที่ของตัวเอง ไม่กระทบ) */
+  --blue:#1f56d6; --blue-d:#1b4ad0; --blue-bg:#eaf0ff; --blue-line:#d4e0ff;
+  --ok:#0b7350; --ok-bg:#e6f8f1; --ok-line:#bde9d7;
+  --bad:#c4234c; --bad-bg:#fdeaf0; --bad-line:#f7c2d2;
+  --warn:#8f5104; --warn-bg:#fff3e3; --warn-line:#ffdcb0;
+  --radius:18px; --radius-sm:12px; --radius-lg:26px;
+  --ring:0 0 0 3px rgba(37,99,240,.28);
+  --sh-sm:0 1px 2px rgba(16,24,40,.05);
+  --sh-md:0 10px 28px rgba(37,99,240,.12), 0 2px 6px rgba(16,24,40,.06);
+  --sh-lg:0 18px 48px rgba(16,24,40,.20);
+
+  /* 21 ธ.ค. — "Glass ต้องเห็นชัด": พื้นหลังมีสีจริงจัง (ฟ้า · ฟ้าอ่อน · พีช · มิ้นต์) ให้กระจกมีอะไรให้เห็นผ่าน
+     ไล่เฉดนุ่มอยู่แล้ว การ์ดจึงโปร่งได้โดยไม่ต้องเบลอ (ไม่เปลือง GPU บนมือถือราคาถูก) — เบลอจริงเฉพาะแถบบน/ล่าง/แผ่นล่าง
+     ที่มีเนื้อหาเลื่อนผ่านข้างใต้ */
+  --mesh:
+    radial-gradient(70% 42% at 0% 0%, rgba(59,123,255,.45) 0%, rgba(59,123,255,0) 70%),
+    radial-gradient(60% 38% at 100% 12%, rgba(96,200,255,.48) 0%, rgba(96,200,255,0) 70%),
+    radial-gradient(65% 40% at 0% 58%, rgba(255,170,140,.34) 0%, rgba(255,170,140,0) 70%),
+    radial-gradient(60% 40% at 100% 78%, rgba(120,226,196,.34) 0%, rgba(120,226,196,0) 70%),
+    radial-gradient(70% 40% at 40% 105%, rgba(150,130,255,.28) 0%, rgba(150,130,255,0) 70%),
+    linear-gradient(180deg,#e6eefc 0%,#eef2fb 100%);
+  --g-card:rgba(255,255,255,.93); /* ไม่มีเบลอ = ทึบเกือบเต็ม (เครื่องเก่า / ขอทึบ) */
+  --g-card-hi:linear-gradient(180deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,0) 42%);
+  --g-bar:rgba(255,255,255,.94); --g-sheet:rgba(255,255,255,.98); --g-chip:rgba(255,255,255,.92);
+  --g-blur:none; --g-blur-sheet:none;
+  --g-rim:inset 0 1px 0 rgba(255,255,255,.95), inset 0 0 0 1px rgba(255,255,255,.70);
+  --g-lift:0 10px 28px rgba(37,99,240,.10), 0 2px 6px rgba(16,24,40,.05);
+  --g-line:rgba(20,27,52,.08);
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  html.glassui:not(.lite){
+    --g-bar:rgba(255,255,255,.52); --g-sheet:rgba(255,255,255,.74); --g-chip:rgba(255,255,255,.55);
+    --g-card:rgba(255,255,255,.78);
+    --g-blur:blur(20px) saturate(190%); --g-blur-sheet:blur(28px) saturate(180%);
+  }
+}
+
+/* ── 2 · พื้นหลัง: กระจกต้องมีอะไรอยู่ข้างหลัง ─────────────────────────────── */
+html.glassui body{background:#eaf0fc;padding-bottom:104px;}
+/* แถบบนเป็น sticky แต่ styles.css ตั้ง html,body{overflow-x:hidden} → body กลายเป็นกล่องเลื่อนของตัวเอง sticky จึงไม่ติด
+   (แถบบนเลื่อนหายไปกับหน้า — กระจกไม่มีอะไรลอดผ่าน) · clip ตัดส่วนล้นข้างเหมือนเดิมแต่ไม่สร้างกล่องเลื่อน
+   เบราว์เซอร์เก่าที่ไม่รู้จัก clip ยังได้ hidden เดิม */
+@supports (overflow-x:clip){ html.glassui,html.glassui body{overflow-x:clip;} }
+/* iOS ไม่รองรับ background-attachment:fixed — วางสีพื้นเป็นชั้นตรึงจอแยก เลื่อนหน้าแล้วสีอยู่กับที่เหมือน iOS จริง */
+html.glassui body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--mesh);pointer-events:none;}
+
+/* ── 3 · แถบบน: ติดหัวจอ เป็นกระจก ───────────────────────────────────── */
+html.glassui .topbar{background:var(--g-bar);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);
+  border-bottom:0;box-shadow:inset 0 -1px 0 var(--g-line), 0 6px 18px rgba(16,24,40,.05);}
+html.glassui .brand-name{color:var(--blue-d);}
+html.glassui .langtoggle,html.glassui .bell,html.glassui .btn-ghost{background:var(--g-chip);border:0;border-radius:999px;
+  box-shadow:var(--g-rim), 0 2px 8px rgba(16,24,40,.08);}
+html.glassui .avatar{background:linear-gradient(160deg,#3b7bff,#2563f0);box-shadow:0 0 0 2px #fff, 0 4px 12px rgba(37,99,240,.3);}
+
+/* ── 4 · แท็บล่าง: แคปซูลลอย ───────────────────────────────────────── */
+html.glassui .bottomnav{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));border:0;border-radius:30px;padding:6px 4px;
+  background:var(--g-bar);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);
+  box-shadow:var(--g-rim), 0 12px 30px rgba(16,24,40,.16);}
+html.glassui .bottomnav button{border-radius:22px;color:#4f5873;}
+html.glassui .bottomnav button .lb{font-size:12px;}
+html.glassui .bottomnav button.active{background:rgba(37,99,240,.12);color:var(--blue-d);}
+html.glassui .bottomnav button.active .ic{background:linear-gradient(180deg,#3b7bff,#2563f0);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45), 0 4px 10px rgba(37,99,240,.3);}
+
+/* ── 5 · การ์ดเนื้อหา: ทึบ อ่านง่าย มีขอบแสงแทนเส้นเทา ───────────────────────── */
+/* 21 ธ.ค.: การ์ดเป็นกระจกฝ้า — โปร่ง 78% เห็นสีพื้นทะลุ + แสงสะท้อนขอบบน (--g-card-hi) + ขอบแสงขาว */
+html.glassui .card{background:var(--g-card-hi),var(--g-card);border:0;border-radius:var(--radius);box-shadow:var(--g-rim), var(--g-lift);}
+html.glassui details.card,html.glassui .list-item{border-color:var(--g-line);}
+html.glassui h2.page{color:var(--ink);font-size:24px;letter-spacing:-.02em;}
+
+/* ── 6 · ปุ่ม: หลักเป็นสีแบรนด์ไล่เฉด · รองเป็นกระจก ─────────────────────── */
+html.glassui .btn{border-radius:12px;background:linear-gradient(180deg,#3b7bff,#2563f0);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35), 0 8px 18px rgba(37,99,240,.24);}
+html.glassui .btn.green{background:linear-gradient(180deg,#14a172,#0d8059);box-shadow:inset 0 1px 0 rgba(255,255,255,.3), 0 8px 18px rgba(13,128,89,.22);}
+html.glassui .btn.pink{background:linear-gradient(180deg,#e2416b,#d12b55);box-shadow:inset 0 1px 0 rgba(255,255,255,.3), 0 8px 18px rgba(209,43,85,.22);}
+html.glassui .btn.outline,html.glassui .btn.ghost{background:var(--g-chip);color:var(--blue-d);border:0;
+  box-shadow:var(--g-rim), 0 3px 10px rgba(16,24,40,.08);}
+
+/* ── 7 · ตัวเลือกแบบแบ่งช่อง ─────────────────────────────────────────── */
+/* 21 ธ.ค.: แบบ iOS — รางสีเทาแถวเดียว · ปุ่มที่เลือกเป็นแคปซูลขาวตัวน้ำเงิน · ยาวเกินจอปัดซ้าย-ขวาได้
+   (เดิมห่อลงบรรทัดใหม่ — แท็บ "รออนุมัติ" หล่นไปอยู่บรรทัดสองเหมือนเป็นคนละเรื่อง) */
+html.glassui .seg:not(:has(input)):not(:has(select)):not(:has(.btn)){flex-wrap:nowrap!important;gap:2px;padding:3px;border-radius:14px;background:rgba(20,27,52,.07);
+  overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+html.glassui .seg:not(:has(input)):not(:has(select)):not(:has(.btn))::-webkit-scrollbar{display:none;}
+html.glassui .seg:not(:has(input)):not(:has(select)):not(:has(.btn))>button{flex:1 0 auto;white-space:nowrap;background:transparent;border:0;border-radius:11px;padding:8px 12px;
+  color:var(--ink-2);font-weight:600;box-shadow:none;}
+html.glassui .seg:not(:has(input)):not(:has(select)):not(:has(.btn))>button:hover{border-color:transparent;color:var(--blue-d);}
+html.glassui .seg:not(:has(input)):not(:has(select)):not(:has(.btn))>button.active{background:#fff;color:var(--blue-d);border-color:transparent;
+  box-shadow:0 1px 2px rgba(16,24,40,.10), 0 3px 10px rgba(16,24,40,.08);}
+
+/* ── 8 · ช่องกรอก ──────────────────────────────────────────────────── */
+html.glassui input:not([type=checkbox]):not([type=radio]):not([type=range]),html.glassui select,html.glassui textarea{
+  border-radius:12px;border-color:rgba(20,27,52,.12);background:#fff;}
+
+/* ── 9 · แผ่นล่าง (ป๊อปอัปทั้งหมดของแอปเป็น .modal .sheet อยู่แล้ว) ─────────── */
+html.glassui .modal{background:rgba(20,27,52,.30);}
+html.glassui .modal .sheet{background:var(--g-sheet);-webkit-backdrop-filter:var(--g-blur-sheet);backdrop-filter:var(--g-blur-sheet);
+  border-radius:28px 28px 0 0;box-shadow:var(--g-rim), 0 -12px 36px rgba(16,24,40,.22);padding-top:22px;position:relative;}
+html.glassui .modal .sheet::before{content:"";position:absolute;top:8px;left:50%;width:38px;height:5px;margin-left:-19px;
+  border-radius:9px;background:rgba(20,27,52,.18);}
+html.glassui .modal .sheet .card{box-shadow:var(--g-rim), 0 3px 10px rgba(16,24,40,.06);}
+
+/* ── 10 · ป้าย ─────────────────────────────────────────────────────── */
+html.glassui .pill{border-radius:999px;}
+
+/* ── 11 · โหมดมืด: กระจกควัน ─────────────────────────────────────────── */
+html.glassui[data-theme="dark"]{
+  --surface:#182033; --surface-2:#1c2539; --surface-3:#273149;
+  --line:#2a3550; --line-strong:#34405e;
+  --ink:#eef2fb; --ink-2:#c9d2e6; --ink-3:#a3aec6;
+  --blue:#8fb3ff; --blue-d:#a9c4ff; /* ข้อความสีน้ำเงินบนพื้นมืด (แอปใช้ var(--blue) เป็นสีตัวอักษรหลายร้อยจุด) — ปุ่มใช้สีคงที่แทน */ --blue-bg:rgba(91,140,255,.16); --blue-line:#34539c;
+  --ok:#6fdcaf; --ok-bg:rgba(13,128,89,.22); --ok-line:#1f6b52;
+  --bad:#ff9db5; --bad-bg:rgba(209,43,85,.22); --bad-line:#7a2840;
+  --warn:#ffc27a; --warn-bg:rgba(162,92,5,.24); --warn-line:#6b4513;
+  --mesh:
+    radial-gradient(70% 42% at 0% 0%, rgba(59,123,255,.42) 0%, rgba(59,123,255,0) 70%),
+    radial-gradient(60% 38% at 100% 14%, rgba(124,96,255,.34) 0%, rgba(124,96,255,0) 70%),
+    radial-gradient(65% 40% at 0% 62%, rgba(32,170,200,.26) 0%, rgba(32,170,200,0) 70%),
+    radial-gradient(60% 40% at 100% 85%, rgba(209,43,120,.22) 0%, rgba(209,43,120,0) 70%),
+    linear-gradient(180deg,#0c1120 0%,#111829 100%);
+  --g-card:rgba(24,32,51,.95); --g-card-hi:linear-gradient(180deg,rgba(255,255,255,.07) 0%,rgba(255,255,255,0) 40%);
+  --g-bar:rgba(24,32,51,.94); --g-sheet:rgba(24,32,51,.98); --g-chip:rgba(39,49,73,.92);
+  --g-rim:inset 0 1px 0 rgba(255,255,255,.12), inset 0 0 0 1px rgba(255,255,255,.06);
+  --g-lift:0 10px 28px rgba(0,0,0,.35);
+  --g-line:rgba(255,255,255,.08);
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  html.glassui[data-theme="dark"]:not(.lite){--g-bar:rgba(24,32,51,.56); --g-sheet:rgba(24,32,51,.78); --g-chip:rgba(39,49,73,.60); --g-card:rgba(24,32,51,.74);}
+}
+html.glassui[data-theme="dark"] body{background:#0e1322;}
+html.glassui[data-theme="dark"] input:not([type=checkbox]):not([type=radio]):not([type=range]),
+html.glassui[data-theme="dark"] select,html.glassui[data-theme="dark"] textarea{background:#182033;}
+html.glassui[data-theme="dark"] .seg:not(:has(input)):not(:has(select)):not(:has(.btn)){background:rgba(255,255,255,.07);}
+html.glassui[data-theme="dark"] .seg:not(:has(input)):not(:has(select)):not(:has(.btn))>button{background:transparent;color:var(--ink-2);}
+html.glassui[data-theme="dark"] .seg:not(:has(input)):not(:has(select)):not(:has(.btn))>button.active{background:#34405e;color:#fff;}
+html.glassui[data-theme="dark"] .bottomnav button{color:#aab4cc;}
+html.glassui[data-theme="dark"] .bottomnav button.active{background:rgba(91,140,255,.22);color:#cfe0ff;}
+html.glassui[data-theme="dark"] .modal .sheet::before{background:rgba(255,255,255,.22);}
+html.glassui[data-theme="dark"] .avatar{box-shadow:0 0 0 2px #182033, 0 4px 12px rgba(0,0,0,.4);}
+
+/* ── 12 · การเข้าถึง: ทึบทั้งหมดเมื่อผู้ใช้ขอ ──────────────────────────────── */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more){
+  html.glassui{--g-bar:#fff; --g-sheet:#fff; --g-chip:#fff; --g-card:#fff; --g-card-hi:none; --g-blur:none; --g-blur-sheet:none;}
+  html.glassui[data-theme="dark"]{--g-bar:#182033; --g-sheet:#182033; --g-chip:#273149; --g-card:#182033; --g-card-hi:none;}
+}
+@media (forced-colors: active){
+  html.glassui .topbar,html.glassui .bottomnav,html.glassui .modal .sheet{backdrop-filter:none;-webkit-backdrop-filter:none;}
+}
+
+/* ── 13 · ผู้ปกครอง · หน้าหลัก (ตาม design/screens/parts/parent-home.html) ───────────────────
+ * แอปวาดเหมือนเดิมทุกตัวอักษร (เงื่อนไขเด็กออกแล้ว/วันหยุด/ลา/ยังไม่เริ่ม/พัก ยังเป็นโค้ดชุดเดียว)
+ * แค่ติด class ไว้ — ที่นี่จัดหน้าตาใหม่: การ์ดเด็กเป็น hero ไล่สี · ปุ่มส่ง/รับเป็นปุ่มสี่เหลี่ยม
+ * เขียวเข้ม/แดงเข้ม (ผอ. 30 ต.ค.) · กดแล้วเทาและล็อค · ยอดค้างเป็นการ์ดตัวเลข · หัวข้อเป็น sechead */
+html.glassui .nu-only{display:block;}
+html.glassui .p-hello{flex-direction:column;align-items:stretch;gap:8px;margin:2px 0 12px;}
+html.glassui .p-hello h2.page{font-size:22px;line-height:1.25;margin:4px 0 0;}
+html.glassui .p-hello .row{flex-wrap:nowrap;justify-content:flex-start;gap:6px;overflow-x:auto;scrollbar-width:none;}
+html.glassui .p-hello .btn.sm{padding:7px 11px;font-size:12.5px;}
+
+html.glassui .card.pk{padding:0;overflow:hidden;}
+html.glassui .pk-hero{position:relative;overflow:hidden;padding:18px 18px 16px;color:#fff;align-items:flex-start;
+  background:linear-gradient(135deg,#3b7bff 0%,#2563f0 55%,#1b4ad0 100%);}
+html.glassui .pk-hero::after{content:"";position:absolute;right:-70px;top:-70px;width:210px;height:210px;border-radius:50%;
+  background:rgba(255,255,255,.10);pointer-events:none;}
+html.glassui .pk-hero>*{position:relative;z-index:1;}
+html.glassui .pk-hero .pk-nick{font-size:30px!important;line-height:1.1;letter-spacing:-.01em;}
+html.glassui .pk-hero small,html.glassui .pk-hero .muted,html.glassui .pk-hero [style*="color"]{color:rgba(255,255,255,.92)!important;}
+html.glassui .pk-hero a{color:#fff!important;font-weight:700;text-decoration:underline;}
+html.glassui .pk-hero .avatar-sm{width:46px;height:46px;font-size:17px;background:rgba(255,255,255,.22);color:#fff;
+  box-shadow:0 0 0 2px rgba(255,255,255,.55);}
+/* สถานะ (เด็กออก/วันหยุด/ลา/ยังไม่เริ่ม/พัก) และปุ่ม อยู่ใต้ hero ในตัวการ์ดเดียวกัน */
+html.glassui .card.pk>.card{margin:12px;border-radius:14px;box-shadow:none;}
+html.glassui .card.pk>.pk-lbl{margin:14px 16px 0;font-size:12.5px;font-weight:600;color:var(--ink-3);}
+html.glassui .card.pk>.pk-act{margin:8px 14px 0!important;gap:8px!important;}
+html.glassui .card.pk>.pk-how,html.glassui .card.pk>div:last-child{margin-left:16px;margin-right:16px;}
+html.glassui .card.pk>div:last-child{margin-bottom:14px;}
+html.glassui .pk-act .btn{border-radius:12px!important;padding:16px 10px!important;font-size:15px!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.22), 0 6px 14px rgba(16,24,40,.18);}
+html.glassui .pk-act .btn.green{background:#0b6b4a;}
+html.glassui .pk-act .btn.pink{background:#a81d45;}
+/* กดแล้ว = ล็อค: พื้นเทา ตัวหนังสือ #5c6478 (ไม่ใช่จาง 45% แบบเดิม — 4.27 ตกเกณฑ์ ผู้ปกครองอ่านข้อความนี้เพื่อยืนยัน) */
+html.glassui .pk-act .btn.is-done,html.glassui .pk-act .btn[disabled]{opacity:1!important;background:var(--surface-3)!important;color:#5c6478!important;box-shadow:inset 0 0 0 1px rgba(20,27,52,.06)!important;font-weight:600!important;}
+
+html.glassui .card.p-due{background:var(--surface)!important;border:0!important;}
+html.glassui .card.p-due .spread>b:first-child{font-size:14.5px;}
+html.glassui .card.p-due .spread>b:last-child{font-size:24px!important;color:var(--bad)!important;letter-spacing:-.01em;}
+html.glassui .card.p-due .btn{padding:11px 14px;font-size:14.5px;}
+
+html.glassui h3.p-sec{font-size:15px;margin:18px 2px 8px!important;}
+html.glassui .card.p-ann .list-item{border-bottom:1px solid var(--g-line);padding:11px 0;}
+html.glassui .card.p-ann .list-item:last-child{border-bottom:0;}
+
+
+html.glassui[data-theme="dark"] .card.p-due .spread>b:last-child{color:#ff9db5!important;}
+html.glassui[data-theme="dark"] .pk-act .btn.is-done,html.glassui[data-theme="dark"] .pk-act .btn[disabled]{background:#273149!important;color:#b8c2d8!important;}
+html.glassui[data-theme="dark"] .pk-hero{background:linear-gradient(135deg,#2f5fd8 0%,#2448b8 60%,#1c3a96 100%);}
+
+/* ── 14 · ชิ้นส่วนกลาง (ทุกหน้า): หัวเรื่องแบบ iOS · ส่วนพับเป็นแถวมีลูกศร · แถวรายการ ───────────
+ * หน้าบันทึก/เติบโต/DSPM/แชท/ข้อมูลของฉัน ประกอบจากชิ้นเหล่านี้ทั้งหมด จึงเปลี่ยนตามกันได้โดยไม่แตะโค้ดหน้า */
+html.glassui h2.page{font-size:26px;line-height:1.2;margin:6px 2px 12px;}
+html.glassui h3.page{font-size:15px!important;margin:18px 2px 8px;color:var(--ink-2);}
+html.glassui .card h3{font-size:16px;}
+html.glassui details.card>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:28px;}
+html.glassui details.card>summary::-webkit-details-marker{display:none;}
+html.glassui details.card>summary::after{content:"›";margin-left:auto;font-size:22px;line-height:1;color:var(--ink-3);
+  transition:transform .2s;}
+html.glassui details.card[open]>summary::after{transform:rotate(90deg);}
+html.glassui .list-item{padding:11px 0;border-bottom:1px solid var(--g-line);}
+html.glassui .list-item:last-child{border-bottom:0;}
+html.glassui table td{padding:4px 0;}
+
+/* ── 15 · ผู้ปกครอง · ชำระเงิน (design/screens/parts/parent-payment.html) ──────────────────────
+ * รายการเงินทึบ 100% · ยอดรวมที่ต้องโอนเป็น hero ไล่สีเหมือนหน้าแรก · ปุ่มชำระเป็นสีแบรนด์ */
+html.glassui .card.pay-pick{background:var(--surface)!important;border:0!important;}
+html.glassui .card.pay-kid{background:var(--surface-2);box-shadow:none;border-radius:14px;padding:10px 12px!important;}
+html.glassui .field.pay-row{background:transparent!important;border-radius:0!important;margin:0!important;padding:12px 2px!important;
+  border-bottom:1px solid var(--g-line);}
+html.glassui .field.pay-row:last-child{border-bottom:0;}
+html.glassui .field.pay-row input[type=checkbox]{width:20px!important;height:20px;accent-color:#2563f0;}
+html.glassui .field.pay-row b[style*="margin-left:auto"]{color:var(--ink)!important;font-size:15px;}
+html.glassui .field.pay-disc{border-radius:12px!important;margin:8px 0!important;}
+html.glassui .card.pay-total{position:relative;overflow:hidden;border:0!important;padding:16px 18px!important;margin-top:12px!important;color:#fff;
+  background:linear-gradient(135deg,#3b7bff 0%,#2563f0 55%,#1b4ad0 100%)!important;box-shadow:0 14px 30px rgba(37,99,240,.28);}
+html.glassui .card.pay-total::after{content:"";position:absolute;right:-60px;top:-60px;width:170px;height:170px;border-radius:50%;background:rgba(255,255,255,.10);}
+html.glassui .card.pay-total>*{position:relative;z-index:1;}
+html.glassui .card.pay-total #pickTotal{color:#fff!important;font-size:28px!important;letter-spacing:-.01em;}
+html.glassui .card.pay-total small,html.glassui .card.pay-total .muted{color:rgba(255,255,255,.9)!important;}
+html.glassui .card.pay-pick #pickNext{margin-top:12px;padding:14px;font-size:16px;background:linear-gradient(180deg,#3b7bff,#2563f0);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35), 0 8px 18px rgba(37,99,240,.24);}
+html.glassui .card.pay-bill table{font-size:13.5px!important;}
+html.glassui .card.pay-bill table tr[style*="border-top"] td{padding-top:8px;}
+html.glassui .card.pay-sec h3{margin:0;}
+
+
+html.glassui[data-theme="dark"] .card.pay-kid{background:#1c2539;}
+html.glassui[data-theme="dark"] .card.pay-total{background:linear-gradient(135deg,#2f5fd8 0%,#2448b8 60%,#1c3a96 100%)!important;}
+
+/* ── 16 · ปฏิทินเดือน: ในช่องมีแค่เครื่องหมาย · คำอยู่ในแผ่นรายวัน (CAL_day) ───────────────────
+ * 7 ช่องบนมือถือ ≈ 50px ต่อวัน — ไม่มีขนาดตัวอักษรไหนทั้งอ่านได้และใส่ "วันรัฐธรรมนูญ" ลงไปได้
+ * จึงเก็บคำ (.dl) ไว้ แล้วแตะวันเพื่ออ่านเต็มขนาด · ≥560px มีที่พอ คำกลับมาในช่องเหมือนเดิม */
+html.glassui .cal .d .dl{display:none;}
+html.glassui .cal .d .dot{font-size:13px;line-height:1;margin-top:2px;}
+html.glassui .cal .d[onclick]{cursor:pointer;}
+html.glassui .cal .d[onclick]:active{transform:scale(.96);}
+@media (min-width:560px){ html.glassui .cal .d .dl{display:inline;font-size:11px;} }
+
+/* ── 17 · ครู/หัวหน้าครู · หน้าหลัก (design/screens/parts/t-clock-*.html · t-attend-own.html · t-tools.html) ─────
+   การ์ดหัวสีน้ำเงิน = เวลาเข้างานตัวใหญ่ + ป้ายสถานะ (tkHero) · การ์ดลงเวลาเหลือแค่ปุ่ม · การมาเรียน = วงแหวน % */
+html.glassui .card.tk-hero{position:relative;overflow:hidden;color:#fff;border:0;padding:16px 18px;
+  background:linear-gradient(135deg,#3b7bff 0%,#2563f0 55%,#1b4ad0 100%)!important;box-shadow:0 14px 30px rgba(37,99,240,.28);}
+html.glassui .card.tk-hero::after{content:"";position:absolute;right:-60px;top:-60px;width:170px;height:170px;border-radius:50%;
+  background:rgba(255,255,255,.10);pointer-events:none;}
+html.glassui .tk-hl{font-size:14px;font-weight:700;}
+html.glassui .tk-st{background:rgba(255,255,255,.22);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap;}
+html.glassui .tk-st.late{background:#fff;color:#c4234c;}
+html.glassui .tk-big{font-size:40px;font-weight:800;letter-spacing:-.02em;line-height:1.15;margin:6px 0 2px;font-variant-numeric:tabular-nums;}
+html.glassui .tk-sub{font-size:13px;line-height:1.5;}
+html.glassui .tk-card .tk-h,html.glassui .tk-card .tk-line{display:none;}
+html.glassui .tk-lbl{font-size:13px;font-weight:700;color:var(--ink-3);margin-bottom:8px;}
+html.glassui .tk-act .btn.green{background:#0b6b4a;}
+html.glassui .tk-act .btn.pink{background:#a81d45;}
+html.glassui .tk-act .btn.is-done,html.glassui .tk-act .btn[disabled]{opacity:1!important;background:var(--surface-3)!important;color:#5c6478!important;
+  box-shadow:inset 0 0 0 1px rgba(20,27,52,.06)!important;font-weight:600!important;}
+html.glassui .tca-pct,html.glassui .tca-scope{display:none;}
+html.glassui .nu-only.tca-ring{display:flex;align-items:center;gap:14px;margin:6px 0 14px;}
+html.glassui .tca-ring .ring{width:66px;height:66px;border-radius:50%;flex:none;display:grid;place-items:center;
+  background:conic-gradient(var(--c,var(--ok)) calc(var(--p,0)*1%),var(--surface-3) 0);}
+html.glassui .tca-ring .ring b{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--surface);font-size:15px;color:var(--ink);}
+html.glassui .tca-ring>div:last-child{display:flex;flex-direction:column;gap:2px;font-size:15px;}
+html.glassui .tca-ring small{font-size:13px;}
+/* เครื่องมือ: ปุ่มเรียงเป็นตาราง 2 ช่อง แตะง่าย อ่านครบ (เดิมเป็นแถวที่ห่อบรรทัดเอง ยาวสั้นไม่เท่ากัน) */
+html.glassui .t-tools .row{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+html.glassui .t-tools .row .btn{margin:0;width:100%;min-height:48px;justify-content:flex-start;text-align:left;white-space:normal;line-height:1.3;}
+html.glassui[data-theme="dark"] .card.tk-hero{background:linear-gradient(135deg,#2f5fd8 0%,#2448b8 60%,#1c3a96 100%)!important;}
+html.glassui[data-theme="dark"] .tk-act .btn.is-done,html.glassui[data-theme="dark"] .tk-act .btn[disabled]{background:#273149!important;color:#b8c2d8!important;}
+/* หัวหน้าครู · รออนุมัติจากคุณ (design/screens/parts/l-approvals.html): รายการข้างในแบนราบบนการ์ดเดียว · อนุมัติ = เขียวทึบ
+   ไม่อนุมัติ = ปุ่มรองขอบแดง — สองปุ่มสีเข้มเท่ากันทำให้กดผิดง่าย (ปุ่มที่ย้อนไม่ได้ควรเด่นน้อยกว่าปุ่มหลัก) */
+html.glassui .ldr-q .card{background:var(--surface-2)!important;box-shadow:none!important;border:0!important;border-radius:14px;padding:12px!important;}
+html.glassui .ldr-q .card .row .btn{flex:1;}
+html.glassui .ldr-q .btn.green{background:#0b6b4a;}
+html.glassui .ldr-q .btn.pink{background:var(--surface)!important;color:var(--bad)!important;box-shadow:inset 0 0 0 1.5px var(--bad-line)!important;}
+html.glassui .ldr-q .pill{white-space:nowrap;}
+html.glassui .ldr-q .list-item .row{flex-wrap:nowrap;gap:6px;}
+/* 💵 ตัวเลขเงินอยู่บนพื้นทึบ 100% เสมอ (กติกาของแบบ: "รายการเงินเป็นพื้นทึบ") — ไม่ให้สีพื้นหลังมาแตะตัวเลขที่คนต้องอ่านให้ถูก
+   ครู: สลิปเงินเดือน + OT · ผู้ปกครอง: ยอดค้าง (p-due) · เลือกจ่าย (pay-pick) · บิล (pay-bill) */
+html.glassui #slipBox .card,html.glassui #myot .card,html.glassui #slipBox>.card,html.glassui details.card:has(#myot),html.glassui .card.pay-bill,html.glassui .card.pay-sec{background:var(--surface)!important;}
+
+/* ── 18 · ครู · อุบัติเหตุ (design/screens/parts/t-injury.html) ─────────────────────────────────────────
+   เปิดมาเป็นหน้าสรุป: การ์ดแดงปุ่มบันทึก · ตัวเลข 3 ช่อง · ตัวกรอง · รายการ — แบบฟอร์มทางการ (.inj-form) พับจนกดปุ่ม */
+html.glassui .inj-form{display:none;}
+html.glassui .inj-form.open{display:block;scroll-margin-top:84px;}
+html.glassui .inj-sum~details.card{display:none;}   /* the old fold — the summary above replaces it */
+html.glassui .card.inj-cta{background:linear-gradient(180deg,#fff1f4 0%,#ffe4eb 100%)!important;box-shadow:inset 0 0 0 1px #f7c2d2, var(--g-lift);}
+html.glassui .inj-cta b{color:#a81d45;font-size:15px;}
+html.glassui .inj-cta p{margin:6px 0 12px;font-size:14px;color:var(--ink-2);line-height:1.5;}
+html.glassui .inj-cta .btn{background:linear-gradient(180deg,#e2416b,#c4234c);box-shadow:0 8px 18px rgba(196,35,76,.25);padding:14px;font-size:16px;}
+html.glassui .card.inj-stats{display:grid;grid-template-columns:repeat(3,1fr);padding:12px 4px;}
+html.glassui .inj-stats>div{display:flex;flex-direction:column;align-items:center;gap:2px;}
+html.glassui .inj-stats>div+div{border-left:1px solid var(--g-line);}
+html.glassui .inj-stats b{font-size:24px;line-height:1.1;}
+html.glassui .inj-stats small{font-size:13px;color:var(--ink-3);}
+html.glassui #injList .list-item:last-child{border-bottom:0;}
+html.glassui[data-theme="dark"] .card.inj-cta{background:linear-gradient(180deg,#3a1d2a 0%,#331826 100%)!important;box-shadow:inset 0 0 0 1px #7a2840;}
+html.glassui[data-theme="dark"] .inj-cta b{color:#ff9db5;}
+
+/* ── 19 · ครู · นักเรียน: หัววันที่ (design/screens/parts/t-class.html) ───────────────────────────────── */
+html.glassui h2.page.cls-title{display:none;}
+html.glassui .cls-bar .cls-old,html.glassui .cls-bar .cls-lbl{display:none;}
+html.glassui .nu-only.cls-head{display:flex;align-items:center;gap:10px;}
+html.glassui .cls-av{width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:22px;
+  background:linear-gradient(160deg,#3b7bff,#2563f0);box-shadow:0 4px 12px rgba(37,99,240,.3);}
+html.glassui .cls-tx{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;cursor:pointer;}
+html.glassui .cls-tx small{font-size:13px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+html.glassui .cls-tx b{font-size:20px;line-height:1.2;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+/* ช่องเลือกวันโปร่งใสทับทั้งข้อความ: แตะตรงไหนก็เปิดวงล้อวันที่ของเครื่อง (iOS/Android) */
+html.glassui .cls-tx input[type=date]{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;padding:0;margin:0;cursor:pointer;}
+html.glassui .cls-arw{width:40px;height:40px;flex:none;border-radius:50%;border:0;font-size:14px;color:var(--blue-d);cursor:pointer;
+  background:var(--g-chip);box-shadow:var(--g-rim), 0 2px 8px rgba(16,24,40,.10);}
+html.glassui .cls-arw[disabled]{opacity:.4;cursor:not-allowed;}
+html.glassui .cls-back{justify-content:flex-end;}
+
+/* ── 20 · แบบฟอร์ม: คู่วันที่ (เริ่ม · ถึง) อยู่แถวเดียวกันแม้จอแคบ — styles.css ยุบ .grid2 เป็นแถวเดียวที่ ≤560px
+   เฉพาะ .grid2 ที่มีแต่ช่องวันที่ (มี select/textarea ปน = คงแบบเดิม) */
+html.glassui .grid2:has(input[type=date]):not(:has(select)):not(:has(textarea)){grid-template-columns:1fr 1fr;gap:10px;}
+html.glassui .grid2:has(input[type=date]):not(:has(select)):not(:has(textarea)) input[type=date]{min-width:0;width:100%;}
+
+/* ── 21 · ผู้ใช้ทั่วไป · เข้าสู่ระบบ (design/screens/parts/g-login.html) ─────────────────────────────────
+   ปุ่ม LINE = ปุ่มหลักสีแบรนด์ตัวขาว + "เข้าสู่ระบบด้วย" (nu-in) · หัวข้อเป็นหัวหมวดแบบ iOS · ลิงก์ "เข้าไม่ได้?" ชัดขึ้น */
+html.glassui .nu-only.nu-in{display:inline;}
+html.glassui .lgbox{background:var(--g-card-hi),var(--g-card);border:0;box-shadow:var(--g-rim), var(--g-lift);}
+html.glassui .lgrow.rec{min-height:54px;border:0;border-radius:14px;color:#fff;font-weight:700;font-size:16px;
+  background:linear-gradient(180deg,#3b7bff,#2563f0);box-shadow:inset 0 1px 0 rgba(255,255,255,.35), 0 8px 18px rgba(37,99,240,.26);}
+html.glassui .lgrow.rec:hover{background:linear-gradient(180deg,#3373f5,#1f58e0);}
+html.glassui .lgrow.rec .lgpill{background:rgba(255,255,255,.22);color:#fff;border:0;}
+html.glassui .lgrow.rec .chev{display:none;}
+html.glassui .lgsect{font-size:15px;color:var(--ink-2);}
+html.glassui .lglink{font-weight:700;color:var(--blue-d);}
+/* แถบปุ่มบันทึกลอย (.savedock): styles.css วางไว้สูง 60px เหนือแถบล่างแบบเดิม — แถบล่างแบบแคปซูลลอยสูงกว่านั้น (≈74px)
+   และหน้าผู้ใช้ทั่วไปไม่มีแถบล่างเลย (#bottomnav[hidden]) → ปุ่มทับเนื้อหาท้ายฟอร์ม · พื้นไล่สีขาวเดิมกลายเป็นแถบขาวบนพื้นสี */
+html.glassui .savedock{bottom:calc(96px + env(safe-area-inset-bottom,0px));background:none;padding-bottom:0;}
+html.glassui:has(#bottomnav[hidden]) .savedock{bottom:calc(12px + env(safe-area-inset-bottom,0px));}
+html.glassui main:has(.savedock){padding-bottom:165px;}
+html.glassui main:has(.savedock .btn + .btn){padding-bottom:220px;}
+html.glassui .lgwrap .logo-lg{width:128px;height:auto;}
+/* ไม่มีแถบล่าง (ผู้ใช้ทั่วไป) → ไม่ต้องเว้นที่ให้มัน */
+html.glassui:has(#bottomnav[hidden]) body{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));}
+html.glassui:has(#bottomnav[hidden]) main:has(.savedock){padding-bottom:84px;}
+
+/* ── 22 · แอดมิน/ผู้สังเกตการณ์ (design/screens/parts/a-home.html · a-ops.html · a-fin.html) ─────────────────────
+   ผู้สังเกตการณ์ใช้หน้าจอชุดเดียวกับแอดมิน (SCREENS.Observer → SCREENS.Admin) จึงได้หน้าตาใหม่ไปพร้อมกัน */
+/* หัวแดชบอร์ด: ชื่อหน้าเล็กด้านบน · วันที่ตัวใหญ่ · ปุ่มรีเฟรชชิดขวา */
+html.glassui .dash-h{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:8px;margin:4px 2px 14px;}
+html.glassui .dash-h h2.page{grid-column:1;grid-row:1;font-size:14px;font-weight:600;letter-spacing:0;color:var(--ink-3);margin:0;}
+html.glassui .dash-h .dash-date{grid-column:1;grid-row:2;font-size:22px;font-weight:800;color:var(--ink);line-height:1.25;}
+html.glassui .dash-h .dash-refresh{grid-column:2;grid-row:1/3;margin:0;}
+/* ไทล์ 4 ใบ → แถบตัวเลข 2 แถว แถวละ 2 ช่อง มีเส้นคั่นกลาง · ตัดไอคอน · พื้นทึบ (มีตัวเลขเงิน) */
+html.glassui .kpigrid{grid-template-columns:1fr 1fr;gap:10px 0;}
+html.glassui .kpi{background:var(--surface);border:0;box-shadow:var(--g-rim), var(--g-lift);align-items:center;text-align:center;
+  gap:3px;padding:12px 8px;position:relative;transform:none!important;}
+html.glassui .kpi:nth-child(odd){border-radius:18px 0 0 18px;}
+html.glassui .kpi:nth-child(even){border-radius:0 18px 18px 0;}
+html.glassui .kpi:nth-child(even)::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:1px;background:var(--g-line);}
+html.glassui .kpi .kic{display:none;}
+html.glassui .kpi .kn{font-size:22px;max-width:100%;}
+html.glassui .kpi .kl{font-size:12.5px;}
+/* แถบเครื่องมือ: ช่องกว้างเท่ากันเต็มแถว ไม่ว่าจะเหลือกี่ปุ่ม (ผู้สังเกตการณ์เหลือ 2) */
+html.glassui .qbarwrap{grid-template-columns:repeat(auto-fit,minmax(60px,1fr));gap:8px;}
+html.glassui .qtab{background:var(--g-card-hi),var(--g-card);border:0;border-radius:16px;box-shadow:var(--g-rim), var(--g-lift);min-height:66px;color:var(--ink-2);}
+html.glassui .qtab svg{color:var(--blue-d);}
+/* ติดตามการชำระเงิน: พื้นทึบ (เงิน) */
+html.glassui .card.a-pay{background:var(--surface)!important;}
+html.glassui .card.a-pay>.spread>.btn{white-space:nowrap;flex:none;}
+/* ดำเนินการ → เครื่องมือเป็นรายการแบบ iOS: ไอคอนในกรอบสี · ชื่อ · ป้ายจำนวน · ลูกศร */
+html.glassui .card.optools{padding:0!important;overflow:hidden;}
+html.glassui .optools-g{display:block!important;}
+html.glassui .optools-g>.opbtn{display:flex;align-items:center;gap:11px;width:100%;margin:0;padding:12px 14px;min-height:52px;border-radius:0;
+  background:transparent!important;box-shadow:none!important;color:var(--ink)!important;font-size:15px;font-weight:600;text-align:left;position:relative;}
+html.glassui .optools-g>.opbtn+.opbtn{box-shadow:inset 0 1px 0 var(--g-line)!important;}
+html.glassui .optools-g>.opbtn>svg:first-child{width:30px;height:30px;padding:6px;border-radius:9px;flex:none;background:var(--blue-weak);color:var(--blue-d);margin:0;}
+html.glassui .optools-g>.opbtn::after{content:"›";margin-left:auto;font-size:20px;line-height:1;color:var(--ink-3);font-weight:400;}
+html.glassui .optools-g>.opbtn .opbadge{position:static;order:0;margin-left:6px;box-shadow:none;}
+/* การเงิน: การ์ดน้ำเงิน คงเหลือสุทธิ แทนไทล์สี่สี · ทุกการ์ดในหน้านี้ทึบ (ทั้งหน้าคือตัวเลขเงิน) */
+html.glassui .fin-tiles{display:none!important;}
+html.glassui .nu-only.fin-hero{position:relative;overflow:hidden;margin-top:12px;padding:16px 18px;border-radius:22px;color:#fff;
+  background:linear-gradient(135deg,#3b7bff 0%,#2563f0 55%,#1b4ad0 100%);box-shadow:0 14px 30px rgba(37,99,240,.28);}
+html.glassui .fin-hero::after{content:"";position:absolute;right:-60px;top:-60px;width:170px;height:170px;border-radius:50%;background:rgba(255,255,255,.10);pointer-events:none;}
+html.glassui .fin-hero>*{position:relative;z-index:1;}
+html.glassui .fin-hero .fh-l{font-size:13px;font-weight:600;opacity:.92;}
+html.glassui .fin-hero .fh-big{font-size:32px;font-weight:800;letter-spacing:-.02em;line-height:1.15;margin:2px 0 10px;font-variant-numeric:tabular-nums;}
+html.glassui .fin-hero .fh-big.neg{color:#ffd6df;}
+html.glassui .fin-hero .fh-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+html.glassui .fin-hero .fh-row span{display:block;font-size:12px;opacity:.9;}
+html.glassui .fin-hero .fh-row b{display:block;font-size:15px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+html.glassui .fin-hero .fh-sub{margin-top:8px;font-size:12px;opacity:.9;}
+html.glassui main:has(.fin-hero) .card{background:var(--surface)!important;}
+html.glassui[data-theme="dark"] .nu-only.fin-hero{background:linear-gradient(135deg,#2f5fd8 0%,#2448b8 60%,#1c3a96 100%);}
+html.glassui[data-theme="dark"] .optools-g>.opbtn>svg:first-child{background:#22305a;color:#9db8ff;}
+
+/* ── 23 · แอดมิน · จัดการ / เงินเดือน / แชท (design/screens/parts/a-manage.html · a-chat.html) ─────────────────────── */
+/* ตัวนับ 3 ช่องบนหน้าจัดการ → แถบเดียว มีเส้นคั่น (กฎ 2 ช่องของ §22 ใช้กับ 4 ช่องเท่านั้น) */
+html.glassui .kpigrid[style*="repeat(3"]{gap:0;}
+html.glassui .kpigrid[style*="repeat(3"] .kpi{border-radius:0;}
+html.glassui .kpigrid[style*="repeat(3"] .kpi:first-child{border-radius:18px 0 0 18px;}
+html.glassui .kpigrid[style*="repeat(3"] .kpi:last-child{border-radius:0 18px 18px 0;}
+html.glassui .kpigrid[style*="repeat(3"] .kpi+.kpi::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:1px;background:var(--g-line);}
+/* เครื่องมือ 24 ตัว: จากแถวยาวทีละบรรทัด → ช่องสี่เหลี่ยม 3 คอลัมน์ ไอคอนบน ชื่อล่าง (หน้าสั้นลงราว 3 เท่า) */
+html.glassui .card.amenu{background:transparent!important;box-shadow:none!important;padding:0!important;}
+html.glassui .card.amenu>h3{font-size:15px;margin:16px 2px 8px;color:var(--ink);border-left:0;padding-left:0;}
+html.glassui .amenu-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+html.glassui .amenu-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:84px;padding:10px 6px;margin:0;
+  background:var(--g-card-hi),var(--g-card)!important;border:0!important;border-radius:16px!important;box-shadow:var(--g-rim), var(--g-lift)!important;
+  text-align:center;font-size:12.5px;font-weight:600;line-height:1.3;color:var(--ink);white-space:normal;}
+html.glassui .amenu-btn .amenu-ic{display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:10px;background:var(--blue-weak);color:var(--blue-d);font-size:17px;margin:0;}
+html.glassui .amenu-btn .amenu-ic svg{width:19px;height:19px;}
+html.glassui[data-theme="dark"] .amenu-btn .amenu-ic{background:#22305a;color:#9db8ff;}
+/* เงินเดือน: ชื่อหน้าไม่หักเป็นสองบรรทัดเพราะปุ่มข้าง ๆ — ปุ่มลงบรรทัดใหม่แทน */
+html.glassui .spread:has(>#pPullBtn){flex-wrap:wrap;gap:8px;}
+html.glassui #pPullBtn{white-space:nowrap;flex:none;}
+/* แชท: รายการบัญชีแบบ iOS */
+html.glassui .nu-only.nu-acct{display:block;}
+html.glassui .card.nu-group{padding:0!important;overflow:hidden;}
+html.glassui .nu-row{display:flex;align-items:center;gap:11px;width:100%;padding:11px 14px;min-height:54px;background:transparent;border:0;
+  font:inherit;color:var(--ink);text-align:left;cursor:pointer;}
+html.glassui .nu-row+.nu-row{box-shadow:inset 0 1px 0 var(--g-line);}
+html.glassui .nu-row .nu-ic{width:30px;height:30px;border-radius:9px;flex:none;display:grid;place-items:center;background:var(--blue-weak);font-size:15px;}
+html.glassui .nu-row .nu-tx{flex:1;min-width:0;display:flex;flex-direction:column;}
+html.glassui .nu-row .nu-tx b{font-size:15px;font-weight:600;}
+html.glassui .nu-row .nu-tx small{font-size:12.5px;color:var(--ink-3);}
+html.glassui .nu-row .nu-chev{color:var(--ink-3);font-size:20px;line-height:1;}
+html.glassui[data-theme="dark"] .nu-row .nu-ic{background:#22305a;}
+
+/* ═══ §24 หน้าจัดการแบบ 12 กลุ่ม (design a-hub) ═══════════════════════════════════════════
+ * เมนูเดิม + ตัวนับ + ช่องค้นหาเดิม ซ่อนในหน้าตาใหม่ (.mg-old) — ช่อง 12 กลุ่มแทนที่
+ * ช่องค้นหาใหม่ส่งต่อให้ตัวกรองเดิม จึงไม่ได้ซ่อนรายชื่อด้านล่าง */
+html.glassui .mg-old{display:none!important;}
+html.glassui .nu-only.mhub{display:block;margin:4px 0 6px;}
+html.glassui .mh-search input{width:100%;padding:12px 14px;border-radius:14px;border:1px solid var(--g-line);
+  background:var(--surface);color:var(--ink);font-size:15px;}
+html.glassui .mh-search small{display:block;font-size:12px;margin:4px 4px 0;}
+html.glassui .mh-search small:empty{display:none;}
+html.glassui .mh-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px;}
+html.glassui .mhub.searching .mh-tiles{display:none;}
+html.glassui .mh-tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;
+  min-height:96px;padding:12px 6px 10px;border-radius:18px;border:1px solid var(--g-line);
+  background:var(--g-fill,rgba(255,255,255,.62));-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);
+  box-shadow:0 1px 2px rgba(0,0,0,.04),0 6px 18px rgba(20,40,90,.07);color:var(--ink);font:inherit;text-align:center;cursor:pointer;}
+html.glassui .mh-tile:active{transform:scale(.97);}
+html.glassui .mh-tile .mh-ti{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:var(--blue-weak);font-size:19px;margin-bottom:2px;}
+html.glassui .mh-tile b{font-size:13.5px;font-weight:700;line-height:1.2;}
+html.glassui .mh-tile .mh-s{font-size:11px;color:var(--ink-3);line-height:1.25;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
+html.glassui .mh-nb{position:absolute;top:6px;right:8px;min-width:20px;height:20px;padding:0 6px;border-radius:999px;
+  background:var(--bad);color:#fff;font-size:11.5px;font-weight:700;line-height:20px;}
+html.glassui .mh-sheet .mh-list{margin-top:12px;}
+html.glassui[data-theme="dark"] .mh-tile{background:rgba(30,36,52,.62);}
+html.glassui[data-theme="dark"] .mh-tile .mh-ti{background:#22305a;}
+html.glassui[data-theme="dark"] .mh-search input{background:var(--surface);}
+
+/* ═══ §25 แผ่นตรวจสลิป (design a-slip-sheet) ═════════════════════════════════════════════
+ * ในรายการ: การ์ดย่อเหลือแถวเดียว (.v-sum) · กดแล้วการ์ดตัวเดิมถูกย้ายเข้าแผ่น (.modal.vsheet)
+ * เงินอยู่บนพื้นทึบเสมอ */
+html.glassui main .vcard{padding:0!important;overflow:hidden;background:var(--surface)!important;}
+html.glassui main .vcard>:not(.v-sum){display:none!important;}
+html.glassui .nu-only.v-sum{display:flex;align-items:center;gap:11px;width:100%;padding:12px 14px;min-height:62px;background:transparent;border:0;
+  font:inherit;color:var(--ink);text-align:left;cursor:pointer;}
+html.glassui .v-sum .v-av{width:36px;height:36px;border-radius:11px;flex:none;display:grid;place-items:center;background:var(--blue-weak);font-size:18px;}
+html.glassui .v-sum .v-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;}
+html.glassui .v-sum .v-tx b{font-size:15px;font-weight:600;}
+html.glassui .v-sum .v-tx small{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+html.glassui .v-sum .v-rt{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:none;}
+html.glassui .v-sum .v-rt b{font-size:15px;font-variant-numeric:tabular-nums;}
+html.glassui .v-sum .nu-chev{color:var(--ink-3);font-size:20px;line-height:1;}
+/* ในแผ่น */
+html.glassui .modal.vsheet .vcard{border:0;box-shadow:none;background:transparent;padding:6px 0 0;margin:0;}
+html.glassui .modal.vsheet .vcard>.v-sum{display:none;}
+html.glassui .modal.vsheet .v-head{margin-bottom:8px;}
+html.glassui .modal.vsheet .vcard table{background:var(--surface-2);border-radius:12px;padding:6px 10px;}
+html.glassui .modal.vsheet .vcard .card{background:var(--surface)!important;border-radius:14px;}
+html.glassui .modal.vsheet .vcard .card .row:last-child{flex-direction:column;align-items:stretch;gap:8px;}
+html.glassui .modal.vsheet .vcard .card .row:last-child .btn{width:100%;min-height:46px;font-size:15px;justify-content:center;}
+html.glassui .modal.vsheet .vcard .card .row:last-child .btn.pink{background:transparent!important;color:var(--bad)!important;border:1px solid transparent!important;box-shadow:none!important;}
+html.glassui .nu-only.v-amt{display:inline;}
+html.glassui .nu-only.v-match{display:block;margin-top:4px;font-size:12.5px;font-weight:600;}
+html.glassui .v-match.ok{color:var(--ok);}
+html.glassui .v-match.wait{color:var(--warn);}
+html.glassui[data-theme="dark"] .v-sum .v-av{background:#22305a;}
+
+/* ═══ §26 วงกลม DSPM ทั้งโรงเรียน (design a-analytics) ══════════════════════════════════ */
+html.glassui .nu-only.dspm-school:empty{display:none;}
+html.glassui .ds-card{background:var(--surface)!important;}
+html.glassui .ds-top{display:flex;align-items:center;gap:14px;}
+html.glassui .ds-top .ring{width:76px;height:76px;border-radius:50%;flex:none;display:grid;place-items:center;
+  background:conic-gradient(var(--c) calc(var(--p)*1%),var(--surface-3,#e6e9ef) 0);}
+html.glassui .ds-top .ring b{width:60px;height:60px;border-radius:50%;display:grid;place-items:center;background:var(--surface);font-size:17px;color:var(--ink);}
+html.glassui .ds-tx{flex:1;min-width:0;}
+html.glassui .ds-tx small{font-size:12.5px;}
+html.glassui .ds-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
+html.glassui .dspm-school .nu-row .nu-ic{font-size:13px;font-weight:700;color:var(--blue);}
+html.glassui .dspm-school .nu-tx b .pill{font-size:11.5px;margin-left:4px;}
+
+/* ═══ §27 ใบลา: แผ่นอ่านอย่างเดียว (ผู้สังเกตการณ์) + ชิปประเภทการลา ═══════════════════════════
+ * แถวย่อแสดงเฉพาะผู้สังเกตการณ์ — แอดมินยังเห็นการ์ดเต็มที่มีปุ่มอนุมัติ */
+html.glassui .nu-only.lv-sum{display:none;}
+html.glassui body.ro-observer .nu-only.lv-sum{display:flex;align-items:center;gap:11px;width:100%;padding:12px 14px;min-height:60px;
+  background:transparent;border:0;font:inherit;color:var(--ink);text-align:left;cursor:pointer;}
+html.glassui body.ro-observer main .lvcard{padding:0!important;overflow:hidden;}
+html.glassui body.ro-observer main .lvcard>:not(.lv-sum){display:none!important;}
+html.glassui .lv-sum .nu-ic{width:34px;height:34px;border-radius:10px;flex:none;display:grid;place-items:center;background:var(--blue-weak);font-size:17px;}
+html.glassui .lv-sum .nu-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;}
+html.glassui .lv-sum .nu-tx b{font-size:15px;font-weight:600;}
+html.glassui .lv-sum .nu-tx small{font-size:12.5px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+html.glassui .lv-sum .pill{flex:none;font-size:11.5px;}
+html.glassui .lv-sum .nu-chev{color:var(--ink-3);font-size:20px;line-height:1;}
+html.glassui .lv-sheet .lv-lead{margin:6px 0 4px;font-size:13.5px;}
+html.glassui .lv-sheet .lv-reason{margin:0 0 10px;font-size:14px;white-space:pre-wrap;}
+html.glassui .lv-sheet .lv-step .nu-ic{font-weight:700;font-size:14px;}
+html.glassui .lv-sheet .lv-step .nu-ic.lv-ok{background:var(--ok-bg);color:var(--ok);}
+html.glassui .lv-sheet .lv-step .nu-ic.lv-bad{background:var(--bad-bg);color:var(--bad);}
+html.glassui .lv-sheet .lv-step .nu-ic.lv-wait{background:var(--warn-bg);color:var(--warn);}
+html.glassui .lv-sheet .lv-step .pill{font-size:11.5px;margin-left:4px;}
+html.glassui .lv-sheet .lv-ro{padding:11px 14px;margin:10px 0;}
+html.glassui .lv-sheet .lv-ro small{font-size:12.5px;line-height:1.7;}
+html.glassui[data-theme="dark"] .lv-sum .nu-ic{background:#22305a;}
+
+html.glassui .lt-sel{display:none!important;}
+html.glassui .nu-only.lt-chips-wrap{display:block;margin-bottom:12px;}
+html.glassui .lt-lbl{display:block;font-size:13px;color:var(--ink-2);margin:0 2px 6px;}
+html.glassui .lt-chips{display:flex;flex-wrap:wrap;gap:8px;}
+html.glassui .lt-chip{min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--g-line);background:var(--surface);
+  color:var(--ink);font:inherit;font-size:14.5px;font-weight:600;cursor:pointer;}
+html.glassui .lt-chip.on{background:var(--blue);border-color:var(--blue);color:#fff;}
+
+/* ═══ §28 แผ่นสแกนเพื่อโอน (design parent pay sheet) ═══════════════════════════════════════
+ * QR + ยอดรวมอยู่ในการ์ดทึบ (เงินอยู่บนพื้นทึบเสมอ) · ปุ่มหลักคือ "แนบสลิป" · เงินสด / บันทึก QR / ปิด เป็นปุ่มเบา */
+html.glassui .qrm .qrm-card{background:var(--surface);border:1px solid var(--g-line);border-radius:18px;padding:16px 14px 10px;margin:10px 0 14px;}
+html.glassui .qrm .qrm-card img{width:180px!important;border-radius:14px;}
+html.glassui .qrm .qrm-total{margin:10px 0 0;}
+html.glassui .qrm .qrm-total b{display:block;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink);}
+html.glassui .qrm .btn[data-qrm="ghost"]{background:transparent!important;border-color:transparent!important;box-shadow:none!important;color:var(--blue)!important;
+  min-height:44px;margin-top:4px!important;}
+html.glassui .qrm .btn[data-qrm="ghost"]:active{background:var(--blue-weak)!important;}
+
+/* ═══ §29 หน้า "ยังไม่พบบัญชีนี้" (accountStage · design g-account) — รายการเลือกแบบ radio ═══════
+ * ทุกแถวยังทำงานทันทีเมื่อกดเหมือนเดิม: สองแถวแรกพาไปหน้าถัดไป แถวที่สามเปิดกล่อง LINE ID */
+html.glassui .role-card.acct-opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px 14px;margin:0 0 10px;
+  background:var(--surface);border:1.5px solid var(--g-line);border-radius:16px;box-shadow:none;color:var(--ink);}
+html.glassui .role-card.acct-opt::before{content:"";flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--ink-3);box-sizing:border-box;}
+html.glassui .role-card.acct-opt.acct-on{border-color:var(--blue);background:var(--blue-weak);}
+html.glassui .role-card.acct-opt.acct-on::before{border:6px solid var(--blue);}
+html.glassui .role-card.acct-opt .ic{flex:none;width:auto;height:auto;margin:0;background:none!important;font-size:20px;line-height:1;}
+html.glassui .role-card.acct-opt b{font-size:15px;}
+html.glassui .role-card.acct-opt small{font-size:12.5px;color:var(--ink-3);}
+html.glassui[data-theme="dark"] .role-card.acct-opt.acct-on{background:#22305a;}

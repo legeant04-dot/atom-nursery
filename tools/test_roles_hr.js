@@ -304,7 +304,7 @@ console.log('\n6) A child on temporary leave: no attendance, but still billable'
   // v221 put a THIRD branch first (school closed today), so the paused branch is no longer the
   // opening test — but it still only swaps the buttons
   ok_('only the buttons change, the rest of the card is untouched',
-    /: k\.paused[\s\S]{0,2600}: `<div class="row"[\s\S]{0,400}P_punch/.test(app));
+    /: k\.paused[\s\S]{0,2600}: `(?:<div class="nu-only pk-lbl">[\s\S]{0,90}?<\/div>)?<div class="row\b[\s\S]{0,400}P_punch/.test(app));   // the new look adds a label + class (2026-12-21)
   /* 🔴 "for every child" stopped being true on 2026-10-16: a child named for a holiday (OT วันหยุด)
    * keeps the buttons, because the server takes their check-in. */
   ok_('...and a closed day replaces them for every child NOT named for today',
