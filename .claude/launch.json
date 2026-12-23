@@ -61,6 +61,16 @@
         "8095"
       ],
       "port": 8095
+    },
+    {
+      "name": "atom-glass",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tools/serve.js",
+        "8096",
+        "dist_glass"
+      ],
+      "port": 8096
     }
   ]
 }

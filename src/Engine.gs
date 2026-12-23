@@ -8176,7 +8176,12 @@ function createAtomAPI(M, GROWTH_STD) {
       // has to come back here or the control could only ever show a guess
       CacheTTL:cfg.CacheTTL,
       ParentPrepayEnabled:cfg.ParentPrepayEnabled,
-      RequireSalarySlip:cfg.RequireSalarySlip }),
+      RequireSalarySlip:cfg.RequireSalarySlip,
+      /* 🎛️ หน้าตาใหม่ (Liquid Glass) — สวิตช์รายโรงเรียนของ Orvia แบบเดียวกับ PinForMoney (2026-12-23)
+       * ไม่มีแถวในค่าเริ่มต้น และไม่อยู่ใน whitelist ของ setSchoolConfig/setConfigVal: โรงเรียนเปิดเองไม่ได้
+       * Orvia ตั้งแถว `NewUI` ใน school_config ฝั่งเซิร์ฟเวอร์ · ไม่มีแถว/พิมพ์ผิด = หน้าตาเดิม
+       * ส่งเป็น true/false เสมอ ไม่ส่งค่าดิบ — หน้าจอจะได้ไม่ต้องเดาว่า 'on' 'true' หรือ true */
+      NewUI:/^(on|true|1|new)$/i.test(String(cfg.NewUI==null?'':cfg.NewUI).trim()) }),
     /* THE WHITELIST HERE HAD DRIFTED FROM THE ONE ON THE LIVE ROUTE.
      *
      * handleSetSchoolConfig in src/Staff.gs shadows this on GAS and has carried the notification

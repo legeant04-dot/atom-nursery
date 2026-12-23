@@ -1273,3 +1273,7 @@ input::placeholder,textarea::placeholder{color:var(--ink-3);}
 #updBar .ut{flex:1;min-width:0;line-height:1.3;}
 #updBar .ut small{color:var(--ink-2);}
 #updBar .ux{border:none;background:transparent;font-size:var(--fs-4);line-height:1;padding:var(--sp-1) var(--sp-2);color:var(--ink-2);cursor:pointer;}
+
+/* Markup that exists only for the new look (glass.css shows it under html.glassui). Hidden here, so
+ * the current look is unchanged pixel for pixel while the NewUI switch is off. */
+.nu-only{display:none;}

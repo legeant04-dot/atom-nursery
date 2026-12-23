@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.537'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.538'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -1965,6 +1965,19 @@
         if (window.__atomSetPaused) __atomSetPaused(me && me.paused, me && me.pauseTo);
         if (me && (me.ended || me.notStarted || me.paused)) GO(CURRENT || 'home'); })
       .catch(() => {});
+    /* 🎛️ หน้าตาใหม่ — สวิตช์รายโรงเรียนของ Orvia (schoolConfig.NewUI, 2026-12-23).
+     * index.html ใส่คลาส glassui จาก localStorage atom_ui ก่อนวาดหน้าแรก เพื่อไม่ให้หน้าจอกะพริบ;
+     * ตรงนี้คือที่เดียวที่เขียน atom_ui ตามที่เซิร์ฟเวอร์ตอบ ส่งไปพร้อมคำขอของหน้าแรกในรอบเดียวกัน
+     * จึงไม่เพิ่มรอบ · ถามไม่สำเร็จ = คงหน้าตาเดิมของเครื่องไว้ ไม่เดา · ถ้าค่าเปลี่ยน วาดหน้าปัจจุบันใหม่ครั้งเดียว
+     * เพราะบางหน้าเลือก markup ตามคลาสตอนวาด (ศูนย์จัดการ, วงกลม DSPM) */
+    api('schoolConfig', {}, { quiet: true }).then(sc => {
+      if (!sc || typeof sc.NewUI !== 'boolean') return;
+      const want = sc.NewUI, root = document.documentElement, had = root.classList.contains('glassui');
+      try { localStorage.setItem('atom_ui', want ? 'new' : 'old'); } catch (e) {}
+      if (want === had) return;
+      root.classList.toggle('glassui', want);
+      if (USER) GO(CURRENT || 'home');
+    }).catch(() => {});
     setHeader(); GO(initialScreen()); PREFETCH();
   };
   /* EMPLOYMENT ENDED WHILE SIGNED IN.
@@ -2036,7 +2049,7 @@
       <div class="lgbox">
         <button class="lgrow rec" onclick="LIFF_LOGIN()">
           <span class="i">${LINE_MARK}</span>
-          <span class="t">LINE</span>
+          <span class="t"><span class="nu-only nu-in">${EN()?'Sign in with ':'เข้าสู่ระบบด้วย '}</span>LINE</span>
           <span class="lgpill">${EN()?'recommended':'แนะนำ'}</span>
           <span class="chev">›</span>
         </button>
@@ -3056,9 +3069,9 @@
       <p class="muted">${esc(t('acct.sub'))}</p>
       ${/* ผอ. 2026-11-10 — the three ways in for an account the school does not know. Nobody picks a
            staff role for themselves: the third card only shows the id the admin needs to link them. */''}
-      <button class="role-card" onclick="APPLY_INTENT()"><span class="ic">📝</span><span><b>${esc(t('acct.new'))}</b><br><small>${esc(t('acct.newSub'))}</small></span></button>
-      <button class="role-card" onclick="chooserExisting()"><span class="ic">✅</span><span><b>${esc(t('acct.existing'))}</b><br><small>${esc(t('acct.existingSub'))}</small></span></button>
-      ${PENDING_LINE_UID?`<button class="role-card" onclick="ACCT_STAFF()"><span class="ic">👩‍🏫</span><span><b>${esc(t('acct.staff'))}</b><br><small>${esc(t('acct.staffSub'))}</small></span></button>`:''}
+      <button class="role-card acct-opt" onclick="APPLY_INTENT()"><span class="ic">📝</span><span><b>${esc(t('acct.new'))}</b><br><small>${esc(t('acct.newSub'))}</small></span></button>
+      <button class="role-card acct-opt" onclick="chooserExisting()"><span class="ic">✅</span><span><b>${esc(t('acct.existing'))}</b><br><small>${esc(t('acct.existingSub'))}</small></span></button>
+      ${PENDING_LINE_UID?`<button class="role-card acct-opt" id="acctStaffOpt" onclick="ACCT_STAFF()"><span class="ic">👩‍🏫</span><span><b>${esc(t('acct.staff'))}</b><br><small>${esc(t('acct.staffSub'))}</small></span></button>`:''}
       ${/* กล่องเดียวกับฝั่ง Google — และ --surface-2 ที่เคยใช้ตรงนี้เท่ากับสีพื้นหลังพอดีทั้งสองโหมด
             กล่องนี้จึงไม่เคยเด่นอย่างที่ตั้งใจเลย · ดูหมายเหตุใน googleNoAccountScreen */''}
       ${PENDING_LINE_UID?`<div class="card" id="acctStaffBox" hidden style="background:var(--brand-soft);border-color:var(--brand-line);margin-top:var(--sp-3)"><small class="muted">${EN()?'Your LINE ID (give this to the admin to link your staff account):':'LINE ID ของคุณ (ส่งให้แอดมินเพื่อผูกบัญชีพนักงาน):'}</small><br><code style="font-size:var(--fs-1);word-break:break-all" onclick="COPY_TXT('${esc(PENDING_LINE_UID)}')">${esc(PENDING_LINE_UID)}</code>
@@ -3608,7 +3621,10 @@
   /* 📝 a NEW family (ผอ. 2026-11-10): they have already signed in and the school does not know the
    * account — remember why they came, register the parent, and registerParent's success opens the form. */
   window.APPLY_INTENT=()=>{ try{ localStorage.setItem('atom_apply_intent','1'); }catch(e){} REG_START(); };
-  window.ACCT_STAFF=()=>{ const b=$('#acctStaffBox'); if(b){ b.hidden=false; b.scrollIntoView({behavior:'smooth',block:'center'}); } };
+  window.ACCT_STAFF=()=>{ const b=$('#acctStaffBox');
+    // จุดเลือกของรายการแบบใหม่ (radio) — สองแถวแรกพาไปหน้าอื่นทันที จึงมีแค่แถวนี้ที่ค้างสถานะ "เลือกอยู่"
+    const o=$('#acctStaffOpt'); if(o){ o.classList.add('acct-on'); o.setAttribute('aria-pressed','true'); }
+    if(b){ b.hidden=false; b.scrollIntoView({behavior:'smooth',block:'center'}); } };
   const applyIntent=()=>{ try{ return localStorage.getItem('atom_apply_intent')==='1'; }catch(e){ return false; } };
   window.APPLY_INTENT_PENDING=applyIntent;
   // ---- the family's applications: on the home screen while one is open, and its detail ----
@@ -3961,6 +3977,32 @@
     if(s.EndTime) return String(s.EndTime).slice(0,5);
     const list=(window.A_plans?A_plans():null)||(MOCK.config.Plans||[]);
     const p=list.find(x=>x.id===s.Plan); return p?p.end:''; };
+  /* 📅 THE WORDS LEAVE THE CELL (new look, 2026-12-21). A 7-column month on a phone gives each day
+   * ~50px, and no type size is both readable and fits "วันรัฐธรรมนูญ" into that — styles.css has said
+   * so since the type audit. In the new look a cell carries only the mark (🏖️ / 🏠 / times) and tapping
+   * it opens this sheet with the whole day in full-size text. The current look keeps its in-cell
+   * labels and ignores the tap, so it is unchanged. Reads only what the calendar already drew. */
+  /* 🆕 หน้าตาใหม่: ปฏิทินของครู/หัวหน้าครู — ในช่องเหลือแค่เครื่องหมาย (glass.css §16 ซ่อน .dl) · แตะวันแล้วเปิดแผ่นรายวัน
+   * ข้อมูลชุดเดียวกับที่วาดลงช่อง (window._TCALDAY ตั้งทุกครั้งที่ render — เลื่อนเดือนแล้วตรงเดือนเสมอ) */
+  window.TCAL_day = (d)=>{ if(!document.documentElement.classList.contains('glassui')) return;
+    const c=window._TCALDAY; if(!c) return; const hol=c.hol[d], bc=c.bc[d], io=c.io[d], ppl=c.ppl[d]||[];
+    const iso=c.y+'-'+String(c.mo+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+    const rows=[]
+      .concat(hol?[`<div class="list-item"><span>🏖️ <b>${esc(hol)}</b></span></div>`]:[])
+      .concat(bc&&!hol?[`<div class="list-item"><span>${BC_ICON} <b>${esc(BC_NAME())}</b></span></div>`]:[])
+      .concat(io?[`<div class="list-item"><span>↓ ${EN()?'In':'เข้า'} <b style="color:${io.late?'var(--bad)':'var(--ok)'}">${esc(io.in||'-')}</b>${io.late?` <small style="color:var(--bad)">(${EN()?'late':'สาย'})</small>`:''}</span><span>↑ ${EN()?'Out':'ออก'} <b>${esc(io.out||'-')}</b>${io.ot?` <small style="color:var(--blue)">OT ${esc(String(io.ot))} ${EN()?'h':'ชม.'}</small>`:''}</span></div>`]:[])
+      .concat(ppl.map(n=>`<div class="list-item"><span>🏠 ${esc(n)}</span></div>`));
+    modal(`<h3>📅 ${esc(fullDate(iso))}</h3>${rows.join('')||`<p class="muted">${EN()?'Nothing recorded for this day':'ไม่มีรายการในวันนี้'}</p>`}
+      <button class="btn outline block" style="margin-top:var(--sp-3)" onclick="this.closest('.modal').remove()">${esc(t('c.close')||'ปิด')}</button>`); };
+  window.CAL_day = (d)=>{ if(!document.documentElement.classList.contains('glassui')) return;
+    const c=window._CALDAY; if(!c) return; const ev=c.ev[d]||[], io=c.io[d], lv=c.lv[d]||[];
+    const iso=c.y+'-'+String(c.mo+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+    const rows=[]
+      .concat(ev.map(e=>`<div class="list-item"><span>${e.type==='bigclean'?BC_ICON:'🏖️'} <b>${esc(EN()?(e.titleEN||e.title):e.title)}</b></span></div>`))
+      .concat(lv.map(l=>`<div class="list-item"><span>🏠 <b>${esc(l.Type||(EN()?'Leave':'ลา'))}</b>${l.Reason?` <small class="muted">· ${esc(l.Reason)}</small>`:''}</span></div>`))
+      .concat(io?[`<div class="list-item"><span>↓ ${EN()?'In':'เข้า'} <b>${esc(io.InTime||'-')}</b></span><span>↑ ${EN()?'Out':'ออก'} <b style="${c.lateOut(io.OutTime)?'color:var(--bad)':''}">${esc(io.OutTime||'-')}</b></span></div>`]:[]);
+    modal(`<h3>📅 ${esc(fullDate(iso))}</h3>${rows.join('')||`<p class="muted">${EN()?'Nothing recorded for this day':'ไม่มีรายการในวันนี้'}</p>`}
+      <button class="btn outline block" style="margin-top:var(--sp-3)" onclick="this.closest('.modal').remove()">${esc(t('c.close')||'ปิด')}</button>`); };
   // Parent with more than one child: switch the bottom calendar between them.
   window.P_calSel = (i)=>{ const d=window._CALDATA; if(!d||!d.kids[i]) return;
     const seg=document.getElementById('calSeg'); if(seg)[...seg.children].forEach((b,j)=>b.classList.toggle('active',j===i));
@@ -3983,8 +4025,9 @@
         const outRed=io&&lateOut(io.OutTime); const outHtml=io?`<span style="${outRed?'color:var(--bad-2);font-weight:800':''}">${esc(io.OutTime||'-')}</span>`:'';
         // leave day keeps its orange; otherwise weekend/holiday/Big-Cleaning → light red / cleaning tint
         const bg = lv?'background:var(--warn-bg);border-color:var(--warn-line);':calOffBg(y,mo,d,isHol,isBC);
-        cells+=`<div class="d ${ev?'ho':''} ${lv?'ev':''} ${today}" style="${bg}">${d}${ev?`<span class="dot" style="color:${isBC&&!isHol?'var(--teal)':'var(--bad)'}">${isBC&&!isHol?BC_ICON:'🏖️'} ${esc(EN()?(ev[0].titleEN||ev[0].title):ev[0].title)}</span>`:''}${lv?`<span class="dot" style="color:var(--warn)">🏠 ${esc(lv[0].Type||lv[0].Reason||(EN()?'leave':'ลา'))}</span>`:''}${io?`<span class="io">${esc(io.InTime||'-')}<br>${outHtml}</span>`:''}</div>`; }
-      return `${calNavHeader(y,mo)}<div class="cal">${cells}</div><small class="muted">${EN()?'↓in ↑out · 🏖️ holiday · 🏠 child on leave':'↓เข้า ↑ออก · 🏖️ วันหยุด · 🏠 ลา'}</small>`; };
+        cells+=`<div class="d ${ev?'ho':''} ${lv?'ev':''} ${today}" style="${bg}"${(ev||lv||io)?` onclick="CAL_day(${d})"`:''}>${d}${ev?`<span class="dot" style="color:${isBC&&!isHol?'var(--teal)':'var(--bad)'}">${isBC&&!isHol?BC_ICON:'🏖️'} <span class="dl">${esc(EN()?(ev[0].titleEN||ev[0].title):ev[0].title)}</span></span>`:''}${lv?`<span class="dot" style="color:var(--warn)">🏠 <span class="dl">${esc(lv[0].Type||lv[0].Reason||(EN()?'leave':'ลา'))}</span></span>`:''}${io?`<span class="io">${esc(io.InTime||'-')}<br>${outHtml}</span>`:''}</div>`; }
+      window._CALDAY={ y, mo, ev:evByDay, io:ioByDay, lv:lvByDay, lateOut };   // what CAL_day() shows for a tapped day
+      return `${calNavHeader(y,mo)}<div class="cal">${cells}</div><small class="muted">${EN()?'↓in ↑out · 🏖️ holiday · 🏠 child on leave':'↓เข้า ↑ออก · 🏖️ วันหยุด · 🏠 ลา'}</small><small class="muted nu-only" style="margin-top:var(--sp-1)">${EN()?'Tap a marked day for details':'แตะวันที่มีเครื่องหมายเพื่อดูรายละเอียด'}</small>`; };
     window._CALRENDER=render;
     return `<div class="card"><div id="calWrap">${render()}</div></div>`; }
 
@@ -4104,7 +4147,7 @@
     const doneBtn=(done,txt)=> done ? `disabled style="flex:1;padding:var(--sp-4);font-size:var(--fs-3);font-weight:700;opacity:.45;cursor:not-allowed"` : `style="flex:1;padding:var(--sp-4);font-size:var(--fs-3);font-weight:700"`;
     // рับ-ส่งเด็ก (GPS) is now on the home kid card: big IN/OUT buttons like the teacher's, no location bar
     const kidsHtml = kids.map(k=>{ const din=todayCI[k.StudentID].in, dout=todayCI[k.StudentID].out;
-      return `<div class="card"><div class="spread"><div><b style="font-size:var(--fs-3)">${esc(dispNick(k))}</b> <small class="muted">${esc(nm(k))}</small><br><small class="muted">🏫 ${esc(k.Class||(EN()?'no class':'ยังไม่จัดชั้น'))} · ${esc(ageYM(k.DOB))} · ${esc(planLabel(k.Plan))}</small>${careLine(k)}${
+      return `<div class="card pk"><div class="spread pk-hero"><div><b class="pk-nick" style="font-size:var(--fs-3)">${esc(dispNick(k))}</b> <small class="muted">${esc(nm(k))}</small><br><small class="muted">🏫 ${esc(k.Class||(EN()?'no class':'ยังไม่จัดชั้น'))} · ${esc(ageYM(k.DOB))} · ${esc(planLabel(k.Plan))}</small>${careLine(k)}${
         /* 🔴 THE PARENT IS THE ONLY PERSON WHO CAN ANSWER THIS, so the ask belongs on their screen.
          * 43 of 51 children have no allergy or medical note on file — and the school decided this
          * stays the family's and the admin's to write, not the teacher's. A teacher who spots the
@@ -4204,13 +4247,13 @@
                   <br><span style="font-size:var(--fs-3);font-weight:700;color:var(--warn-ink)">${esc(ddmmyyyy(k.pauseTo))}</span>`
                : (k.pauseFrom?`<br><small class="muted">${EN()?'from':'ตั้งแต่'} ${esc(ddmmyyyy(k.pauseFrom))}</small>`:'')}
              <br><small class="muted">${EN()?'Not billed, not marked absent, and no daily journal while away.':'ระหว่างนี้ไม่ออกบิล ไม่นับขาด และไม่มีสมุดบันทึกประจำวัน'}</small></div>`
-        : `<div class="row" style="margin-top:var(--sp-3);gap:var(--sp-3)"><button class="btn green" ${doneBtn(din)} onclick="P_punch('${k.StudentID}','IN',this)">🟢 ${din?(EN()?'Dropped off ':'ส่งแล้ว ')+esc(din):(EN()?'Drop off':'ส่งเข้าเรียน')}</button><button class="btn pink" ${doneBtn(dout)} onclick="P_punch('${k.StudentID}','OUT',this)">🔴 ${dout?(EN()?'Picked up ':'รับแล้ว ')+esc(dout):(EN()?'Pick up':'รับกลับ')}</button></div>
+        : `<div class="nu-only pk-lbl">${EN()?'Drop-off & pick-up today':'รับ-ส่งวันนี้'}</div><div class="row pk-act" style="margin-top:var(--sp-3);gap:var(--sp-3)"><button class="btn green${din?' is-done':''}" ${doneBtn(din)} onclick="P_punch('${k.StudentID}','IN',this)">🟢 ${din?(EN()?'Dropped off ':'ส่งแล้ว ')+esc(din):(EN()?'Drop off':'ส่งเข้าเรียน')}</button><button class="btn pink${dout?' is-done':''}" ${doneBtn(dout)} onclick="P_punch('${k.StudentID}','OUT',this)">🔴 ${dout?(EN()?'Picked up ':'รับแล้ว ')+esc(dout):(EN()?'Pick up':'รับกลับ')}</button></div>
              ${/* WHERE THE TWO BUTTONS WORK FROM, said once, where the thumb already is. Drop-off is
                   allowed from anywhere — a parent who forgot at the gate can tap it from the car, and
                   many did not know that. Pick-up is fenced, because it is a safety record and it
                   starts the late-pickup charge. Both halves in one line, or the half people remember
                   is the wrong one. Asked 2026-08-25. */''}
-             <div style="margin-top:var(--sp-2);font-size:var(--fs-1);line-height:1.5;color:var(--ink-3)">
+             <div class="pk-how" style="margin-top:var(--sp-2);font-size:var(--fs-1);line-height:1.5;color:var(--ink-3)">
                🟢 <b style="color:var(--ok)">${EN()?'Drop off':'ส่งเข้าเรียน'}</b> ${EN()?'— tap from anywhere, any time.':'— กดได้จากทุกที่ ทุกเวลา ไม่ต้องอยู่ที่โรงเรียน'}
                <br>🔴 <b style="color:var(--bad)">${EN()?'Pick up':'รับกลับ'}</b> ${EN()?'— tap when you are at the school.':'— กดตอนที่มาถึงโรงเรียนแล้ว'}</div>
              ${geoHelpRow()}`}</div>`; }).join('');
@@ -4225,7 +4268,7 @@
   function parentDueCard(due){
     if(!due || !(Number(due.total)>0)) return '';
     const kids=(due.children||[]);
-    return `<div class="card" style="background:var(--warn-bg);border-color:var(--warn-line);cursor:pointer" onclick="GO('payment')">
+    return `<div class="card p-due" style="background:var(--warn-bg);border-color:var(--warn-line);cursor:pointer" onclick="GO('payment')">
       <div class="spread"><b>💳 ${EN()?'Outstanding':'ยอดค้างชำระ'}</b>
         <b style="font-size:var(--fs-4);color:var(--warn)">${baht(due.total)}</b></div>
       ${kids.length>1 ? kids.map(c=>`<div class="list-item" style="padding:var(--sp-2) 0"><span>${esc(c.nick||c.name)}</span>
@@ -4263,7 +4306,7 @@
     const slHtml = slPast.map(l=>P_leaveRow(l, _multi)).join('');
     // the edit dialog needs the row it is editing, and an onclick can only carry an id
     window._P_LEAVES = slRows;
-    app.innerHTML = `<div class="spread"><h2 class="page">${esc(t('p.greeting'))}${esc(greetName)} 👋</h2><div class="row">${refreshBtn()}${profileBtn}${addBtn}</div></div>
+    app.innerHTML = `<div class="spread p-hello"><h2 class="page">${esc(t('p.greeting'))}${esc(greetName)} 👋</h2><div class="row">${refreshBtn()}${profileBtn}${addBtn}</div></div>
       ${kidsHtml}
       <div id="pDue"></div>
       <div id="pApps"></div>
@@ -4277,7 +4320,7 @@
            is no teacher waiting to send anything, and telling a family to wait for something that is
            not coming is worse than telling them nothing. Same answer as the card above — the DATE.
            A child on leave today gets the same treatment for the same reason. */''}
-      <h3 style="margin:var(--sp-2) var(--sp-0)">📒 ${EN()?'Journal of':'บันทึกของ'} ${esc(dispNick(k0))} ${EN()?'today':'วันนี้'}</h3>${
+      <h3 class="p-sec" style="margin:var(--sp-2) var(--sp-0)">📒 ${EN()?'Journal of':'บันทึกของ'} ${esc(dispNick(k0))} ${EN()?'today':'วันนี้'}</h3>${
         j ? journalChecklist(j,{parentEditable:true,student:k0}) : journalEmptyCard(k0)}
       ${/* FOLDED. A family a term in has a dozen sick days on this card, and every one of them is
            between the journal they came to read and the announcements below it. Asked 2026-08-29.
@@ -4295,7 +4338,7 @@
            child's daily journal, where a parent reads what their child actually ATE rather than what
            was planned. P_menu went with it — see below. -->
       <div class="card" id="insCard"></div>
-      <div class="card"><h3>📢 ประกาศจากโรงเรียน</h3>${(()=>{
+      <div class="card p-ann"><h3>📢 ประกาศจากโรงเรียน</h3>${(()=>{
         // whether an announcement is on show is the SERVER's answer (annPhase_), not a second copy
         // of the rule here — a screen that disagrees with the server about a window is the bug that
         // has already cost us twice with "is the school open today"
@@ -5171,12 +5214,14 @@
     // image when present (tap to zoom); a clean dashed placeholder otherwise. onerror swaps to placeholder via JS (no inline HTML).
     const imgEl = `<img id="qrImg" src="${esc(qr)}" alt="QR" style="width:210px;border-radius:8px;cursor:zoom-in" onclick="ZOOM_IMG('${esc(qr)}')" onerror="QR_PH(this)"/>`;
     const phEl = `<div class="qr-ph">QR</div>`;
-    modal(`<div style="text-align:center"><h3>${esc(o.title||t('lbl.qr'))}</h3>
-      ${qr?imgEl:phEl}
-      <p>${o.note?`<span class="muted" style="font-size:var(--fs-1)">${esc(o.note)}</span><br>`:''}<b>${esc(t('c.total'))} ${baht(o.amount)} ${esc(EN()?'THB':'บาท')}</b></p>
+    /* .qrm* = ตะขอของหน้าตาใหม่ (design แผ่น "สแกนเพื่อโอน") — QR + ยอดอยู่ในการ์ดทึบ ปุ่มรองเป็นแบบเบา
+     * หน้าตาเดิม: div เปล่าไม่มีสไตล์ จึงเหมือนเดิมทุกพิกเซล */
+    modal(`<div class="qrm" style="text-align:center"><h3>${esc(o.title||t('lbl.qr'))}</h3>
+      <div class="qrm-card">${qr?imgEl:phEl}
+      <p class="qrm-total">${o.note?`<span class="muted" style="font-size:var(--fs-1)">${esc(o.note)}</span><br>`:''}<b>${esc(t('c.total'))} ${baht(o.amount)} ${esc(EN()?'THB':'บาท')}</b></p></div>
       ${o.extra||''}
-      <button class="btn outline block" style="margin-top:var(--sp-2)" onclick="SAVE_IMG('${esc(qr)}','${esc(o.imgName||'qr.png')}')">${ic('save')} ${esc(t('lbl.saveQR'))}</button>
-      <button class="btn outline block" style="margin-top:var(--sp-2)" onclick="this.closest('.modal').remove()">${esc(t('c.close'))}</button></div>`); }
+      <button class="btn outline block" data-qrm="ghost" style="margin-top:var(--sp-2)" onclick="SAVE_IMG('${esc(qr)}','${esc(o.imgName||'qr.png')}')">${ic('save')} ${esc(t('lbl.saveQR'))}</button>
+      <button class="btn outline block" data-qrm="ghost" style="margin-top:var(--sp-2)" onclick="this.closest('.modal').remove()">${esc(t('c.close'))}</button></div>`); }
   window.QR_PH=(img)=>{ const d=document.createElement('div'); d.className='qr-ph'; img.replaceWith(d); };
   window.ZOOM_IMG=(url)=>{ if(!url)return; const m=document.createElement('div'); m.className='modal imgzoom'; m.innerHTML=`<img src="${esc(url)}" alt="QR"/>`; m.onclick=()=>m.remove(); document.body.appendChild(m); };
   window.SAVE_IMG=(url,name)=>{ if(!url){toast(EN()?'No QR image set yet (add it in config)':'ยังไม่ได้ตั้งรูป QR (เพิ่มใน config)');return;} const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove(); toast(EN()?'Saved '+name:'บันทึกรูปแล้ว'); };
@@ -5254,7 +5299,7 @@
     const logBtn = `<div class="row" style="margin-bottom:var(--sp-2)"><button class="btn sm outline block" onclick="A_payLog()">🧾 ${EN()?'My payment history':'ประวัติการชำระเงินของฉัน'}</button></div>`;
     // The pick-and-pay list is the FIRST thing on this screen now. It used to be a button that
     // opened a dialog, so the main action of the page was hidden behind an extra tap.
-    app.innerHTML = `<h2 class="page">${esc(t('title.payment'))}${kids.length===1?` · <span style="color:var(--blue)">${esc(dispNick(kids[0]))}</span>`:''}</h2>
+    app.innerHTML = `<h2 class="page p-title">${esc(t('title.payment'))}${kids.length===1?` · <span style="color:var(--blue)">${esc(dispNick(kids[0]))}</span>`:''}</h2>
       <div id="payPick">${skel('rows',3)}</div>${logBtn}${switcher}
       <div id="payBody">${skel('card',4)}</div>`;
     P_pickRender();
@@ -5289,18 +5334,18 @@
     const _months=_mList.length>1?_mList.slice(0,-1).join(', ')+_orW+_mList[_mList.length-1]:(_mList[0]||'');
     const preLine=_months?(EN()?`Choose a ${_months}-month package`:`เลือก Package ${_months} เดือน`):(EN()?'Choose a package':'เลือก Package');
     const preBtn=`<button class="btn sm deal" onclick="P_prepay('${sid}')">${EN()?'See discounts':'ดูส่วนลด'}${_maxD?`<span class="deal-tag">-${_maxD}%</span>`:''}</button>`;
-    const preHtml=(!preOn && !preShow.length) ? '' : `<div class="card"><div class="spread"><h3>💰 ${esc(t('prepay.title'))}</h3>${preOn?preBtn:''}</div>
+    const preHtml=(!preOn && !preShow.length) ? '' : `<div class="card pay-sec"><div class="spread"><h3>💰 ${esc(t('prepay.title'))}</h3>${preOn?preBtn:''}</div>
       ${preOn?`<p class="muted" style="font-size:var(--fs-1)">${esc(preLine)}</p>`:''}
       ${preShow.length?preShow.map(p=>{ const paid=p.Status==='PAID',partial=p.Status==='PARTIAL'; const sl=slipsOf('prepay',p.PrepayID); const pend=sl.some(s=>s.Status==='SUBMITTED');
         return `<div style="border-bottom:1px solid var(--surface-3);padding:var(--sp-1) 0"><div class="list-item"><span>${esc(t('prepay.months').replace('{n}',p.Months))} <span class="pill ok">-${p.Discount}%</span> <small class="muted">${esc(p.Covered[0])}→${esc(p.Covered[p.Covered.length-1])}</small></span>
         <span><b>${baht(p.Amount)}</b> ${paid?`<span class="pill ok">${esc(t('prepay.paidAhead'))}</span>`:partial?`<span class="pill wait">${EN()?'partial':'บางส่วน'}</span>`:pend?verifyPill:''} ${paid?'':`<button class="btn sm" onclick="P_pay('prepay','${p.PrepayID}',${p.Amount})">${pend||partial?'📎':'💳'} ${esc(t('lbl.pay'))}</button>`}</span></div>${slipHistoryHTML(sl)}</div>`; }).join(''):''}</div>`;
     const otOpen=ot.filter(o=>o.Status!=='PAID'&&o.Status!=='PENDING_VERIFY'&&o.Status!=='PARTIAL');
-    const otHtml = ot.length?`<div class="card"><h3>⏰ ${esc(t('ot.daily'))}</h3>
+    const otHtml = ot.length?`<div class="card pay-sec"><h3>⏰ ${esc(t('ot.daily'))}</h3>
       ${ot.map(o=>{ const paid=o.Status==='PAID',partial=o.Status==='PARTIAL'; const sl=slipsOf('ot',o.OTID); const pend=sl.some(s=>s.Status==='SUBMITTED'); return `<div style="border-bottom:1px solid var(--surface-3);padding:var(--sp-1) 0"><div class="list-item"><span>${esc(ddmmyyyy(o.Date))} · ${esc(o.PickupTime)} <small class="muted">(${EN()?'late':'สาย'} ${o.LateMinutes}${esc(t('lbl.min'))} · ${o.Hours}${EN()?'h':'ชม.'})</small></span>
         <span><b>${baht(o.Amount)}</b> ${paid?`<span class="pill ok">${esc(t('s.paid'))}</span>`:partial?`<span class="pill wait">${EN()?'partial':'บางส่วน'}</span>`:pend?verifyPill:''} ${paid?'':`<button class="btn sm" onclick="P_pay('ot','${o.OTID}',${o.Amount})">${pend||partial?'📎':'💳'} ${esc(t('lbl.pay'))}</button>`}</span></div>${slipHistoryHTML(sl)}</div>`; }).join('')}
       ${otOpen.length?`<div class="spread" style="margin-top:var(--sp-2)"><b>${esc(t('ot.unpaidTotal'))}</b><b style="color:var(--bad)">${baht(otOpen.reduce((a,o)=>a+o.Amount,0))}</b></div><small class="muted">${esc(t('ot.rollNote'))}</small>`:''}</div>`:'';
     // extra charges — each is its own payable item (ค่ากิจกรรม/ค่าพิเศษ ฯลฯ) paid separately from tuition
-    const chHtml = (charges&&charges.length)?`<div class="card"><h3>${ic('plus')} ${EN()?'Extra charges':'ค่าใช้จ่ายเพิ่มเติม'}</h3>
+    const chHtml = (charges&&charges.length)?`<div class="card pay-sec"><h3>${ic('plus')} ${EN()?'Extra charges':'ค่าใช้จ่ายเพิ่มเติม'}</h3>
       ${charges.map(c=>{ const paid=c.Status==='PAID',partial=c.Status==='PARTIAL'; const sl=slipsOf('charge',c.ChargeID); const pend=sl.some(s=>s.Status==='SUBMITTED'); return `<div style="border-bottom:1px solid var(--surface-3);padding:var(--sp-1) 0"><div class="list-item"><span>${esc(c.Label)} <small class="muted">${esc(monthNameYear(c.Month))}</small></span>
         <span><b>${baht(c.Amount)}</b> ${paid?`<span class="pill ok">${esc(t('s.paid'))}</span>`:partial?`<span class="pill wait">${EN()?'partial':'บางส่วน'}</span>`:pend?verifyPill:''} ${paid?'':`<button class="btn sm" onclick="P_pay('charge','${c.ChargeID}',${c.Outstanding!=null?c.Outstanding:c.Amount})">${pend||partial?'📎':'💳'} ${esc(t('lbl.pay'))}</button>`}</span></div>${slipHistoryHTML(sl)}</div>`; }).join('')}</div>`:'';
     const kidHead = window._PAY_KIDS.length>1 ? `<div class="card" style="background:var(--surface-2);padding:var(--sp-2)"><b>👶 ${esc(dispNick(kid))}</b> <small class="muted">${esc(nm(kid))} · ${esc(kid.Class||'')}</small></div>` : '';
@@ -5319,7 +5364,7 @@
         : partial?`<span class="pill wait">${EN()?'Partially paid':'ชำระบางส่วน'}</span>`
         : hasPending?`<span class="pill wait">${esc(t('pay.pendingVerify'))}</span>`
         : `<span class="pill bad">${esc(tStat(b.Status))}</span>`;
-      return `<div class="card"><div class="spread"><b>${per}${esc(monthNameYear(b.Month))}</b>${statusPill}</div>
+      return `<div class="card pay-bill"><div class="spread"><b>${per}${esc(monthNameYear(b.Month))}</b>${statusPill}</div>
       <table style="width:100%;font-size:var(--fs-1);margin:var(--sp-2) 0">${b.Items.map(it=>`<tr><td>${esc(trItem(it[0]))}</td><td style="text-align:right">${baht(it[1])}</td></tr>`).join('')}
       ${b.OTRollover?`<tr><td>${esc(t('ot.rollover'))}</td><td style="text-align:right">${baht(b.OTRollover)}</td></tr>`:''}
       <tr style="border-top:1px solid var(--line)"><td><b>${esc(t('c.total'))}</b></td><td style="text-align:right"><b>${baht(due)}</b></td></tr>
@@ -5389,7 +5434,7 @@
   window.P_pay=(kind,id,amt)=>{ const k=PAY_KIND[kind]; if(!k) return;
     qrModalHTML({ title:k.ic+' '+k.title(), amount:amt, img:payQR(k.qr), imgName:kind+'-'+id+'.png',
       extra:`<button class="btn block" onclick="this.closest('.modal').remove();P_slip('${esc(id)}',${amt},'${k.slip}')">${esc(t('lbl.attachSlip'))}</button>
-        <button class="btn block gray" style="margin-top:var(--sp-2)" onclick="this.closest('.modal').remove();P_cash('${k.cash}','${esc(id)}',${amt})">💵 ${esc(t('pay.cash'))}</button>` }); };
+        <button class="btn block gray" data-qrm="ghost" style="margin-top:var(--sp-2)" onclick="this.closest('.modal').remove();P_cash('${k.cash}','${esc(id)}',${amt})">💵 ${esc(t('pay.cash'))}</button>` }); };
   // kept as thin aliases: P_prepayDo and any older call sites still reach the same sheet.
   // (prepay now uses the package QR like the rest of tuition — it used to ignore _PAYQR and always
   // fall back to the default config QR, so advance payments could land in the wrong account.)
@@ -5608,7 +5653,7 @@
     if(!groups.length){ setHTML('#payPick', `<div class="card" style="background:var(--ok-bg);border-color:var(--ok-line)">
       <b style="color:var(--ok)">✅ ${EN()?'Nothing outstanding right now':'ไม่มียอดค้างชำระในขณะนี้'}</b></div>`); return; }
     const multi=(window._PAY_KIDS||[]).length>1;
-    const body=groups.map((g,gi)=>`<div class="card" style="padding:var(--sp-2);margin:var(--sp-2) 0">
+    const body=groups.map((g,gi)=>`<div class="card pay-kid" style="padding:var(--sp-2);margin:var(--sp-2) 0">
       <label class="spread" style="cursor:pointer">
         <span><b style="font-size:var(--fs-2)">${esc(dispNick(g.kid))}</b> <small class="muted">${esc(nm(g.kid))}</small></span>
         <span style="display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-1)" class="muted">${EN()?'all':'ทั้งหมด'}
@@ -5618,22 +5663,22 @@
          * above, so a checkbox would either double-count it or let a family spend it against an
          * item it was not allocated to. Green, with no box, so it reads as "already in your
          * favour" rather than as one more thing to pay. */
-        ? `<div class="field" style="display:block;background:var(--ok-bg);border-radius:8px;padding:var(--sp-2);margin:var(--sp-2) 0">
+        ? `<div class="field pay-disc" style="display:block;background:var(--ok-bg);border-radius:8px;padding:var(--sp-2);margin:var(--sp-2) 0">
         <span style="display:flex;align-items:center;gap:var(--sp-2)"><span style="width:18px;text-align:center">🏷️</span>
           <b>${esc(r.label)}</b> <b style="margin-left:auto;color:var(--ok)">${baht(r.out)}</b></span>
         <small class="muted" style="margin-left:var(--sp-5)">${EN()?'already deducted from the items above':'หักออกจากรายการด้านบนให้แล้ว'}</small></div>`
-        : `<label class="field" style="display:block;background:var(--surface);border-radius:8px;padding:var(--sp-2);margin:var(--sp-2) 0">
+        : `<label class="field pay-row" style="display:block;background:var(--surface);border-radius:8px;padding:var(--sp-2);margin:var(--sp-2) 0">
         <span style="display:flex;align-items:center;gap:var(--sp-2)"><input type="checkbox" class="pickCb" data-g="${gi}" data-kind="${esc(r.kind)}" data-id="${esc(r.id)}" data-out="${r.out}" data-sid="${esc(g.kid.StudentID)}" checked onchange="P_pickRecalc()" style="width:auto"/>
           <b>${esc(r.label)}</b> <b style="margin-left:auto;color:var(--blue)">${baht(r.out)}</b></span>
         ${r.note?`<small class="muted" style="margin-left:var(--sp-5)">${esc(r.note)}</small>`:''}</label>`).join('')}</div>`).join('');
-    setHTML('#payPick', `<div class="card" style="background:var(--blue-bg);border-color:var(--blue-line)">
+    setHTML('#payPick', `<div class="card pay-pick" style="background:var(--blue-bg);border-color:var(--blue-line)">
       <div class="spread"><b>💳 ${EN()?'Choose what to pay':'เลือกรายการที่จะชำระ'}</b>
         <label style="display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-1)" class="muted">${EN()?'select all':'เลือกทั้งหมด'}
           <input type="checkbox" id="pickAll" checked onchange="P_pickAll(this.checked)" style="width:auto"/></label></div>
       <small class="muted">${multi?(EN()?'Split by child. Tick any items — one transfer covers them all.':'แยกตามรายบุคคล · ติ๊กรายการไหนก็ได้ โอนครั้งเดียวจบ')
         :(EN()?'Tick the items you are paying now — one transfer covers them all.':'ติ๊กรายการที่จะจ่ายรอบนี้ · โอนครั้งเดียวจบ')}</small>
       ${body}
-      <div class="card" style="background:var(--ok-bg);padding:var(--sp-2);margin-top:var(--sp-1)"><div class="spread">
+      <div class="card pay-total" style="background:var(--ok-bg);padding:var(--sp-2);margin-top:var(--sp-1)"><div class="spread">
         <b>${EN()?'Total to transfer':'ยอดรวมที่ต้องโอน'}</b><b id="pickTotal" style="font-size:var(--fs-4);color:var(--ok)">฿0</b></div>
         <small class="muted" id="pickQrNote"></small></div>
       <!-- The button used to say "Next: scan the QR and attach a slip". The school takes CASH too,
@@ -5977,6 +6022,19 @@
   // absent — they are on holiday — and every "แตะเพื่อเช็คอินแทน" button here would be refused by the
   // server anyway (assertSchoolOpen_ with forStudents). Say the day is closed instead of accusing
   // the whole roll of not turning up.
+  /* 🆕 หน้าตาใหม่ (NewUI · glass.css §17): ตัวการ์ดหัวสีน้ำเงินของเวลาทำงาน — เวลาเข้างานตัวใหญ่ + ป้ายสถานะ
+   * แสดงเฉพาะเมื่อเปิดหน้าตาใหม่ (.nu-only) · ข้อมูลชุดเดียวกับบรรทัดเข้า-ออก-สายเดิม ไม่ได้อ่านอะไรเพิ่ม */
+  function tkHero(att,me,day){ att=att||{}; me=me||{}; const ci=att.checkIn, co=att.checkOut, late=+att.late||0;
+    const st = me.RequireCheckin===false ? (EN()?'Not required':'ไม่ต้องลงเวลา')
+      : me.ended ? (EN()?'Ended':'สิ้นสุดการทำงาน')
+      : att.notStarted ? (EN()?'Not started':'ยังไม่เริ่มงาน')
+      : (day&&day.closed&&!att.holidayOT) ? (EN()?'School closed':'วันหยุด')
+      : co ? (EN()?'Checked out':'เลิกงานแล้ว')
+      : !ci ? (EN()?'Not in yet':'ยังไม่เข้างาน')
+      : late ? (EN()?`Late ${late} min`:`สาย ${late} นาที`) : (EN()?'On time':'ตรงเวลา');
+    return `<div class="nu-only card tk-hero"><div class="spread"><span class="tk-hl">${esc(t('lbl.worktime'))}</span><span class="tk-st${ci&&late&&!co?' late':''}">${esc(st)}</span></div>
+      <div class="tk-big">${esc(ci||'--:--')}</div>
+      <div class="tk-sub">${esc(fullDate(att.date))} · ${esc(t('lbl.checkIn'))} ${esc(ci||'--:--')}${att.manualIn?' •':''} · ${esc(t('lbl.checkOut'))} ${esc(co||'--:--')}${att.manualOut?' •':''} · ${esc(t('lbl.late'))} ${late} ${esc(t('lbl.min'))}</div></div>`; }
   function tcaHtml(d, day){ if(!d||!d.classes||!d.classes.length) return '';
     /* 🔴 ...unless some children WERE named for today. "ไม่มีการรับ-ส่งนักเรียน" is the right thing
      * to say on a closed day that is closed to everybody, and the wrong thing to say on the day a
@@ -5997,8 +6055,9 @@
         ${ab.length?`<div style="margin-top:var(--sp-1)"><span class="pill bad">⛔ ${EN()?'absent':'ขาด'} (${ab.length})</span> <small class="muted">${EN()?'tap to check in':'แตะเพื่อเช็คอินแทน'}</small><br>${ab.map(s=>`<button class="btn sm outline" style="margin:var(--sp-1) var(--sp-1) 0 0" onclick="T_studentCheckin('${s.studentId}','${esc(dnick(s))}','IN')">📍 ${esc(dnick(s))}</button>`).join('')}</div>`:''}
         ${!lv.length&&!ab.length&&c.total?`<small style="color:var(--ok)">✓ ${EN()?'All present':'มาครบทุกคน'}</small>`:''}</div>`; }).join('');
     const ts=d.classes.reduce((a,c)=>{a.p+=c.in+c.out;a.t+=c.total;return a;},{p:0,t:0}); const tp=ts.t?Math.round(ts.p/ts.t*100):100;
-    return `<div class="card"><div class="spread"><h3>👶 ${EN()?'Class attendance today':'การมาเรียนวันนี้'}</h3><b style="color:${pctColor(tp)}">${tp}% <small class="muted" style="font-weight:400">(${ts.p}/${ts.t})</small></b></div>
-      <p class="muted" style="font-size:var(--fs-1)">${d.seeAll?(EN()?'All classes (head teacher)':'ทุกชั้นเรียน (หัวหน้าครู)'):(EN()?'Your class(es) only':'เฉพาะชั้นที่ดูแล')}</p>
+    return `<div class="card tca"><div class="spread"><h3>👶 ${EN()?'Class attendance today':'การมาเรียนวันนี้'}</h3><b class="tca-pct" style="color:${pctColor(tp)}">${tp}% <small class="muted" style="font-weight:400">(${ts.p}/${ts.t})</small></b></div>
+      <div class="nu-only tca-ring"><div class="ring" style="--p:${tp};--c:${tp<=20?"var(--bad)":"var(--ok)"}"><b>${tp}%</b></div><div><b>${EN()?`${ts.p} of ${ts.t} here`:`มาแล้ว ${ts.p} จาก ${ts.t} คน`}</b><small class="muted">${d.seeAll?(EN()?'All classes (head teacher)':'ทุกชั้นเรียน (หัวหน้าครู)'):(EN()?'Your class(es) only':'เฉพาะชั้นที่ดูแล')}</small></div></div>
+      <p class="muted tca-scope" style="font-size:var(--fs-1)">${d.seeAll?(EN()?'All classes (head teacher)':'ทุกชั้นเรียน (หัวหน้าครู)'):(EN()?'Your class(es) only':'เฉพาะชั้นที่ดูแล')}</p>
       ${cards}</div>`; }
   SCREENS.Teacher.home = async () => {
     /* ONE round trip for the whole screen.
@@ -6142,7 +6201,7 @@
           <br><span class="muted">${EN()?'You can still clock in — the time is recorded only: nothing counts as late, early or absent.':'ลงเวลาได้ตามปกติ · บันทึกเวลาอย่างเดียว ไม่นับสาย ไม่นับกลับก่อน และไม่นับขาด'}</span></div>`
       : '';
     app.innerHTML = `<div class="dash-h"><h2 class="page">${esc(t('t.greeting'))}${esc(EN()?USER.nameEN:USER.nameTH)} 👩‍🏫</h2>${refreshBtn()}</div>
-      <div class="card"><h3>⏱️ ${esc(t('lbl.worktime'))} (${esc(att.date)})</h3>${bcBar}${reopenBar}
+      ${tkHero(att,me0,day0)}<div class="card tk-card"><h3 class="tk-h">⏱️ ${esc(t('lbl.worktime'))} (${esc(att.date)})</h3><div class="nu-only tk-lbl">${EN()?'Clock in today':'ลงเวลาวันนี้'}</div>${bcBar}${reopenBar}
         ${me0.RequireCheckin===false?`<div style="background:var(--blue-bg);border-radius:8px;padding:var(--sp-2);color:var(--blue);font-size:var(--fs-1)">ℹ️ ${esc(t('ci.notRequired'))}</div>`
         // School shut today: the server refuses the punch anyway (assertSchoolOpen_), so live buttons
         // could only produce an error. Name the holiday — the recent-days list stays, because that is
@@ -6169,12 +6228,12 @@
           <b style="color:var(--warn)">⏳ ${EN()?'Not started yet':'ยังไม่ถึงวันเริ่มงาน'}</b>
           <br><span style="font-size:var(--fs-2)">${EN()?'First working day':'วันแรกของการทำงาน'}: <b>${esc(att.startDate||'-')}</b></span>
           <br><small class="muted">${EN()?'Clocking in opens on that day. Nothing counts as late or absent before it.':'ปุ่มลงเวลาจะเปิดให้ใช้ในวันนั้น · ก่อนหน้านั้นระบบไม่นับสาย/ขาดงาน'}</small></div>`:`
-        <div class="spread" style="font-size:var(--fs-2)"><span>${esc(t('lbl.checkIn'))} ${mtime(att.checkIn,att.manualIn)}</span><span>${esc(t('lbl.checkOut'))} ${mtime(att.checkOut,att.manualOut)}</span><span>${esc(t('lbl.late'))} <b style="color:${att.late?'var(--bad)':'var(--ok)'}">${att.late||0}</b> ${esc(t('lbl.min'))}</span></div>
-        <div class="row" style="margin-top:var(--sp-3);gap:var(--sp-3)"><button class="btn green" ${att.checkIn?'disabled':''} style="flex:1;padding:var(--sp-4);font-size:var(--fs-3);font-weight:700${att.checkIn?';opacity:.45;cursor:not-allowed':''}" onclick="T_punch('in',this)">🟢 ${att.checkIn?(EN()?'Checked in ':'เข้างานแล้ว ')+esc(att.checkIn):esc(t('lbl.checkIn'))}</button><button class="btn pink" ${att.checkOut?'disabled':''} style="flex:1;padding:var(--sp-4);font-size:var(--fs-3);font-weight:700${att.checkOut?';opacity:.45;cursor:not-allowed':''}" onclick="T_punch('out',this)">🔴 ${att.checkOut?(EN()?'Checked out ':'เลิกงานแล้ว ')+esc(att.checkOut):esc(t('lbl.checkOut'))}</button></div>`}
+        <div class="spread tk-line" style="font-size:var(--fs-2)"><span>${esc(t('lbl.checkIn'))} ${mtime(att.checkIn,att.manualIn)}</span><span>${esc(t('lbl.checkOut'))} ${mtime(att.checkOut,att.manualOut)}</span><span>${esc(t('lbl.late'))} <b style="color:${att.late?'var(--bad)':'var(--ok)'}">${att.late||0}</b> ${esc(t('lbl.min'))}</span></div>
+        <div class="row tk-act" style="margin-top:var(--sp-3);gap:var(--sp-3)"><button class="btn green${att.checkIn?' is-done':''}" ${att.checkIn?'disabled':''} style="flex:1;padding:var(--sp-4);font-size:var(--fs-3);font-weight:700${att.checkIn?';opacity:.45;cursor:not-allowed':''}" onclick="T_punch('in',this)">🟢 ${att.checkIn?(EN()?'Checked in ':'เข้างานแล้ว ')+esc(att.checkIn):esc(t('lbl.checkIn'))}</button><button class="btn pink${att.checkOut?' is-done':''}" ${att.checkOut?'disabled':''} style="flex:1;padding:var(--sp-4);font-size:var(--fs-3);font-weight:700${att.checkOut?';opacity:.45;cursor:not-allowed':''}" onclick="T_punch('out',this)">🔴 ${att.checkOut?(EN()?'Checked out ':'เลิกงานแล้ว ')+esc(att.checkOut):esc(t('lbl.checkOut'))}</button></div>`}
         <!-- The recent-days list and the leave history used to sit here. They are RECORDS, not
              today's job: they moved to 📅 ตาราง, where they can be filtered by month and folded
              away. The home screen is what you do this morning. -->
-        <div class="row" style="gap:var(--sp-2);margin-top:var(--sp-3)">
+        <div class="row tk-more" style="gap:var(--sp-2);margin-top:var(--sp-3)">
           <button class="btn sm outline" style="flex:1" onclick="GO('schedule')">${ic('calendar')} ${EN()?'Work history & leave history':'เวลาทำงานย้อนหลัง · ประวัติการลา'} →</button>
           <!-- "I am standing in the school and it says I am 620 m away" — ask before it matters -->
           <button class="btn sm outline" style="flex:0 0 auto" onclick="GEO_check(this)">📍 ${EN()?'Check my location':'ตรวจสอบตำแหน่ง'}</button></div></div>
@@ -6193,7 +6252,7 @@
       <div id="tjfix"></div>
       <div class="card"><button class="btn sm outline block" onclick="GO('leave')">📩 ${EN()?'Leave — file or view':'ยื่น/ดูใบลา'}</button></div>
       ${isLeader?`<div class="card"><div class="spread"><h3>${esc(t('corg.title'))}</h3><button class="btn sm" onclick="T_classOrg()">${ic('repeat')} ${esc(t('corg.manage'))}</button></div><small class="muted">${esc(t('corg.leaderNote'))}</small><div id="myccr" style="margin-top:var(--sp-2)"></div></div>`:''}
-      <div class="card"><div id="tabswatch"></div><div class="row"><button class="btn sm outline" onclick="GO('absence')">${ic('search')} ${esc(t('abs.title'))}</button>
+      <div class="card t-tools"><div id="tabswatch"></div><div class="row"><button class="btn sm outline" onclick="GO('absence')">${ic('search')} ${esc(t('abs.title'))}</button>
         <button class="btn sm outline" onclick="T_studentOT()">⏰ ${EN()?'Student OT (follow-up)':'OT นักเรียน (ติดตามชำระ)'}</button>
         <button class="btn sm outline" onclick="T_holidayOT()">🎉 ${EN()?'My holiday OT':'OT วันหยุดของฉัน'}</button>
         <button class="btn sm outline" onclick="A_attAudit()">🕵️ ${EN()?'Attendance check':'ตรวจสอบการลงเวลา'}</button>
@@ -6372,7 +6431,7 @@
     const total=secs.reduce((a,s)=>a+((s[2]||[]).length),0);
     if(!total) return `<div class="card" style="background:var(--ok-bg);border-color:var(--ok-line)">
       <b style="color:var(--ok)">✅ ${EN()?'Nothing waiting for your approval':'ไม่มีรายการรออนุมัติ'}</b></div>`;
-    return `<div class="card" style="border-color:var(--brand-line)">
+    return `<div class="card ldr-q" style="border-color:var(--brand-line)">
       <div class="spread"><h3 style="margin:0">⭐ ${EN()?'Waiting for you':'รออนุมัติจากคุณ'}</h3>
         <span class="pill bad">${total}</span></div>
       ${secs.map(s=>{ const rows=s[2]||[]; if(!rows.length) return '';
@@ -6868,7 +6927,8 @@
     const headCount = _sum
       ? `<div class="muted" style="font-size:var(--fs-1);margin:-8px 0 var(--sp-2)">${EN()?`${_reg} regular · ☀️ ${_sum} summer`:`เด็กประจำ ${_reg} คน · ☀️ ซัมเมอร์ ${_sum} คน`}</div>`
       : '';
-    app.innerHTML=`<h2 class="page">👶 ${esc(cl.class.ClassName)}</h2>${headCount}${classSwitcher(cl)}
+    window._TC_NAME = cl.class.ClassName;   // the new look's date header names the class (T_classDateBar)
+    app.innerHTML=`<h2 class="page cls-title">👶 ${esc(cl.class.ClassName)}</h2>${headCount}${classSwitcher(cl)}
       ${T_classDateBar(onDay)}${onDay?'':offCard}${onDay?(T_lateOK(onDay)?T_sendBar(cl,jdone,onDay):''):T_sendBar(cl,jdone)}`+cl.students.map(s=>{
       const attTag = s.onLeave
         ? `<small class="pill warn" style="margin-left:var(--sp-1)">🏖️ ${esc(s.leaveType||(EN()?'on leave':'ลา'))}${s.leaveReason?' · '+esc(s.leaveReason):''}</small>`
@@ -6963,8 +7023,15 @@
   function T_classDateBar(onDay){
     const today=todayStr(), cur=onDay||today;
     const label = onDay ? fullDate(onDay) : (EN()?'Today':'วันนี้')+' · '+fullDate(today);
-    return `<div class="card" style="padding:var(--sp-2);${onDay?'background:var(--warn-bg);border-color:var(--warn-line)':''}">
-      <div class="row" style="gap:var(--sp-2);align-items:center;flex-wrap:nowrap">
+    /* 🆕 หน้าตาใหม่ (glass.css §19 · design/screens/parts/t-class.html): หัวการ์ดเดียว — ชื่อชั้นตัวใหญ่ + วันที่ + ◀ ▶ กลม
+     * แตะที่วันที่ = เปิดตัวเลือกวันของเครื่อง (ช่อง date โปร่งใสวางทับข้อความ) · แถวเดิมซ่อนเฉพาะหน้าตาใหม่ */
+    const _nuHead = `<div class="nu-only cls-head"><span class="cls-av">👶</span>
+        <label class="cls-tx"><small>${onDay?'🕑 ':'📒 '}${esc(label)}</small><b>${esc(window._TC_NAME||'')}</b>
+          <input type="date" value="${esc(cur)}" max="${esc(today)}" onchange="T_classDate(this.value)" aria-label="${EN()?'Date of the daily reports':'วันที่ของบันทึกประจำวัน'}"/></label>
+        <button class="cls-arw" onclick="T_classDay(-1)" aria-label="${EN()?'Previous day':'วันก่อนหน้า'}">◀</button>
+        <button class="cls-arw" ${onDay?'onclick="T_classDay(1)"':'disabled'} aria-label="${EN()?'Next day':'วันถัดไป'}">▶</button></div>`;
+    return `<div class="card cls-bar" style="padding:var(--sp-2);${onDay?'background:var(--warn-bg);border-color:var(--warn-line)':''}">${_nuHead}
+      <div class="row cls-old" style="gap:var(--sp-2);align-items:center;flex-wrap:nowrap">
         <button class="btn sm outline" style="flex:0 0 auto" onclick="T_classDay(-1)" aria-label="${EN()?'Previous day':'วันก่อนหน้า'}" title="${EN()?'Previous day':'วันก่อนหน้า'}">◀</button>
         <input type="date" id="tcDate" value="${esc(cur)}" max="${esc(today)}" onchange="T_classDate(this.value)"
           aria-label="${EN()?'Date of the daily reports':'วันที่ของบันทึกประจำวัน'}"
@@ -6973,8 +7040,8 @@
       </div>
       ${/* align-items:center — .spread only spreads them apart, so a small label beside a full-height
            button sat 13px above it. Measured at 375px, which is where this screen lives. */''}
-      <div class="spread" style="margin-top:var(--sp-2);gap:var(--sp-2);align-items:center">
-        <small style="${onDay?'color:var(--warn);font-weight:700':'color:var(--muted)'}">${onDay?'🕑 ':'📒 '}${esc(label)}</small>
+      <div class="spread ${onDay?'cls-back':'cls-old'}" style="margin-top:var(--sp-2);gap:var(--sp-2);align-items:center">
+        <small class="cls-lbl" style="${onDay?'color:var(--warn);font-weight:700':'color:var(--muted)'}">${onDay?'🕑 ':'📒 '}${esc(label)}</small>
         ${onDay?`<button class="btn sm" style="flex:0 0 auto" onclick="T_classDate('')">${EN()?'Back to today':'กลับมาวันนี้'}</button>`:''}
       </div>
       ${onDay?`<small class="muted" style="display:block;margin-top:var(--sp-1)">${EN()
@@ -7620,6 +7687,27 @@
         <small class="muted">${r.RejectBy?`${EN()?'by':'โดย'} ${esc(r.RejectBy)} ${esc(String(r.RejectAt||'').slice(0,16))} · `:''}${EN()?'correcting it sends it back into the approval queue':'แก้ไขแล้วบันทึก ระบบจะส่งกลับเข้าคิวอนุมัติให้เอง'}</small>
         <button class="btn sm block" style="margin-top:var(--sp-1)" onclick="A_injEdit('${esc(r.InjuryID)}')">${ic('edit')} ${EN()?'Correct and resubmit':'แก้ไขและส่งใหม่'}</button></div>`).join('')}</div>`;
   }
+  /* 🆕 หน้าตาใหม่ (glass.css §18 · design/screens/parts/t-injury.html): หน้าอุบัติเหตุเปิดมาเป็น "สรุป" — การ์ดแดงปุ่มบันทึก
+   * + ตัวเลข 3 ช่อง + ตัวกรอง + รายการ · แบบฟอร์มทางการพับไว้ใน .inj-form จนกดปุ่ม (INJ_open) · รายการพับเดิม (details)
+   * ซ่อนด้วย CSS เมื่อมีสรุปอยู่ก่อนหน้า · หน้าตาเดิม: ทั้งสองชิ้นเป็น .nu-only จึงไม่เห็นอะไรต่าง · ข้อมูลชุดเดียวกับรายการเดิม */
+  /** the official form + its save button, framed for the new look: CTA above (opens it), summary below */
+  function injWithNu(formHtml, recent){ return `${injNuCta()}<div class="inj-form" id="injForm">${formHtml}
+      <button class="btn block pink" onclick="T_injurySave()">${esc(t('inj.save'))}</button></div>${injNuSummary(recent)}`; }
+  function injNuCta(){ return `<div class="nu-only card inj-cta"><b>⚠️ ${EN()?'Emergencies reach LINE at once':'เหตุฉุกเฉินแจ้ง LINE ทันที'}</b>
+      <p>${EN()?'Always sent to the admin and head teachers · tick the parent box to tell the family too':'ส่งถึงแอดมินและหัวหน้าครูเสมอ · ติ๊กช่องแจ้งผู้ปกครองเพื่อส่งถึงที่บ้านด้วย'}</p>
+      <button class="btn block" id="injOpenBtn" onclick="INJ_open()">${esc(t('inj.save'))}</button></div>`; }
+  function injNuSummary(recent){ recent=recent||[]; const mo=monthStr();
+    window._INJ_RECENT = recent;   // INJ_filter re-lists from this — no second call
+    const nMonth=recent.filter(r=>String(r.Date||'').slice(0,7)===mo).length;
+    const nWait=recent.filter(r=>/^PENDING/.test(injStatus(r))).length;
+    const nOk=recent.filter(r=>injStatus(r)==='APPROVED').length;
+    return `<div class="nu-only inj-sum">
+      <div class="card inj-stats"><div><b>${nMonth}</b><small>${EN()?'this month':'เดือนนี้'}</small></div>
+        <div><b style="color:var(--warn)">${nWait}</b><small>${EN()?'waiting':'รอหัวหน้าครู'}</small></div>
+        <div><b style="color:var(--ok)">${nOk}</b><small>${EN()?'approved':'อนุมัติแล้ว'}</small></div></div>
+      <div class="seg" id="injSeg"><button class="active" onclick="INJ_filter('all',this)">${EN()?'All':'ทั้งหมด'}</button><button onclick="INJ_filter('wait',this)">${EN()?'Waiting':'รออนุมัติ'}</button><button onclick="INJ_filter('ok',this)">${EN()?'Approved':'อนุมัติแล้ว'}</button></div>
+      <h3 class="p-sec">${esc(t('inj.recent'))}</h3>
+      <div class="card" id="injList">${injuryListHTML(recent)}</div></div>`; }
   SCREENS.Teacher.injury = async () => {
     // myStudents, not classList: this form needs a NAME from ANY room this teacher covers, and
     // classList answers for one class at a time (see the engine's note on myStudents).
@@ -7632,8 +7720,7 @@
      * stays open — that is the one thing here that is waiting on them. */
     app.innerHTML=`<h2 class="page">🚑 ${esc(t('inj.title'))}</h2>
       ${injRejectedHTML(recent)}
-      ${injFormHTML('',{students:cl.students, classes:cl.allClasses})}
-      <button class="btn block pink" onclick="T_injurySave()">${esc(t('inj.save'))}</button>
+      ${injWithNu(injFormHTML('',{students:cl.students, classes:cl.allClasses}), recent)}
       <details class="card" style="margin-top:var(--sp-3)">
         <summary style="cursor:pointer;font-weight:600">🗒️ ${esc(t('inj.recent'))} <span class="pill info" style="font-size:var(--fs-1)">${(recent||[]).length}</span></summary>
         <div id="injRecent" style="margin-top:var(--sp-2)">${injuryListHTML(recent)}</div></details>`;
@@ -7880,6 +7967,15 @@
       await AtomReportCard.saveInjury(r, kind);
       toast(EN()?'Saved to your device':'บันทึกลงเครื่องแล้ว');
     }catch(e){ err(e); }finally{ if(btn){ btn.disabled=false; btn.innerHTML=old; } } };
+  /* หน้าตาใหม่: เปิด/ปิดแบบฟอร์มที่พับไว้ · กรองรายการ (ข้อมูลจาก window._INJ_RECENT ที่หน้าจอโหลดมาแล้ว) */
+  window.INJ_open = ()=>{ const f=document.getElementById('injForm'), b=document.getElementById('injOpenBtn'); if(!f) return;
+    const open=!f.classList.contains('open'); f.classList.toggle('open',open);
+    if(b) b.textContent = open ? (EN()?'Close the form':'ปิดแบบฟอร์ม') : t('inj.save');
+    if(open) f.scrollIntoView({behavior:'smooth',block:'start'}); };
+  window.INJ_filter = (k,btn)=>{ const rows=(window._INJ_RECENT||[]).filter(r=>{ const st=injStatus(r);
+      return k==='wait'?/^PENDING/.test(st) : k==='ok'?st==='APPROVED' : true; });
+    const seg=document.getElementById('injSeg'); if(seg) [...seg.children].forEach(b=>b.classList.toggle('active',b===btn));
+    const box=document.getElementById('injList'); if(box) box.innerHTML=injuryListHTML(rows); };
   window.T_injurySave = async ()=>{
     const f=injFormVals('');
     const studentId=$('#injChild')&&$('#injChild').value;
@@ -8123,7 +8219,11 @@
              "Sick Leave", and with no value attribute the translated label is what got SAVED —
              which broke both the display and the entitlement counter. value= pins what we store,
              translate="no" stops the text being rewritten at all. -->
-        <label class="field"><span>ประเภท</span><select id="lType" translate="no">
+        ${/* ชิปประเภทการลา (หน้าตาใหม่) — แค่ตั้งค่าให้ #lType ตัวเดิม ค่าที่ส่งยังเป็นค่าไทยจาก <option value> */''}
+        <div class="nu-only lt-chips-wrap"><span class="lt-lbl">${EN()?'Type':'ประเภท'}</span><div class="lt-chips" role="radiogroup" aria-label="${EN()?'Leave type':'ประเภทการลา'}">${
+          [['ลาป่วย',EN()?'Sick':'ลาป่วย'],['ลากิจ',EN()?'Personal':'ลากิจ'],['ลาพักร้อน',EN()?'Annual':'ลาพักร้อน']].map(([v,lb],i)=>
+            `<button type="button" class="lt-chip${i===0?' on':''}" role="radio" aria-checked="${i===0}" data-v="${v}" translate="no" onclick="LT_pick(this)">${esc(lb)}</button>`).join('')}</div></div>
+        <label class="field lt-sel"><span>ประเภท</span><select id="lType" translate="no">
           <option value="ลาป่วย">${EN()?'Sick leave (ลาป่วย)':'ลาป่วย'}</option>
           <option value="ลากิจ">${EN()?'Personal leave (ลากิจ)':'ลากิจ'}</option>
           <option value="ลาพักร้อน">${EN()?'Annual leave (ลาพักร้อน)':'ลาพักร้อน'}</option></select></label>
@@ -8139,6 +8239,8 @@
       ${TLV_fold('tlvMyLeave','📋 '+(EN()?'My requests':'ประวัติคำขอของฉัน'), m, 'TLV_myMonth(this.value)',
         mine.length?mine.map(myLeaveRow).join(''):`<small class="muted">${EN()?'Nothing this month':'ไม่มีรายการเดือนนี้'}</small>`, mine.length)}`;
   }
+  window.LT_pick=(b)=>{ const sel=document.getElementById('lType'); if(!sel||!b) return; sel.value=b.dataset.v;
+    b.parentElement.querySelectorAll('.lt-chip').forEach(x=>{ const on=x===b; x.classList.toggle('on',on); x.setAttribute('aria-checked',on); }); };
   function TLV_timeTab(d){
     const m=tlvMonth();
     const mine=(d.myTimes||[]).filter(r=>inMonth_(r.Date,m)||inMonth_(r.CreatedDate,m))
@@ -8302,17 +8404,17 @@
         const ioHtml = io ? `<span class="calio">${
             io.in?`<b style="color:${io.late?'var(--bad)':'var(--ok)'}">↓${esc(io.in)}</b>`:''}${
             io.out?`<b style="color:${io.ot?'var(--blue)':'var(--ok)'}">↑${esc(io.out)}${io.ot?' ('+esc(String(io.ot))+')':''}</b>`:''}</span>` : '';
-        cells+=`<div class="d ${ppl?'ev':''} ${today}" style="min-height:64px;${holStyle}"><span class="caldd">${dd}</span>${ioHtml}`
+        cells+=`<div class="d ${ppl?'ev':''} ${today}" style="min-height:64px;${holStyle}"${(ppl||hol||bc||io)?` onclick="TCAL_day(${dd})"`:''}><span class="caldd">${dd}</span>${ioHtml}`
           /* A HOLIDAY NAME CAN BE LONGER THAN THE MONTH IT SITS IN. "วันเฉลิมพระชนมพรรษาสมเด็จ
            * พระนางเจ้าสิริกิติ์ฯ และวันแม่แห่งชาติ" filled its cell and ran over the ones beside it.
            * Three lines, then an ellipsis; the whole name is on hover and on the holidays screen. */
-          +(hol?`<span class="calhol" title="${esc(hol)}">🏖️ ${esc(hol)}</span>`:'')
-          +(bc&&!hol?`<span class="calhol" style="color:var(--teal)">${BC_ICON} ${BC_SHORT()}</span>`:'')
+          +(hol?`<span class="calhol" title="${esc(hol)}">🏖️ <span class="dl">${esc(hol)}</span></span>`:'')
+          +(bc&&!hol?`<span class="calhol" style="color:var(--teal)">${BC_ICON} <span class="dl">${BC_SHORT()}</span></span>`:'')
           /* One line per name, each clipped to its own cell. They used to be joined with "\n" into a
            * single span, so a busy day's text simply ran past the square and over the days beside
            * it. `.calent` clips instead; a cell with more than three shows "+n" rather than growing. */
           +(ppl?`<span class="callv" title="${esc(ppl.join(', '))}">${
-              ppl.slice(0,3).map(nm2=>`<span class="calent lv">🏠 ${esc(nm2)}</span>`).join('')
+              ppl.slice(0,3).map(nm2=>`<span class="calent lv">🏠 <span class="dl">${esc(nm2)}</span></span>`).join('')
             }${ppl.length>3?`<span class="calent more">+${ppl.length-3}</span>`:''}</span>`:'')+`</div>`; }
       // the legend describes the calendar the reader is actually looking at, which is not the same one
       const _leg = seeAll
@@ -8320,7 +8422,8 @@
                :`🏠 ใครลาวันไหน และลาประเภทอะไร · 🏖️ วันหยุด · ${BC_ICON} ประชุม · เวลาเข้า-ออกดูได้ที่สรุปรายวันด้านบน`)
         : (EN()?`↓in (red = late) ↑out (blue = OT, hours in brackets) — yours · 🏠 who is on leave · 🏖️ holiday · ${BC_ICON} meeting`
                :`↓เข้า (แดง = สาย) ↑ออก (น้ำเงิน = มี OT · วงเล็บ = ชั่วโมง) — ของคุณ · 🏠 ใครลา · 🏖️ วันหยุด · ${BC_ICON} ประชุม`);
-      return `${calNavHeader(y,mo)}<div class="cal">${cells}</div><small class="muted">${_leg}</small>`; };
+      window._TCALDAY={y,mo,hol:holByDay,bc:bcByDay,ppl:byDay,io:ioByDay};   // for TCAL_day (new look only)
+      return `${calNavHeader(y,mo)}<div class="cal">${cells}</div><small class="nu-only muted" style="margin-top:var(--sp-1)">${EN()?'Tap a marked day for details':'แตะวันที่มีเครื่องหมายเพื่อดูรายละเอียด'}</small><small class="muted">${_leg}</small>`; };
     window._CALRENDER=render;
     return `<div class="card"><div id="calWrap">${render()}</div></div>`; }
   SCREENS.Teacher.schedule = async () => {
@@ -8922,7 +9025,7 @@
     const _line=(icon,label,col,out,warn)=>`
       <div class="spread" style="font-size:var(--fs-1)"><span>${icon} ${esc(label)}</span><span class="muted">${EN()?'this month':'เดือนนี้'}</span></div>
       <div class="spread" style="font-size:var(--fs-1)"><span class="muted">${EN()?'Collected':'เก็บได้'} <b style="color:var(--ok)">${baht(col)}</b></span><span class="muted">${EN()?'Outstanding':'ค้างชำระ'} <b style="color:${out>0?(warn?'var(--warn)':'var(--bad)'):'var(--ok)'}">${baht(out)}</b></span></div>`;
-    const payHtml=`<div class="card"><div class="spread"><h3>💰 ${EN()?'Payment tracking':'ติดตามการชำระเงิน'} <small class="muted">(${esc(monthNameYear(fin.month||monthStr()))})</small></h3><button class="btn sm outline" onclick="GO('finance')">${EN()?'Details':'รายละเอียด'}</button></div>
+    const payHtml=`<div class="card a-pay"><div class="spread"><h3>💰 ${EN()?'Payment tracking':'ติดตามการชำระเงิน'} <small class="muted">(${esc(monthNameYear(fin.month||monthStr()))})</small></h3><button class="btn sm outline" onclick="GO('finance')">${EN()?'Details':'รายละเอียด'}</button></div>
       <div style="text-align:center;margin:var(--sp-2) 0 var(--sp-2);padding:var(--sp-2);background:var(--surface-2);border-radius:10px">
         <small class="muted">${EN()?'Total billed this month (tuition + extras + student OT)':'ยอดทั้งหมดเดือนนี้ (ค่าเทอม + ค่าใช้จ่ายเพิ่มเติม + OT นักเรียน)'}</small>
         <div style="font-size:var(--fs-5);font-weight:800;line-height:1.2">${baht(_allTotal)}</div>
@@ -9356,8 +9459,30 @@
     // the card shows no id anywhere else, so this one's id is named too — or "ซ้ำกับ LV…" points at nothing
     ? `<br><span class="pill bad" style="margin-top:var(--sp-1)">⚠️ ${EN()?`Duplicate: ${esc(l.LeaveID)} overlaps ${esc(l.overlapWith.join(', '))}`:`ลาซ้ำ: ${esc(l.LeaveID)} ซ้ำกับ ${esc(l.overlapWith.join(', '))}`}</span>` : '';
   function leaveAdminCard(l){ const isPA=String(l.Status)==='PENDING_ADMIN';
-    return `<div class="card"><div class="spread"><div><b>${esc(leaveName(l))}</b> <small class="muted">(${esc(l.Department||'-')})</small><br>${esc(l.Type)} ${esc(l.StartDate)}→${esc(l.EndDate)} (${esc(leaveDays(l.Days))}${l.HalfDay?' · '+esc(halfLabel(l.HalfDay)):''})${leaveDoc(l)}${leaveDupTag(l)}<br><small class="muted">${esc(l.Reason||'')}</small>${l.Step1ApproverName?`<br><small>${EN()?'via leader':'ผ่านหัวหน้างาน'}: ${esc(l.Step1ApproverName)}${l.Step1CrossDept==='YES'?' ⚠️ '+(EN()?'cross-dept':'ข้ามแผนก'):''}</small>`:''}</div>${leaveStatusPill(l.Status)}</div>
+    /* ผู้สังเกตการณ์ + หน้าตาใหม่: การ์ดย่อเหลือแถวเดียว กดแล้วเปิดแผ่นอ่านอย่างเดียว (design o-leave-sheet)
+     * แอดมินยังเห็นการ์ดเต็มพร้อมปุ่มเหมือนเดิม — ใครเห็นอะไรตัดสินใน glass.css ด้วย body.ro-observer */
+    (window._LVMAP=window._LVMAP||{})[l.LeaveID]=l;
+    const lvSum=`<button class="nu-only lv-sum" onclick="A_lvView('${esc(l.LeaveID)}')"><span class="nu-ic">🏖️</span><span class="nu-tx"><b>${esc(leaveName(l))}</b><small>${esc(tLeaveType(l.Type))} · ${esc(leaveDays(l.Days))}${l.HalfDay?' · '+esc(halfLabel(l.HalfDay)):''} · ${esc(l.StartDate)}${l.EndDate&&l.EndDate!==l.StartDate?'→'+esc(l.EndDate):''}</small></span>${leaveStatusPill(l.Status)}<span class="nu-chev">›</span></button>`;
+    return `<div class="card lvcard">${lvSum}<div class="spread"><div><b>${esc(leaveName(l))}</b> <small class="muted">(${esc(l.Department||'-')})</small><br>${esc(l.Type)} ${esc(l.StartDate)}→${esc(l.EndDate)} (${esc(leaveDays(l.Days))}${l.HalfDay?' · '+esc(halfLabel(l.HalfDay)):''})${leaveDoc(l)}${leaveDupTag(l)}<br><small class="muted">${esc(l.Reason||'')}</small>${l.Step1ApproverName?`<br><small>${EN()?'via leader':'ผ่านหัวหน้างาน'}: ${esc(l.Step1ApproverName)}${l.Step1CrossDept==='YES'?' ⚠️ '+(EN()?'cross-dept':'ข้ามแผนก'):''}</small>`:''}</div>${leaveStatusPill(l.Status)}</div>
       <div class="row" style="margin-top:var(--sp-2)">${isPA?`<button class="btn sm green" onclick="A_leave('${l.LeaveID}','approve')">${esc(t('ot.approve'))}</button><button class="btn sm pink" onclick="A_leave('${l.LeaveID}','reject')">${esc(t('ot.reject'))}</button>`:''}<button class="btn sm outline" onclick="A_editLeave('${l.LeaveID}')">${ic('edit')} ${EN()?'Edit':'แก้ไข'}</button><button class="btn sm pink" onclick="A_cancelLeave('${l.LeaveID}')">${ic('trash')} ${EN()?'Cancel':'ยกเลิก'}</button></div></div>`; }
+  /* แผ่นใบลาอ่านอย่างเดียว — สองขั้นของการอนุมัติ อ่านจากช่อง Step1… / Step2… ของใบลาเอง ไม่เดา
+   * ขั้นไหนไม่มีบันทึกและใบลาเลยขั้นนั้นไปแล้ว (เช่น ใบลาของหัวหน้าครูที่ส่งตรงถึงแอดมิน) แสดงว่า "ไม่ผ่านขั้นนี้" */
+  window.A_lvView=(id)=>{ const l=(window._LVMAP||{})[id]; if(!l) return; const st=String(l.Status||'');
+    const dec=v=>String(v||'').toLowerCase(); const dt=v=>esc(String(v||'').replace('T',' ').slice(0,16));
+    const step=(n,who,stt,name,date,waitSt,before)=>{ const d=dec(stt);
+      const [cls,lbl,sub]= d==='approved'?['ok',EN()?'approved':'อนุมัติแล้ว',[name,dt(date)].filter(Boolean).join(' · ')]
+        : d==='rejected'?['bad',EN()?'not approved':'ไม่อนุมัติ',[name,dt(date)].filter(Boolean).join(' · ')]
+        : st===waitSt?['wait',EN()?'waiting':'รอพิจารณา',EN()?'not decided yet':'ยังไม่ได้พิจารณา']
+        : before?['info','—',EN()?'not reached':'ยังไม่ถึงขั้นนี้']:['info','—',EN()?'not part of this request':'ไม่ผ่านขั้นนี้'];
+      return `<div class="nu-row lv-step"><span class="nu-ic lv-${cls}">${n}</span><span class="nu-tx"><b>${who} <span class="pill ${cls}">${lbl}</span></b><small>${esc(sub||'')}</small></span></div>`; };
+    const s1=step(1,EN()?'Head teacher':'หัวหน้าครู',l.Step1Status,l.Step1ApproverName,l.Step1Date,'PENDING_LEADER',false);
+    const s2=step(2,EN()?'Admin':'แอดมิน',l.Step2Status,l.Step2ApproverName,l.Step2Date,'PENDING_ADMIN',st==='PENDING_LEADER'||dec(l.Step1Status)==='rejected');
+    modal(`<div class="lv-sheet"><div class="spread"><h3 style="margin:0">🏖️ ${EN()?'Leave':'ใบลา'} · ${esc(leaveName(l))}</h3>${leaveStatusPill(st)}</div>
+      <p class="muted lv-lead">${esc(tLeaveType(l.Type))} ${esc(leaveDays(l.Days))}${l.HalfDay?' · '+esc(halfLabel(l.HalfDay)):''} · ${esc(l.StartDate)}${l.EndDate&&l.EndDate!==l.StartDate?' → '+esc(l.EndDate):''}${l.CreatedDate?' · '+(EN()?'sent ':'ส่งเมื่อ ')+dt(l.CreatedDate):''}</p>
+      ${l.Reason?`<p class="lv-reason">${esc(l.Reason)}</p>`:''}${l.Attachment?`<p><a href="${esc(l.Attachment)}" target="_blank" rel="noopener">📎 ${EN()?'Attachment':'เอกสารแนบ'}</a></p>`:''}
+      <div class="card nu-group">${s1}${s2}</div>
+      <div class="card lv-ro"><small class="muted">👁 ${EN()?'This account is view-only. Approving is done by the head teacher and the admin, so this sheet has no approve, edit or cancel buttons.':'บัญชีนี้ดูได้อย่างเดียว · การอนุมัติทำโดยหัวหน้าครูและแอดมิน — จึงไม่มีปุ่มอนุมัติ/แก้ไข/ยกเลิกในแผ่นนี้'}</small></div>
+      <button class="btn outline block" onclick="this.closest('.modal').remove()">${EN()?'Close':'ปิด'}</button></div>`); };
   // month calendar of who is on leave each day (spot same-day overlaps — ≥2 on a day is flagged red)
   function leaveCalendar(all){
     const render=()=>{ const b=calBase(),y=b.getFullYear(),mo=b.getMonth(); const now=new Date(); const isCur=CAL_OFF===0;
@@ -9401,7 +9526,7 @@
    * ZERO PRINTS NOTHING. A badge that is always there stops being a signal, and a grey "0" in the
    * corner of every button is just noise on a screen that already has plenty.
    */
-  const opTools = items => `<div class="card" style="padding:var(--sp-2)"><div class="grid2" style="gap:var(--sp-2)">${
+  const opTools = items => `<div class="card optools" style="padding:var(--sp-2)"><div class="grid2 optools-g" style="gap:var(--sp-2)">${
     /* 🔴 พารามิเตอร์นี้เคยชื่อ `ic` ซึ่งบัง window.ic() ที่เป็นตัวสร้างไอคอนของแอป (2026-10-28)
      * ยังไม่เคยพังเพราะในนี้ไม่เคยเรียกตัวสร้าง แต่เป็นกับดักที่รอคนถัดไปอยู่ — เปลี่ยนชื่อทิ้ง
      *
@@ -10736,9 +10861,36 @@
     Object.keys(present).forEach(c=>{ if(order.indexOf(c)<0) order.push(c); });
     if(!order.length) order.push('-');
     app.innerHTML=`<h2 class="page">${esc(t('title.analytics'))}</h2>
+      <div class="nu-only dspm-school" id="dspmSchool"></div>
       <div class="seg" style="flex-wrap:wrap">${order.map((c,i)=>`<button class="${i===0?'active':''}" onclick="A_cls('${esc(c)}',this)">${esc(c)} <small>(${present[c]||0})</small></button>`).join('')}</div><div id="clsRes"></div>`;
     A_cls(order[0]);
+    /* วงกลม DSPM ทั้งโรงเรียน (หน้าตาใหม่เท่านั้น · design a-analytics)
+     *
+     * ไม่มีสูตรใหม่: ขอ classAssessment ตัวเดียวกับการ์ดรายชั้นของทุกชั้น แล้วบวกกัน
+     * % = ข้อที่ผ่าน ÷ ข้อที่ประเมินแล้ว ของทั้งโรงเรียน — สูตรเดียวกับ passRate ของรายชั้น
+     * 🔴 ไม่นับ "เด็กผ่าน/ไม่ผ่าน" เป็นคน: ระบบไม่เคยนิยามว่าเด็กหนึ่งคน "ผ่าน" คืออะไร จะไม่คิดขึ้นเองตรงนี้
+     *    นับได้แค่ "มีข้อที่ยังไม่ผ่าน" ซึ่งเป็นข้อเท็จจริงจาก perStudent.fail
+     * เริ่มใน tick เดียวกับ A_cls ข้างบน จึงไปในคำขอเดียวกัน ไม่เพิ่มรอบ */
+    if(document.documentElement.classList.contains('glassui') && order[0]!=='-'){
+      Promise.all(order.map(c=>api('classAssessment',{className:c}).catch(()=>null))).then(rs=>{
+        const el=document.getElementById('dspmSchool'); if(!el) return;
+        const ok=rs.filter(Boolean); let P_=0,F_=0,A_=0,N_=0,K_=0;
+        ok.forEach(r=>{ P_+=Number(r.totalPass||0); F_+=Number(r.totalFail||0); A_+=Number(r.assessed||0); N_+=Number(r.studentCount||0);
+          K_+=(r.perStudent||[]).filter(x=>x.assessed&&Number(x.fail)>0).length; });
+        const rate=(P_+F_)?Math.round(P_/(P_+F_)*100):0, todo=N_-A_;
+        const col=!(P_+F_)?'var(--ink-3)':rate>=70?'var(--ok)':'var(--warn)';
+        const rows=ok.filter(r=>r.studentCount>0).map(r=>{ const done=r.assessed>=r.studentCount;
+          return `<button class="nu-row" onclick="A_dspmPick('${esc(r.class)}')"><span class="nu-ic">${esc(String(r.class).replace(/^Nursery\s*/i,'').slice(0,2)||'•')}</span>
+            <span class="nu-tx"><b>${esc(r.class)} ${r.assessed?`<span class="pill ${r.passRate>=70?'ok':'wait'}">${r.passRate}%</span>`:`<span class="pill info">${EN()?'not assessed':'ยังไม่ประเมิน'}</span>`}${r.assessed&&!done?` <span class="pill">${EN()?'incomplete':'ยังไม่ครบ'}</span>`:''}</b>
+            <small>${EN()?'assessed':'ประเมินแล้ว'} ${r.assessed}/${r.studentCount}${r.assessed?` · ${EN()?'items passed':'ข้อผ่าน'} ${r.totalPass} · ${EN()?'not yet':'ไม่ผ่าน'} ${r.totalFail}`:''}</small></span><span class="nu-chev">›</span></button>`; }).join('');
+        el.innerHTML=`<div class="card ds-card"><div class="ds-top"><div class="ring" style="--p:${rate};--c:${col}"><b>${(P_+F_)?rate+'%':'–'}</b></div>
+          <div class="ds-tx"><small class="muted">${EN()?'Whole school · items passed, of what was assessed':'ทั้งโรงเรียน · ข้อที่ผ่าน (เฉพาะที่ประเมินแล้ว)'}</small>
+          <div class="ds-pills"><span class="pill ok">${EN()?'assessed':'ประเมินแล้ว'} ${A_}/${N_}</span>${K_?`<span class="pill bad">${EN()?'with items not passed':'มีข้อไม่ผ่าน'} ${K_}</span>`:''}${todo>0?`<span class="pill wait">${EN()?'not assessed':'ยังไม่ประเมิน'} ${todo}</span>`:''}</div></div></div></div>
+          ${rows?`<h3 class="p-sec">${EN()?'By class':'รายชั้นเรียน'}</h3><div class="card nu-group">${rows}</div>`:''}`; }); }
   };
+  // เลือกชั้นจากรายการทั้งโรงเรียน = กดแท็บของชั้นนั้นเอง (ตัวเดียวกัน ไม่มีทางที่สอง)
+  window.A_dspmPick=(c)=>{ const b=[...document.querySelectorAll('main .seg button')].find(x=>x.getAttribute('onclick')===`A_cls('${c}',this)`);
+    A_cls(c,b||null); const r=document.getElementById('clsRes'); if(r) r.scrollIntoView({behavior:'smooth',block:'start'}); };
   window.A_cls=async(name,el)=>{ if(el){[...el.parentElement.children].forEach(b=>b.classList.remove('active'));el.classList.add('active');} const r=await api('classAssessment',{className:name});
     // Coverage is the headline and starts at 0 — "ผ่านเฉลี่ย 100%" off a single assessed child said
     // the class was finished while five children had not been looked at. The pass rate is still
@@ -12305,13 +12457,16 @@
   SCREENS.Admin.manage = async () => {
     // getLeaveQuota rides in the SAME batch as everything else here, so the staff form can draw the
     // school's numbers as placeholders without a round trip of its own
-    const [staff,students,parents,pm,groups,exported,wds,classes,plans,depts,linkCounts,kidsMap,lq,ending]=await Promise.all([api('listStaff'),api('listStudents'),api('listParents'),api('permMatrix'),api('listStaffGroups'),api('listExportedStudents'),api('listWithdrawals',{pending:true}),api('listClasses'),api('getPlans'),api('listDepartments'),api('parentLinkDetail').catch(()=>({})),api('parentKidsMap').catch(()=>({})),api('getLeaveQuota').catch(()=>null),
+    /* เลขแดงบนช่อง 12 กลุ่ม (หน้าตาใหม่เท่านั้น) — adminTodo ตัวเดียวกับการ์ด "งานค้าง" หน้าหลัก ไม่นับใหม่เอง
+     * เริ่มใน tick เดียวกับ Promise.all ข้างล่าง จึงไปในคำขอเดียวกัน ไม่เพิ่มรอบ · หน้าตาเดิมไม่ขอเลย */
+    const p_todoMg = document.documentElement.classList.contains('glassui') ? api('adminTodo',{staffId:USER.staffId}).catch(()=>null) : null;
+    const [staff,students,parents,pm,groups,exported,wds,classes,plans,depts,linkCounts,kidsMap,lq,ending,todoMg]=await Promise.all([api('listStaff'),api('listStudents'),api('listParents'),api('permMatrix'),api('listStaffGroups'),api('listExportedStudents'),api('listWithdrawals',{pending:true}),api('listClasses'),api('getPlans'),api('listDepartments'),api('parentLinkDetail').catch(()=>({})),api('parentKidsMap').catch(()=>({})),api('getLeaveQuota').catch(()=>null),
       /* Children whose last day is recorded — those still to come AND those already past. listStudents
        * cannot answer this: a child past their end date is off that roster, which is the point of it.
        * Without this section they would leave the class lists one morning with nothing anywhere
        * saying why — the "แจ้ง Admin" half of the 2026-09-21 decision. .catch so an older deployment
        * that does not know the route still renders the screen. */
-      api('endingStudents').catch(()=>[])]);
+      api('endingStudents').catch(()=>[]), p_todoMg]);
     if(lq && typeof lq==='object' && Object.keys(lq).length) A_CACHE.schoolQuota=lq;
     window._LINKDETAIL=linkCounts||{};
     window._PKIDS=kidsMap||{};   // lets parentDisp() name every parent by their child, links included
@@ -12405,6 +12560,80 @@
       g.items.map(([mark,label,fn])=>{ const svg=ic(mark,20);
         return `<button class="amenu-btn" onclick="${fn}"><span class="amenu-ic">${svg||mark}</span><span>${esc(stripIc(label))}</span></button>`; }).join('')
     }</div></div>`).join('');
+    /* ═══ หน้าจัดการแบบ 12 กลุ่ม (หน้าตาใหม่เท่านั้น · ผอ. 2026-12-22 "ทำหน้าจัดการแบบ 12 กลุ่มตามแบบเลย")
+     *
+     * ไม่มีเครื่องมือใหม่ ไม่มีฟังก์ชันใหม่ — ทุกแถวในแผ่นของแต่ละกลุ่มเรียกฟังก์ชันเดิมตัวเดียวกับปุ่ม
+     * ในเมนูเดิม (ป้ายดึงจาก MENU ด้วยชื่อฟังก์ชัน ไม่ได้พิมพ์ซ้ำ) · เครื่องมือของหน้าดำเนินการที่ถูกถามหา
+     * จากที่นี่ด้วย (OT · คำขอแก้เวลา) ก็เรียกตัวเดียวกับปุ่มที่นั่น
+     * 🔴 ทุกรายการใน MENU ต้องอยู่ในอย่างน้อยหนึ่งกลุ่ม — ไม่งั้นในหน้าตาใหม่มันจะไม่มีทางเข้า
+     *    (เช็คใน tools/test_newui_switch.js) */
+    const _byFn={}; MENU.forEach(g=>g.items.forEach(x=>{ _byFn[x[2]]=x; }));
+    const M_=fn=>_byFn[fn]||null;
+    const _tn={}; ((todoMg&&todoMg.items)||[]).forEach(x=>{ _tn[x.key]=(Number(x.n)||0); });
+    const _n=(...k)=>k.reduce((a,x)=>a+(_tn[x]||0),0);
+    const _jump=id=>`A_jumpSec('${id}')`;
+    const HUB=[
+      {k:'people',i:'👶',t:EN()?'People':'คน',s:(EN()?'Students ':'นักเรียน ')+students.length+(EN()?' · Staff ':' · ครู ')+_stAct.length,n:_n('withdraw','ending'),items:[
+        ['👶',EN()?'Students':'นักเรียน',_jump('sec-students')],
+        ['👪',EN()?'Parents':'ผู้ปกครอง',_jump('sec-parents')],
+        ['👩‍🏫',EN()?'Staff':'พนักงาน',_jump('sec-staff')],
+        ['➕',EN()?'Add student':'เพิ่มนักเรียน','A_addStudent()'],
+        ['➕',EN()?'Add parent':'เพิ่มผู้ปกครอง','A_parentForm()'],
+        ['➕',EN()?'Add staff':'เพิ่มพนักงาน','A_staffForm()'],
+        ['cap',EN()?'Leaving / left / on leave':'สิ้นสุดการเรียน & ลาชั่วคราว','A_studentStatus()'],
+        ['calendar',t('slv.title'),'A_studentLeaves()'],
+        M_('A_exportStaffFull(this)'), M_('A_exportFamilies(this)')]},
+      {k:'apply',i:'📝',t:EN()?'Applications':'ใบสมัคร',s:EN()?'To review':'รอพิจารณา',n:_n('applications'),go:'A_applications()'},
+      {k:'leave',i:'🏖️',t:EN()?'Leave & time':'ลา & เวลา',s:EN()?'Leave · clock-in':'ใบลา · ลงเวลา',n:_n('leaves','timeReq','noCheckout'),items:[
+        ['check',EN()?'Leave requests (Operations)':'ใบลาครู (หน้าดำเนินการ)',"GO('leaves')"],
+        ['inbox',t('att.adminTitle'),'A_timeRequests()'],
+        ['calendar',EN()?'Monthly work time':'เวลาเข้า-ออกรายเดือน','A_staffMonth()'],
+        ['search',EN()?'Attendance check':'ตรวจสอบการลงเวลา','A_attAudit()'],
+        ['edit',EN()?'Correct check-in / pick-up':'แก้ไขเวลารับ-ส่ง','A_editAttPick()'],
+        M_('A_checkinLog()'), M_('A_requireCI()'), M_('A_setLeave()'),
+        ['chart',EN()?'Annual review':'สรุปรายปี (ทุกคน)','A_yearReview()']]},
+      {k:'ot',i:'⏰',t:'OT',s:EN()?'Staff · holiday':'ครู · วันหยุด',n:_n('staffOT','studentOT'),items:[
+        ['alarm',t('ot.adminOT'),'A_staffOT()'],
+        ['holiday',EN()?'Holiday OT':'OT วันหยุด','A_holidayOT()'],
+        ['alarm',EN()?'Student late pick-up OT':'OT รับช้า (นักเรียน)','A_studentOT()'],
+        ['block',EN()?'Days with no OT charge':'งดคำนวณ OT','A_otWaive()']]},
+      {k:'in',i:'💵',t:EN()?'Money in':'รับเงิน',s:EN()?'Slips · bills':'สลิป · บิล',n:_n('slips','orphanSlips'),items:[
+        ['money',EN()?'Check slips & outstanding (Finance)':'ตรวจสลิป & ยอดค้าง (หน้าการเงิน)',"GO('finance')"],
+        ['🧾',EN()?'Issue bills (select)':'ออกบิล (เลือก)','A_issueCombined()'],
+        ['calendar',t('bill.genTitle'),'A_genBills()'],
+        M_('A_packages()'), M_('A_docInfo()')]},
+      {k:'out',i:'💸',t:EN()?'Money out':'จ่ายเงิน',s:EN()?'Payroll':'เงินเดือน',n:_n('childRate'),items:[
+        ['💸',EN()?'Payroll & payslips':'เงินเดือน & สลิป',"GO('payroll')"],
+        M_('PIN_CHANGE()')]},
+      {k:'ana',i:'📈',t:EN()?'Analytics':'วิเคราะห์',s:EN()?'DSPM · attendance':'DSPM · มาเรียน',n:0,items:[
+        ['clipboard',EN()?'Analytics (DSPM)':'วิเคราะห์ (DSPM)',"GO('dspm')"],
+        M_("GO_('dspmCriteria')"),
+        ['chart',EN()?'Class report':'สรุปรายชั้นเรียน','A_studentReport()'],
+        M_('A_activityLog()')]},
+      {k:'comm',i:'📢',t:EN()?'Communication':'สื่อสาร',s:EN()?'Journal · survey':'สมุด · แบบสอบถาม',n:_n('journals','injury'),items:[
+        M_('A_journals()'), M_('A_surveys()'),
+        ['aid',EN()?'Injury reports':'รายงานอุบัติเหตุ','A_injuries()'],
+        M_('A_setNotify()')]},
+      {k:'class',i:'🏫',t:EN()?'Classes':'ชั้นเรียน',s:EN()?'Departments · holidays':'แผนก · วันหยุด',n:_n('classReq'),items:[
+        M_("GO_('organize')"), M_('A_departments()'),
+        ['repeat',t('corg.adminTitle'),'A_classChanges()'],
+        M_('A_groups()'), M_("GO_('holidays')")]},
+      {k:'food',i:'🍚',t:EN()?'Food & documents':'อาหาร & เอกสาร',s:EN()?'Menu · certificates':'เมนู · ใบประกาศ',n:0,items:[
+        M_('A_foodItems()'), M_('A_foodMenu()'), M_('A_certificates()'), M_('A_insurance()')]},
+      {k:'set',i:'⚙️',t:EN()?'Settings':'ตั้งค่า',s:EN()?'Money · notifications':'เงิน · แจ้งเตือน',n:0,items:[
+        M_('A_settings()'), M_('A_setMoney()'), M_('A_setNotify()'), M_('A_setLeave()'), M_('A_docInfo()'), M_('PIN_CHANGE()'), M_('A_perms()')]},
+      {k:'tools',i:'🩺',t:EN()?'Tools':'เครื่องมือ',s:EN()?'Check · backup':'ตรวจสอบ · สำรอง',n:0,items:[
+        M_('A_setTools()'), M_("GO_('importExport')"), M_('A_dedup()'), M_('A_activityLog()'),
+        M_('A_exportStaffFull(this)'), M_('A_exportFamilies(this)')]},
+    ].map(g=>Object.assign(g,{items:(g.items||[]).filter(Boolean)}));
+    window._MHUB=HUB;
+    const nb=n=>n>0?`<span class="mh-nb" aria-label="${n}">${n>99?'99+':n}</span>`:'';
+    const hubHtml=`<div class="nu-only mhub">
+      <div class="mh-search"><input id="mhSearch" type="search" oninput="A_hubSearch(this)"
+        aria-label="${EN()?'Search students, parents, staff':'ค้นหา นักเรียน · ผู้ปกครอง · พนักงาน'}"
+        placeholder="🔎 ${EN()?'Search students · parents · staff':'ค้นหา นักเรียน · ผู้ปกครอง · พนักงาน'}"/>
+        <small id="mhSearchCount" class="muted"></small></div>
+      <div class="mh-tiles">${HUB.map(g=>`<button class="mh-tile" onclick="A_hubOpen('${g.k}')">${nb(g.n)}<span class="mh-ti">${g.i}</span><b>${esc(g.t)}</b><span class="mh-s">${esc(g.s)}</span></button>`).join('')}</div></div>`;
     // quick-access data counts → tap to open & scroll to that section
     const countTiles=`<div class="kpigrid" style="grid-template-columns:repeat(3,1fr);margin-bottom:var(--sp-0)">
       <button class="kpi blue" onclick="A_jumpSec('sec-staff')"><span class="kic">👩‍🏫</span><b class="kn">${staff.length}</b><span class="kl">${EN()?'Staff':'พนักงาน'}</span></button>
@@ -12414,11 +12643,12 @@
       ${wds.length?`<div class="card" style="background:var(--warn-bg);border-color:var(--warn-line)"><h3>${ic('exit')} ${esc(t('wd.requests'))} (${wds.length})</h3>
         ${wds.map(w=>`<div class="list-item"><span><b>${esc(EN()?w.nameEN:w.name)}</b> <small class="muted">${esc(w.class||'')}</small><br><small class="muted">${esc(t('wd.reason.'+w.Reason)||w.Reason)}${w.Detail?' · '+esc(w.Detail):''} · ${esc(w.CreatedDate)}</small></span>
           <button class="btn sm pink" onclick="A_processWithdraw('${w.WithdrawID}','${w.StudentID}','${w.Reason}')">${esc(t('wd.process'))}</button></div>`).join('')}</div>`:''}
-      ${countTiles}
+      <div class="mg-old">${countTiles}
       <div class="sec-divider">🛠️ ${EN()?'Tools':'เครื่องมือ'}</div>
-      ${amenu}
+      ${amenu}</div>
+      ${hubHtml}
       <div class="sec-divider">🗂️ ${EN()?'People & data':'บุคลากร & ข้อมูล'}</div>
-      ${searchBox()}
+      <div class="mg-old">${searchBox()}</div>
       <div class="card secw" id="sec-staff">${secHead('👩‍🏫',t('c.staff'),_stAct.length,`<span class="row"><button class="btn sm" onclick="event.stopPropagation();A_staffForm()">+ ${esc(t('manage.add'))}</button><button class="btn sm outline" onclick="event.stopPropagation();A_staffExport(this)">${ic('upload')} ${EN()?'Export':'นำออก'}</button></span>`)}
         <div class="secbody" hidden>
         ${_stAct.map(s=>`<div class="list-item stack" data-k="${esc((s.NameTH+' '+(s.NameEN||'')+' '+(s.Nickname||'')+' '+(s.Position||'')+' '+(s.Department||'')).toLowerCase())}"><span style="display:flex;gap:var(--sp-2);align-items:center">${personAvatar(s)}<span><b>${esc(dispNick(s))}</b> ${nmSub(s)?`<small class="muted">${esc(nmSub(s))}</small>`:""}<br><small class="muted">${_notr(s.Position||"")} · ${esc(deptLabel(s))} · 🕑 ${_notr(groupLabel(s.StaffGroup))}${groupHours(s.StaffGroup)?' ('+esc(groupHours(s.StaffGroup))+')':''}</small><br><small class="muted">${esc(t('staff.start'))} ${esc(s.StartDate||'-')} · ${esc(t('staff.tenure'))} ${esc(tenure(s.StartDate))}</small>${endNote(s)}${pauseNote(s)}</span></span><span class="acts"><button class="btn sm outline" onclick="A_staffPerf('${s.StaffID}')" title="${EN()?'Performance':'สรุปผลการทำงาน'}">${ic('chart')}</button><button class="btn sm outline" onclick="A_staffForm('${s.StaffID}')">${ic('edit')} ${EN()?'Edit':'แก้ไข'}</button><button class="btn sm pink" onclick="A_delStaff('${s.StaffID}',this)">${ic('trash')} ${EN()?'Delete':'ลบ'}</button></span></div>`).join('')}</div></div>
@@ -12458,6 +12688,20 @@
              was built for. Asked 2026-10-12: "ขั้นตอนการนำเด็กกลับมาเข้าระบบ ต้องทำอย่างไร". */''
         }<button class="btn sm outline" onclick="A_termForm('${esc(x.studentId)}')">☀️ ${EN()?'Summer':'ซัมเมอร์'}</button><button class="btn sm" onclick="A_studentEndClear('${esc(x.studentId)}',this)">↩️ ${EN()?'Bring back':'นำกลับ'}</button></span></div>`).join('')}</div></div>`:''}`;
   };
+  /* แผ่นของกลุ่มในหน้าจัดการแบบใหม่ — ปิดแผ่นก่อนแล้วค่อยเรียกเครื่องมือ เพราะเครื่องมือส่วนใหญ่เปิดแผ่นของมันเอง
+   * ถ้าไม่ปิด แผ่นจะซ้อนกันสองชั้น และปุ่มปิดของชั้นบนจะพาไปเจอเมนูที่ไม่ได้ขอ */
+  window.A_hubOpen=(k)=>{ const g=(window._MHUB||[]).find(x=>x.k===k); if(!g) return;
+    if(g.go){ (new Function(g.go))(); return; }
+    window._MHUB_ITEMS=g.items;
+    modal(`<div class="mh-sheet"><div class="spread"><h3 style="margin:0">${g.i} ${esc(g.t)}</h3><button class="btn sm outline" onclick="this.closest('.modal').remove()" aria-label="${EN()?'Close':'ปิด'}">✕</button></div>
+      <div class="card nu-group mh-list">${g.items.map(([mark,label],j)=>{ const svg=ic(mark,20);
+        return `<button class="nu-row" onclick="A_hubRun(${j},this)"><span class="nu-ic">${svg||mark}</span><span class="nu-tx"><b>${esc(stripIc(label))}</b></span><span class="nu-chev">›</span></button>`; }).join('')}</div></div>`); };
+  window.A_hubRun=(j,btn)=>{ const it=(window._MHUB_ITEMS||[])[j]; if(!it) return; const m=btn&&btn.closest('.modal'); if(m) m.remove();
+    (new Function(it[2])).call(btn); };
+  // ช่องค้นหาของหน้าตาใหม่ส่งต่อให้ A_search ตัวเดิม — มีตัวกรองชุดเดียว ไม่ใช่สองชุดที่วันหนึ่งจะตอบไม่ตรงกัน
+  window.A_hubSearch=(el)=>{ const src=document.getElementById('mgSearch'); if(!src) return; src.value=el.value; A_search(src);
+    const hub=el.closest('.mhub'); if(hub) hub.classList.toggle('searching',!!el.value.trim());
+    const c=document.getElementById('mgSearchCount'), o=document.getElementById('mhSearchCount'); if(c&&o) o.textContent=c.textContent; };
   // navigate to an admin sub-screen (kept off the bottom nav)
   var ADMIN_SUB_organize, ADMIN_SUB_holidays, ADMIN_SUB_importExport;
   const ADMIN_SUB = { organize:()=>ADMIN_SUB_organize(), holidays:()=>ADMIN_SUB_holidays(), importExport:()=>ADMIN_SUB_importExport(), dspmCriteria:()=>A_dspmCriteria(),
@@ -18237,6 +18481,13 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
       FIN_TAB==='wait'?api('orphanSlips').catch(()=>[]):Promise.resolve([])]);
     if(plans&&plans.length) A_CACHE.plans=plans;
     const pendN=(pend||[]).length;
+    /* 🆕 หน้าตาใหม่ (design/screens/parts/a-fin.html): คงเหลือสุทธิตัวใหญ่บนการ์ดน้ำเงิน + รายได้/รายจ่าย/ค้างชำระ
+     * ตัวเลขทุกตัวมาจาก f ตัวเดียวกับไทล์สี่ใบข้างล่าง (ซึ่งหน้าตาใหม่ซ่อนไว้) — ค้างชำระคือผลรวมสามชนิดสูตรเดียวกับไทล์ */
+    const finHero = () => { const _t=Number(f.tuitionOutstanding||0), _c=Number(f.chargesOutstanding||0), _o=Number(f.otOutstanding||0), _all=_t+_c+_o;
+      return `<div class="nu-only fin-hero"><div class="fh-l">${esc(t('fin.net'))} · ${esc(monthNameYear(month))}</div>
+        <div class="fh-big${Number(f.net)<0?' neg':''}">${baht(f.net)}</div>
+        <div class="fh-row"><div><span>${esc(t('fin.income'))}</span><b>${baht(f.income)}</b></div><div><span>${esc(t('fin.expense'))}</span><b>${baht(f.expense)}</b></div><div><span>${esc(t('fin.outstanding'))}</span><b>${baht(_all)}</b></div></div>
+        ${_all>0?`<div class="fh-sub">🏫 ${baht(_t)} · ⏰ ${baht(_o)}${_c?` · ➕ ${baht(_c)}`:''}</div>`:''}</div>`; };
     const stat=(cls,n,l,sub)=>`<div class="stat ${cls}"><div class="n">${n}</div><div class="l">${esc(l)}${sub?`<br><span style="opacity:.85;font-size:var(--fs-1)">${sub}</span>`:''}</div></div>`;
     // income tab: tuition/OT/charges collection per student
     const inTab=`<div class="card"><div class="spread"><h3>👶 ${esc(t('fin.tuition'))}</h3><span class="pill ${f.studentsPaid>=f.studentsTotal?'ok':'wait'}">${f.studentsPaid}/${f.studentsTotal} ${esc(t('fin.paid'))}</span></div>
@@ -18257,7 +18508,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     const tab=(k,ic,lbl,badge)=>`<button class="${FIN_TAB===k?'active':''}" onclick="A_finTab('${k}')">${ic} ${esc(lbl)}${badge?` (${badge})`:''}</button>`;
     app.innerHTML=`<h2 class="page">💰 ${EN()?'Finance':'การเงิน'}</h2>
       <div class="card"><label class="field" style="margin:0"><span>${esc(t('c.month'))}</span><input type="month" value="${month}" onchange="FIN_set(this.value)"/></label>
-        <div class="grid2" style="margin-top:var(--sp-3)"><div class="grid2" style="grid-template-columns:1fr 1fr;gap:var(--sp-2)">${stat('green',baht(f.income),t('fin.income'))}${stat('pink',baht(f.expense),t('fin.expense'))}</div>
+        ${finHero()}<div class="grid2 fin-tiles" style="margin-top:var(--sp-3)"><div class="grid2" style="grid-template-columns:1fr 1fr;gap:var(--sp-2)">${stat('green',baht(f.income),t('fin.income'))}${stat('pink',baht(f.expense),t('fin.expense'))}</div>
           ${/* "ค้างชำระ" HAS TO MEAN EVERY KIND OF IT. This tile printed the TUITION figure under a
                label that promises the lot, so it read a calm 0.00 on a month with ฿200 of student OT
                still owed — the same fault as the dashboard tile, on the screen whose entire job is
@@ -18998,14 +19249,26 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     return list.map(x=>{
         const cash=x.cash; const methodPill=`<span class="pill ${cash?'wait':'info'}">${cash?'💵 '+esc(t('pay.cash')):'🏦 '+esc(t('pay.transfer'))}</span>`;
         const confirmed=Number(x.confirmedPaid||0), outstanding=Number(x.outstanding!=null?x.outstanding:Math.max(0,x.due-confirmed));
+        /* แผ่นตรวจสลิป (หน้าตาใหม่ · design a-slip-sheet) — "ยอดในสลิปตรงกับยอดค้างไหม" บอกด้วยคำ
+         * เทียบเป็นสตางค์ ไม่เทียบทศนิยม · แสดงอย่างเดียว ไม่ได้ตัดสินอะไรแทนแอดมิน */
+        const _c=v=>Math.round(Number(v||0)*100);
+        const vMatch=a=>{ const d=_c(a)-_c(outstanding);
+          return `<span class="nu-only v-match ${d===0?'ok':'wait'}">${d===0?(EN()?'✓ matches the amount owed':'✓ ตรงกับยอดค้าง')
+            :(EN()?'≠ differs from the amount owed by ':'≠ ไม่ตรงกับยอดค้าง ต่าง ')+baht(Math.abs(d)/100)}</span>`; };
         const slipRows=(x.slips||[]).map(s=>`<div class="card" style="padding:var(--sp-2);background:var(--surface)"><div class="row" style="gap:var(--sp-3);align-items:flex-start">
             ${slipThumb2(s.url)}
-            <div style="flex:1"><div><b>${baht(s.amount)}</b> ${slipVerBadge(s.verified)}</div>
+            <div style="flex:1"><div><b>${baht(s.amount)}</b> ${slipVerBadge(s.verified)}</div>${vMatch(s.amount)}
               ${s.receiver?`<small class="muted">→ ${esc(s.receiver)}</small><br>`:''}${s.transRef?`<small class="muted">ref ${esc(s.transRef)}</small><br>`:''}
               <small class="muted">${esc(String(s.date||'').slice(0,16))}</small></div></div>
-            <div class="row" style="margin-top:var(--sp-2)"><button class="btn sm green" onclick="A_confirmSlip('${esc(s.slipId)}',this)">✅ ${EN()?'Confirm this slip':'ยืนยันสลิปนี้'}</button><button class="btn sm pink" onclick="A_rejectSlip('${esc(s.slipId)}')">${ic('close')} ${esc(t('verify.reject'))}</button></div></div>`).join('');
+            <div class="row" style="margin-top:var(--sp-2)"><button class="btn sm green" onclick="A_confirmSlip('${esc(s.slipId)}',this)">✅ ${EN()?'Confirm this slip':'ยืนยันสลิปนี้'}<span class="nu-only v-amt"> ${baht(s.amount)}</span></button><button class="btn sm pink" onclick="A_rejectSlip('${esc(s.slipId)}')">${ic('close')} ${esc(t('verify.reject'))}</button></div></div>`).join('');
         const sNick=EN()?(x.nickEN||x.nick):(x.nick||x.nickEN);
-        return `<div class="card"><div class="spread"><div><b>👶 ${esc(sNick||x.name)}</b> <small class="muted">${sNick?esc(EN()?x.nameEN:x.name):""}${x.class?' · '+esc(x.class):''}</small> <span class="pill info">${esc(kindLbl(x.kind))}</span> ${methodPill}<br><small class="muted">${esc(x.label)}${x.transactionDate?' · '+esc(t('pay.txnDate'))+' '+esc(x.transactionDate):''}</small></div></div>
+        /* แถวย่อของรายการ (หน้าตาใหม่เท่านั้น) — กดแล้วการ์ดเต็ม "ตัวนี้เอง" ถูกย้ายเข้าแผ่น ไม่ได้ทำสำเนา
+         * ปุ่มยืนยัน/ปฏิเสธ/ช่องวันที่จึงเป็นตัวเดิมตัวเดียว และ id ของช่องวันที่ไม่ซ้ำกันในหน้า */
+        const _v0=(x.slips||[])[0];
+        const vSum=`<button class="nu-only v-sum" onclick="A_vOpen(this)"><span class="v-av">${cash?'💵':'🧾'}</span>
+          <span class="v-tx"><b>${esc(sNick||x.name)}${x.class?` <small class="muted">· ${esc(x.class)}</small>`:''}</b><small class="muted">${esc(kindLbl(x.kind))}${x.label?' · '+esc(x.label):''}${(x.slips||[]).length>1?' · '+(x.slips||[]).length+(EN()?' slips':' สลิป'):''}</small></span>
+          <span class="v-rt"><b>${baht(cash?x.slipAmount:(_v0?_v0.amount:outstanding))}</b>${cash?`<span class="pill wait" style="font-size:var(--fs-1)">💵 ${esc(t('pay.cash'))}</span>`:(_v0?slipVerBadge(_v0.verified):'')}</span><span class="nu-chev">›</span></button>`;
+        return `<div class="card vcard">${vSum}<div class="spread"><div><b>👶 ${esc(sNick||x.name)}</b> <small class="muted">${sNick?esc(EN()?x.nameEN:x.name):""}${x.class?' · '+esc(x.class):''}</small> <span class="pill info">${esc(kindLbl(x.kind))}</span> ${methodPill}<br><small class="muted">${esc(x.label)}${x.transactionDate?' · '+esc(t('pay.txnDate'))+' '+esc(x.transactionDate):''}</small></div></div>
           <table style="width:100%;font-size:var(--fs-1);margin:var(--sp-2) 0"><tr><td>${esc(t('slip.amountDue'))}</td><td style="text-align:right"><b>${baht(x.due)}</b></td></tr>
           ${confirmed>0?`<tr><td>${EN()?'Confirmed so far':'ยืนยันแล้ว'}</td><td style="text-align:right;color:var(--ok)">${baht(confirmed)}</td></tr>`:''}
           <tr><td><b>${EN()?'Outstanding':'คงค้าง'}</b></td><td style="text-align:right"><b style="color:${outstanding>0?'var(--bad)':'var(--ok)'}">${baht(outstanding)}</b></td></tr></table>
@@ -19037,6 +19300,13 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
             <div class="row"><button class="btn sm green" onclick="A_confirmPay('${x.kind}','${x.id}','cash')">✅ ${esc(t('verify.confirm'))}</button><button class="btn sm pink" onclick="A_rejectPay('${x.kind}','${x.id}')">${ic('close')} ${esc(t('verify.reject'))}</button></div>`
             : (slipRows||`<small class="muted">${EN()?'no slips':'ไม่มีสลิป'}</small>`)}</div>`;
       }).join(''); }
+  /* เปิด/ปิดแผ่นตรวจสลิป — ย้ายการ์ดเข้าแผ่น แล้วคืนที่เดิมตอนปิด (ถ้าหน้ายังไม่ถูกวาดใหม่) */
+  window.A_vOpen=(btn)=>{ const card=btn&&btn.closest('.vcard'); if(!card) return;
+    const ph=document.createComment('vcard'); card.replaceWith(ph);
+    const m=modal(`<div class="v-head spread"><h3 style="margin:0">✅ ${EN()?'Confirm payment':'ยืนยันการชำระเงิน'}</h3><button class="btn sm outline" onclick="this.closest('.modal').remove()" aria-label="${EN()?'Close':'ปิด'}">✕</button></div>`);
+    m.classList.add('vsheet'); m.querySelector('.sheet').appendChild(card);
+    const rm=m.remove; m.remove=()=>{ if(ph.parentNode) ph.replaceWith(card); else ph.remove(); rm(); }; };
+  window.A_vClose=()=>{ document.querySelectorAll('.modal.vsheet').forEach(m=>m.remove()); };
   SCREENS.Admin.verify = async () => { const list=await api('pendingPayments');
     app.innerHTML=`<h2 class="page">✅ ${esc(t('verify.title'))}</h2>
       <p class="muted" style="font-size:var(--fs-1)">${esc(t('verify.note'))}</p>${verifyListHTML(list)}`;
@@ -19133,11 +19403,11 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     catch(e){ err(e); btn.disabled=false; } };
   function slipThumb2(url){ return url?`<img src="${esc(url)}" alt="slip" style="width:90px;height:110px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:zoom-in" onclick="ZOOM_IMG('${esc(url)}')" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'qr-ph',textContent:'📎'}))"/>`:`<div class="qr-ph" style="width:90px;height:110px">📎</div>`; }
   window.A_confirmSlip=async(slipId,btn)=>{ const card=btn?btn.closest('.card'):null; const d=card&&card.parentElement?card.parentElement.querySelector('input[type=date]'):null; const paidDate=(d&&d.value)||todayStr();
-    try{ const r=await api('confirmSlip',{slipId,adminId:USER.staffId,paidDate}); const out=Number(r&&r.outstanding||0); confirmSaved(out>0?(EN()?`Confirmed. Still outstanding ${baht(out)}`:`ยืนยันแล้ว ยังค้าง ${baht(out)}`):t('verify.confirmed')); GO(CURRENT); }catch(e){err(e);} };
-  window.A_rejectSlip=async(slipId)=>{ if(!confirm(t('verify.rejectConfirm')))return; try{ await api('rejectSlip',{slipId}); toast(t('verify.rejected')); GO(CURRENT); }catch(e){err(e);} };
+    try{ const r=await api('confirmSlip',{slipId,adminId:USER.staffId,paidDate}); const out=Number(r&&r.outstanding||0); A_vClose(); confirmSaved(out>0?(EN()?`Confirmed. Still outstanding ${baht(out)}`:`ยืนยันแล้ว ยังค้าง ${baht(out)}`):t('verify.confirmed')); GO(CURRENT); }catch(e){err(e);} };
+  window.A_rejectSlip=async(slipId)=>{ if(!confirm(t('verify.rejectConfirm')))return; try{ await api('rejectSlip',{slipId}); A_vClose(); toast(t('verify.rejected')); GO(CURRENT); }catch(e){err(e);} };
   window.A_confirmPay=async(kind,id,method)=>{ const d=document.getElementById('pd_'+id); const paidDate=(d&&d.value)||todayStr();
-    try{ await api('confirmPayment',{kind,id,adminId:USER.staffId,paidDate,method}); confirmSaved(t('verify.confirmed')); GO(CURRENT); }catch(e){err(e);} };
-  window.A_rejectPay=async(kind,id)=>{ if(!confirm(t('verify.rejectConfirm')))return; try{ await api('rejectPayment',{kind,id}); toast(t('verify.rejected')); GO(CURRENT); }catch(e){err(e);} };
+    try{ await api('confirmPayment',{kind,id,adminId:USER.staffId,paidDate,method}); A_vClose(); confirmSaved(t('verify.confirmed')); GO(CURRENT); }catch(e){err(e);} };
+  window.A_rejectPay=async(kind,id)=>{ if(!confirm(t('verify.rejectConfirm')))return; try{ await api('rejectPayment',{kind,id}); A_vClose(); toast(t('verify.rejected')); GO(CURRENT); }catch(e){err(e);} };
 
   /* ---- absence tracking (Teacher / Leader / Admin) --------------------------------------------
    *
@@ -19266,12 +19536,20 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
       <button class="btn outline block" style="margin-top:var(--sp-2)" onclick="this.closest('.modal').remove()">${esc(t('c.close'))}</button>`); };
 
   // Admin chat -> LINE OA (manage all conversations in one place)
+  /* 🆕 หน้าตาใหม่ (design/screens/parts/a-chat.html): ใต้การ์ด LINE มีรายการ "บัญชีของฉัน" แบบ iOS
+   * ทุกแถวเรียกฟังก์ชันเดียวกับปุ่มบนแถบหัว (NAME_TAP · TOGGLE_LANG · TOGGLE_THEME · ปุ่มออก) — ไม่มีทางที่สองที่ทำงานต่างกัน */
+  const chatNuGroup = () => { const row=(icn,b,sub,fn)=>`<button class="nu-row" onclick="${fn}"><span class="nu-ic">${icn}</span><span class="nu-tx"><b>${esc(b)}</b>${sub?`<small>${esc(sub)}</small>`:''}</span><span class="nu-chev">›</span></button>`;
+    return `<div class="nu-only nu-acct"><h3 class="p-sec">${EN()?'My account':'บัญชีของฉัน'}</h3><div class="card nu-group">
+      ${row('👤', (USER&&(USER.nameTH||USER.nameEN))||'-', t(ROLE_KEY(USER&&USER.role)), 'NAME_TAP()')}
+      ${row('🌐', 'ภาษาไทย / English', EN()?'English':'ภาษาไทย', 'TOGGLE_LANG()')}
+      ${row('🌙', EN()?'Dark mode':'โหมดมืด', document.documentElement.getAttribute('data-theme')==='dark'?(EN()?'On':'เปิดอยู่'):(EN()?'Off':'ปิดอยู่'), 'TOGGLE_THEME();GO(\'chat\')')}
+      ${row('🚪', t('c.logout'), '', "document.getElementById('logoutBtn').click()")}</div></div>`; };
   SCREENS.Admin.chat = async () => { const line=MOCK.config.Links.line||'#';
-    app.innerHTML=`<h2 class="page">💬 ${esc(t('title.chat'))}</h2>
+    app.innerHTML=`<h2 class="page">${esc(t('title.chat'))}</h2>
       <div class="card" style="text-align:center"><div style="font-size:var(--fs-6)">💬</div>
         <p>${esc(t('chat.lineMsg'))}</p>
         <a class="btn block green" href="${esc(line)}" target="_blank">${esc(t('chat.openLine'))} →</a>
-        <p class="muted" style="font-size:var(--fs-1);margin-top:var(--sp-3)">${esc(t('chat.lineNote'))}</p></div>${verTag()}`;
+        <p class="muted" style="font-size:var(--fs-1);margin-top:var(--sp-3)">${esc(t('chat.lineNote'))}</p></div>${chatNuGroup()}${verTag()}`;
   };
 
   /* ===== Observer: everything an Admin can SEE, nothing an Admin can change =====================
