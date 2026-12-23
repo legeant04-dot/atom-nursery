@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.540'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.541'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -9543,8 +9543,26 @@
     }).join('')}</div></div>`;
   /** Fill the corner badges once the counts land — the tools render immediately, the numbers follow. */
   window.OPS_badges = (o) => { if(!o) return;
-    Object.keys(o).forEach(k=>{ const el=document.getElementById('ob_'+OPS_BTN[k]); if(!el) return;
+    Object.keys(o).forEach(k=>{
+      /* the count strip at the top of the new look (.nu-only) reads the SAME answer as the corner
+         badges — one opsPending, two places, so the strip and a badge cannot disagree */
+      const sn=document.getElementById('os_'+k);
+      if(sn){ const n=Number(o[k])||0; sn.textContent=n>99?'99+':String(n); sn.parentNode.classList.toggle('hot',n>0); }
+      const el=document.getElementById('ob_'+OPS_BTN[k]); if(!el) return;
       const n=Number(o[k])||0; el.hidden=!n; el.textContent=n>99?'99+':String(n); }); };
+  /* ✅ ดำเนินการ — แถบนับงานด้านบน (หน้าตาใหม่เท่านั้น · design glass-admin-pilot "2 · ดำเนินการ").
+   * Four things waiting for the admin's signature, each a button to the screen where it is signed.
+   * Drawn with "–" and filled by OPS_badges when opsPending answers; if it never answers the strip
+   * stays at "–" rather than claiming 0. */
+  const opsStrip = () => `<div class="nu-only ops-strip">${[
+      ['leaves',       EN()?'Leave':'ใบลา',         'A_opsLeaves()'],
+      ['staffOT',      EN()?'Staff OT':'OT ครู',     'A_staffOT()'],
+      ['timeRequests', EN()?'Time req.':'ขอลงเวลา',  'A_timeRequests()'],
+      ['classChanges', EN()?'Class move':'ย้ายชั้น',  'A_classChanges()']
+    ].map(([k,l,fn])=>`<button onclick="${fn}"><b class="n" id="os_${k}">–</b><span class="l">${esc(l)}</span></button>`).join('')}</div>`;
+  // the leave cell lands on the teachers' tab, pending list, and brings the list into view
+  window.A_opsLeaves = async () => { LV_MAIN='staff'; LV_TAB='pending'; await SCREENS.Admin.leaves();
+    const g=document.querySelector('.leavegrid'); if(g) g.scrollIntoView({behavior:'smooth',block:'start'}); };
   // which button each count belongs to — one place, so the handler's keys and the screen's buttons
   // cannot drift apart silently
   const OPS_BTN = { staffOT:'A_staffOT', holidayOT:'A_holidayOT', timeRequests:'A_timeRequests',
@@ -9936,7 +9954,7 @@
       // birthdays this month + the DSPM assessments that have come due — drawn ON the calendar and
       // summarised under it
       window._SALERTS=await p_sal;
-      app.innerHTML=`<h2 class="page">✅ ${EN()?'Operations':'ดำเนินการ'}</h2>${mainSeg}
+      app.innerHTML=`<h2 class="page">✅ ${EN()?'Operations':'ดำเนินการ'}</h2>${opsStrip()}${mainSeg}
         ${opTools([['alarm',EN()?'Student late pick-up OT':'OT รับช้า (นักเรียน)','A_studentOT()'],
                    // beside the OT screen it acts on, not buried in settings — it is used on the day
                    ['block',EN()?'Days with no OT charge':'งดคำนวณ OT','A_otWaive()'],
@@ -9966,7 +9984,7 @@
     const resolved=all.filter(l=>String(l.Status).indexOf('PENDING')!==0);
     const none=`${empty('none')}`;
     const shown = LV_TAB==='pending'?pending:resolved;
-    app.innerHTML=`<h2 class="page">✅ ${EN()?'Operations':'ดำเนินการ'}</h2>${mainSeg}
+    app.innerHTML=`<h2 class="page">✅ ${EN()?'Operations':'ดำเนินการ'}</h2>${opsStrip()}${mainSeg}
       ${opTools([['alarm',t('ot.adminOT'),'A_staffOT()'],
                  ['holiday',EN()?'Holiday OT':'OT วันหยุด','A_holidayOT()'],
                  ['inbox',t('att.adminTitle'),'A_timeRequests()'],
