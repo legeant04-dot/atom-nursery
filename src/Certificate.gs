@@ -227,12 +227,17 @@ function handleMarkCertIssued(p) {
     var at = dateStr_(new Date()) + ' ' + timeStr_(new Date());
     var want = {};
     ids.forEach(function (id) { want[String(id)] = 1; });
+    var first = [];
     readObjects_(sh).forEach(function (s) {
       if (!want[String(s.StudentID)]) return;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(ymdCell_(s.CertIssuedDate))) first.push(s);   // never issued before
       updateRow_(sh, s._row, { CertIssuedDate: issue, CertIssuedAt: at });
       stamped++;
     });
     recCacheBust_('STUDENTS');
+    /* 🎓 TELL THE FAMILY (ผอ. 2026-12-24) — the FIRST time only; a re-issue with a new date is the
+     * school correcting its own paper, not news to them. Best-effort: the stamp has already happened. */
+    first.forEach(function (s) { try { notifyCertIssued_(s); } catch (e) {} });
   } catch (e) {}
   /* The LOG still gets every issue, including the re-issues the row no longer remembers. The stamp
    * answers "what does this child have"; the log answers "what did we do, and when". */

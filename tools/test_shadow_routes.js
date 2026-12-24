@@ -140,6 +140,10 @@ console.log('\n2) THE 115 — a new one is a behaviour silently replaced');
      * certStudents is deliberately NOT here — it is a pure read over STUDENTS with no sheet or Drive
      * call, so the engine stays its only implementation and there is nothing to keep in step. */
     'certAssets', 'certText', 'markCertIssued', 'saveCertAsset', 'saveCertText',
+    /* 2026-12-24 myCertificate — the family's own copy. Same case as certAssets: the live one adds the
+     * artwork from Drive; the engine copy answers the same shape with empty assets so mock mode renders
+     * the no-artwork fallback. Both read the same two STUDENTS cells; tools/test_birthday_cert.js pins it. */
+    'myCertificate',
     /* v407 งดคำนวณ OT. Real duplication, and it decides MONEY — a day on this list is a day of
      * late-pickup charges the school does not collect. The list lives in SCHOOL_CONFIG, which only
      * exists on GAS, so the pair is unavoidable; tools/test_ot_waiver.js asserts that both copies

@@ -677,18 +677,31 @@ function handleMarkSalaryPaid(p) {
    * checked repeatedly around payday — which is also what was quietly creating payroll rows before
    * v303. The 🔔 bell already serves staff (handleStaffInbox); this addresses a row to them.
    *
-   * IN-APP ONLY, deliberately: the school's free LINE quota is exhausted, and a monthly push per
-   * staff member is exactly the kind of traffic that exhausted it. Emergencies still go to LINE.
+   * The 🔔 row is ALWAYS written, as it has been since 2026-08-30 — the bell costs nothing.
+   *
+   * 💬 LINE TOO, WHEN THE SCHOOL TICKS IT (ผอ. 2026-12-24: "ส่ง LINE ถึงคุณครูเมื่อทำเงินเดือนเสร็จ").
+   * Until then this was in-app only because the free quota had run out; it is now its own topic,
+   * staff.payslip, so the school decides — one message a person a month. The LINE text says only that
+   * the slip is ready, NOT the amount: a pay figure does not belong on a lock screen.
    *
    * Best-effort — a notification that fails must never undo a payment that succeeded. */
   if (paid) {
+    var monthTh = thMonthLabel_(row.Month);
     try {
       inboxAdd_('payslip',
-        '📄 สลิปเงินเดือน ' + thMonthLabel_(row.Month) + ' ออกให้แล้ว · โอนสุทธิ ' +
+        '📄 สลิปเงินเดือน ' + monthTh + ' ออกให้แล้ว · โอนสุทธิ ' +
         Number(row.NetPay || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) +
         ' บาท — เปิดดูได้ที่เมนูสลิปเงินเดือน',
         row.PayrollID, p.staffId);
     } catch (e) { try { Logger.log('payslip notify ' + e.message); } catch (x) {} }
+    try {
+      if (lineTopicOn_('staff.payslip')) {
+        var st = findObject_(sheet_(getHrSpreadsheet_(), 'STAFF'), function (s) { return String(s.StaffID) === String(p.staffId); });
+        var liff = String(getConfig_('LiffID', '') || '');
+        if (st && st.LineUID) linePushText_(st.LineUID, '📄 สลิปเงินเดือน ' + monthTh + ' ออกให้แล้ว\nเปิดแอปที่เมนูสลิปเงินเดือนเพื่อตรวจสอบได้เลยค่ะ'
+          + ((liff && liff.indexOf('<FILL') !== 0) ? '\nhttps://liff.line.me/' + liff : ''));
+      }
+    } catch (e) { try { Logger.log('payslip LINE ' + e.message); } catch (x) {} }
   }
   return { ok: true, staffId: p.staffId, month: p.month, paid: paid };
 }

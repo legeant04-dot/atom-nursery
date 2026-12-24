@@ -1290,3 +1290,27 @@ input::placeholder,textarea::placeholder{color:var(--ink-3);}
 .cal .d .cl-ot,.cal .d .cl-ab{color:var(--warn);font-weight:700;} .cal .d .cl-sub{color:var(--ink-3);font-weight:400;}
 .cal .d .cl-bd{color:var(--brand);font-weight:700;}
 @media (min-width:560px){ .cal .d .calst{font-size:11px;} }
+
+/* 🎂 birthday card + 🎓 certificate card on the parent home (2026-12-24, src/Birthday.gs) */
+.bday-card{padding:0;overflow:hidden;border-color:#f6c1d4;}
+.bday-head{position:relative;display:flex;align-items:center;justify-content:center;gap:var(--sp-2);
+  padding:var(--sp-4) var(--sp-4) var(--sp-3);background:linear-gradient(135deg,#f78fb3,#e8578a);color:#fff;}
+.bday-cake{font-size:var(--fs-6);line-height:1;}
+.bday-age{position:absolute;top:var(--sp-3);right:var(--sp-3);background:#fff;color:#c2185b;font-weight:700;
+  font-size:var(--fs-1);padding:var(--sp-0) var(--sp-2);border-radius:999px;}
+.bday-x{position:absolute;top:var(--sp-2);left:var(--sp-2);background:rgba(255,255,255,.25);color:#fff;border:0;
+  width:28px;height:28px;border-radius:50%;font-size:var(--fs-1);cursor:pointer;line-height:1;}
+.bday-body{padding:var(--sp-3) var(--sp-4) var(--sp-4);text-align:center;}
+.bday-t{display:block;font-size:var(--fs-3);color:#c2185b;}
+.bday-sub{font-size:var(--fs-1);color:var(--ink-3);margin-top:var(--sp-0);}
+.bday-body p{margin:var(--sp-2) 0 0;line-height:1.55;}
+.pcert-card{display:flex;align-items:center;gap:var(--sp-3);cursor:pointer;border-color:#e6cf8f;
+  background:linear-gradient(135deg,#fffaf0,#fbf1d6);}
+.pcert-ic{font-size:var(--fs-5);line-height:1;}
+.pcert-txt{flex:1;min-width:0;display:flex;flex-direction:column;}
+.pcert-box{min-height:120px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-1);}
+.pcert-img{width:100%;display:block;border-radius:var(--r-sm,8px);box-shadow:0 1px 6px rgba(0,0,0,.15);}
+.pcert-hint{text-align:center;}
+[data-theme="dark"] .bday-card{border-color:#7a3550;}
+[data-theme="dark"] .pcert-card{background:linear-gradient(135deg,#2b2618,#332a14);border-color:#6b5a2a;}
+@media(prefers-color-scheme:dark){html:not([data-theme="light"]) .bday-card{border-color:#7a3550;}html:not([data-theme="light"]) .pcert-card{background:linear-gradient(135deg,#2b2618,#332a14);border-color:#6b5a2a;}}

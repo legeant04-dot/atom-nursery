@@ -118,6 +118,18 @@ function linePushText_(toUid, text) {
   return linePush_(toUid, [{ type: 'text', text: String(text) }]);
 }
 
+/** A Flex (or any single non-text) message — queued exactly like linePushText_ when the queue is armed. */
+function lineFlexPush_(toUid, message) {
+  if (LINE_DEFER_) {
+    var tok = getConfig_('LineChannelAccessToken', '');
+    if (!toUid || !tok || String(tok).indexOf('<FILL') === 0) return false;
+    if (!lineAllowed_(toUid)) return false;
+    LINE_DEFER_.push([toUid, message]);
+    return true;
+  }
+  return linePush_(toUid, [message]);
+}
+
 /** Arm the queue. Called by dispatch_ immediately before it takes the write lock. */
 function lineDeferBegin_() { LINE_DEFER_ = []; }
 
@@ -136,7 +148,8 @@ function lineDeferFlush_() {
   LINE_DEFER_ = null;                       // disarm FIRST, or the pushes below would re-queue themselves
   if (!q || !q.length) return;
   for (var i = 0; i < q.length; i++) {
-    try { linePush_(q[i][0], [{ type: 'text', text: q[i][1] }]); }
+    // a queued entry is text, or (lineFlexPush_) a whole message object
+    try { linePush_(q[i][0], [typeof q[i][1] === 'string' ? { type: 'text', text: q[i][1] } : q[i][1]]); }
     catch (e) { try { Logger.log('lineDeferFlush_ failed: ' + (e && e.message || e)); } catch (x) {} }
   }
 }
@@ -213,6 +226,8 @@ var LINE_TOPIC_KEYS_ = {
   'parent.leave':        'NotifyParentLeave',
   'parent.ot':           'NotifyParentOt',
   'parent.bill':         'NotifyParentBill',
+  'parent.birthday':     'NotifyParentBirthday',      // 🎂 07:00 on the child's birthday (src/Birthday.gs)
+  'parent.certificate':  'NotifyParentCertificate',   // 🎓 the school issued the certificate
   // ถึงคุณครู — the in-app 🔔 bell is written either way; this is only the LINE half
   'staff.arrival':       'NotifyStaffArrival',
   'staff.leave':         'NotifyStaffLeave',
@@ -221,6 +236,7 @@ var LINE_TOPIC_KEYS_ = {
   'staff.approvalQueue': 'NotifyStaffApprovalQueue',
   'staff.punch':         'NotifyStaffPunch',
   'staff.org':           'NotifyStaffOrg',
+  'staff.payslip':       'NotifyStaffPayslip',   // 📄 สลิปเงินเดือนออกแล้ว — 🔔 ในแอปแจ้งเสมอ สวิตช์นี้คุมเฉพาะ LINE
   // ถึงแอดมิน
   'admin.approval':      'NotifyAdminApproval'
 };

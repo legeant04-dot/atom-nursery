@@ -18,9 +18,9 @@
  * ========================================================================================== */
 const NOTIFY_KEYS_ = [
   'NotifyParentCheckin', 'NotifyParentJournal', 'NotifyParentJournalReply', 'NotifyParentDspm',
-  'NotifyParentLeave', 'NotifyParentOt', 'NotifyParentBill',
+  'NotifyParentLeave', 'NotifyParentOt', 'NotifyParentBill', 'NotifyParentBirthday', 'NotifyParentCertificate',
   'NotifyStaffArrival', 'NotifyStaffLeave', 'NotifyStaffComment', 'NotifyStaffApproval',
-  'NotifyStaffApprovalQueue', 'NotifyStaffPunch', 'NotifyStaffOrg',
+  'NotifyStaffApprovalQueue', 'NotifyStaffPunch', 'NotifyStaffOrg', 'NotifyStaffPayslip',
   'NotifyAdminApproval'
 ];
 /* ============================================================================================
@@ -8099,6 +8099,13 @@ function createAtomAPI(M, GROWTH_STD) {
      * renderer already has to handle anyway for a school that has not uploaded any yet — so the mock
      * exercises the fallback layout rather than crashing on a missing route. */
     certAssets: () => ({ bg:'', sig:'', font:'' }),
+    /* 🎓 the family's own certificate (2026-12-24). src/Birthday.gs handleMyCertificate shadows this on Apps
+     * Script and adds the artwork from Drive; here there is no Drive, so the assets are empty as above. */
+    myCertificate: p => { const s=studentById(p&&p.studentId); if(!s) throw new Error('ไม่พบนักเรียน');
+      const issue=ymd(s.CertIssuedDate||''); if(!/^\d{4}-\d{2}-\d{2}$/.test(issue)) return { issued:false };
+      return { issued:true, issueDate:issue,
+        student:{ studentId:s.StudentID, name:s.NameTH||s.Name||'', nameEN:s.NameEN||'', nick:s.Nickname||'', nickEN:s.NicknameEN||'' },
+        text: certTextRead_(cfg), assets:{ bg:'', sig:'', font:'' } }; },
     saveCertAsset: p => { const w=String((p&&p.which)||''); if(w!=='bg'&&w!=='sig'&&w!=='font') fail('BAD_INPUT','ไม่รู้จักไฟล์ที่จะบันทึก: '+w);
       return certTextRead_(cfg); },
     /* THE CERTIFICATE THIS CHILD ALREADY HAS. Asked 2026-10-03 — it used to log the issue and store
