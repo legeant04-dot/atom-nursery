@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.549'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.550'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -4207,17 +4207,21 @@
    * labels and ignores the tap, so it is unchanged. Reads only what the calendar already drew. */
   /* 🆕 หน้าตาใหม่: ปฏิทินของครู/หัวหน้าครู — ในช่องเหลือแค่เครื่องหมาย (glass.css §16 ซ่อน .dl) · แตะวันแล้วเปิดแผ่นรายวัน
    * ข้อมูลชุดเดียวกับที่วาดลงช่อง (window._TCALDAY ตั้งทุกครั้งที่ render — เลื่อนเดือนแล้วตรงเดือนเสมอ) */
-  window.TCAL_day = (d)=>{ if(!document.documentElement.classList.contains('glassui')) return;
-    const c=window._TCALDAY; if(!c) return; const hol=c.hol[d], bc=c.bc[d], io=c.io[d], ppl=c.ppl[d]||[];
-    const iso=c.y+'-'+String(c.mo+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
-    const rows=[]
-      .concat(hol?[`<div class="list-item"><span>🏖️ <b>${esc(hol)}</b></span></div>`]:[])
-      .concat(bc&&!hol?[`<div class="list-item"><span>${BC_ICON} <b>${esc(BC_NAME())}</b></span></div>`]:[])
-      .concat(io?[`<div class="list-item"><span>↓ ${EN()?'In':'เข้า'} <b style="color:${io.late?'var(--bad)':'var(--ok)'}">${esc(io.in||'-')}</b>${io.late?` <small style="color:var(--bad)">(${EN()?'late':'สาย'})</small>`:''}</span><span>↑ ${EN()?'Out':'ออก'} <b>${esc(io.out||'-')}</b>${io.ot?` <small style="color:var(--blue)">OT ${esc(String(io.ot))} ${EN()?'h':'ชม.'}</small>`:''}</span></div>`]:[])
-      .concat(ppl.map(n=>`<div class="list-item"><span>🏠 ${esc(n)}</span></div>`))
-      .concat(((c.bd&&c.bd[d])||[]).map(b=>`<div class="list-item"><span>🎂 <b>${esc(dnick(b))}</b> <small class="muted">${esc(b.class||'')}</small></span>${b.turning?`<small class="muted">${EN()?'turns '+b.turning:'ครบ '+b.turning+' ขวบ'}</small>`:''}</div>`));
-    modal(`<h3>📅 ${esc(fullDate(iso))}</h3>${rows.join('')||`<p class="muted">${EN()?'Nothing recorded for this day':'ไม่มีรายการในวันนี้'}</p>`}
-      <button class="btn outline block" style="margin-top:var(--sp-3)" onclick="this.closest('.modal').remove()">${esc(t('c.close')||'ปิด')}</button>`); };
+  /* 📅 THE TEACHER CALENDAR'S DAY CARD (2026-12-24, "ทำการ์ดวันให้ปฏิทินของครูด้วย") — the same card as
+   * the ดำเนินการ calendar (cdyOpen), in BOTH looks and on EVERY day. It shows only what the cell was
+   * drawn from (window._TCALDAY): a plain teacher's own in/out times, who is away (approved leave,
+   * name and type, never a reason), holiday / meeting, and the children's birthdays of her classes.
+   * Staff birthdays stay on the admin's calendar only (decided with the ผอ. the same day). */
+  window.TCAL_day = (d)=>{ const c=window._TCALDAY; if(!c) return; const row=cdyRow, sec=cdySec;
+    const hol=c.hol[d], bc=c.bc[d], io=c.io[d], ppl=c.ppl[d]||[], bd=(c.bd&&c.bd[d])||[];
+    const day=[ hol?row('🏖️',esc(hol),EN()?'Holiday':'วันหยุด'):'', bc&&!hol?row(BC_ICON,esc(BC_NAME()),''):'' ].filter(Boolean);
+    const me=io?[row('🕘',
+      `↓ <span style="color:${io.late?'var(--bad)':'var(--ok)'}">${esc(io.in||'-')}</span> · ↑ <span style="color:${io.ot?'var(--blue)':'var(--ok)'}">${esc(io.out||'-')}</span>`,
+      esc([EN()?'In · Out':'เข้า · ออก', io.late?(EN()?'late':'สาย'):'', io.ot?(EN()?`OT ${io.ot} h`:`OT ${io.ot} ชม.`):''].filter(Boolean).join(' · ')))]:[];
+    const lv=ppl.map(n=>{ const m=/^(.*) \(([^()]*)\)$/.exec(n); return row('🏠',esc(m?m[1]:n),m?esc(m[2]):''); });
+    const bds=bd.map(b=>row('🎂',esc(dnick(b)),esc([EN()?'Student':'นักเรียน', b.class||'', b.turning?(EN()?'turns '+b.turning:'ครบ '+b.turning+' ขวบ'):''].filter(Boolean).join(' · '))));
+    cdyOpen(c.y,c.mo,d, EN()?`${ppl.length} on leave · ${bd.length} birthday${bd.length===1?'':'s'}`:`ลา ${ppl.length} · วันเกิด ${bd.length}`,
+      sec(EN()?'This day':'วันนี้มี',day)+sec(EN()?'My time':'เวลาของฉัน',me)+sec(EN()?`Birthdays (${bd.length})`:`วันเกิด (${bd.length})`,bds)+sec(EN()?`On leave (${ppl.length})`:`ลา (${ppl.length})`,lv)); };
   window.CAL_day = (d)=>{ if(!document.documentElement.classList.contains('glassui')) return;
     const c=window._CALDAY; if(!c) return; const ev=c.ev[d]||[], io=c.io[d], lv=c.lv[d]||[];
     const iso=c.y+'-'+String(c.mo+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
@@ -8706,7 +8710,7 @@
         const ioHtml = io ? `<span class="calio">${
             io.in?`<b style="color:${io.late?'var(--bad)':'var(--ok)'}">↓${esc(io.in)}</b>`:''}${
             io.out?`<b style="color:${io.ot?'var(--blue)':'var(--ok)'}">↑${esc(io.out)}${io.ot?' ('+esc(String(io.ot))+')':''}</b>`:''}</span>` : '';
-        cells+=`<div class="d ${ppl?'ev':''} ${today}" style="min-height:64px;${holStyle}"${(ppl||hol||bc||io||bd)?` onclick="TCAL_day(${dd})"`:''}><span class="caldd">${dd}</span>${ioHtml}`
+        cells+=`<div class="d cdy-tap ${ppl?'ev':''} ${today}" role="button" tabindex="0" onclick="TCAL_day(${dd})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();TCAL_day(${dd})}" style="min-height:64px;${holStyle}"><span class="caldd">${dd}</span>${ioHtml}`
           /* A HOLIDAY NAME CAN BE LONGER THAN THE MONTH IT SITS IN. "วันเฉลิมพระชนมพรรษาสมเด็จ
            * พระนางเจ้าสิริกิติ์ฯ และวันแม่แห่งชาติ" filled its cell and ran over the ones beside it.
            * Three lines, then an ellipsis; the whole name is on hover and on the holidays screen. */
@@ -8725,8 +8729,8 @@
                :`🏠 ใครลาวันไหน และลาประเภทอะไร · 🏖️ วันหยุด · ${BC_ICON} ประชุม · เวลาเข้า-ออกดูได้ที่สรุปรายวันด้านบน`)
         : (EN()?`↓in (red = late) ↑out (blue = OT, hours in brackets) — yours · 🏠 who is on leave · 🏖️ holiday · ${BC_ICON} meeting`
                :`↓เข้า (แดง = สาย) ↑ออก (น้ำเงิน = มี OT · วงเล็บ = ชั่วโมง) — ของคุณ · 🏠 ใครลา · 🏖️ วันหยุด · ${BC_ICON} ประชุม`);
-      window._TCALDAY={y,mo,hol:holByDay,bc:bcByDay,ppl:byDay,io:ioByDay,bd:bdays};   // for TCAL_day (new look only)
-      return `${calNavHeader(y,mo)}<div class="cal">${cells}</div><small class="nu-only muted" style="margin-top:var(--sp-1)">${EN()?'Tap a marked day for details':'แตะวันที่มีเครื่องหมายเพื่อดูรายละเอียด'}</small><small class="muted">${_leg}</small>`; };
+      window._TCALDAY={y,mo,hol:holByDay,bc:bcByDay,ppl:byDay,io:ioByDay,bd:bdays};   // for TCAL_day (both looks)
+      return `${calNavHeader(y,mo)}<div class="cal">${cells}</div><small class="muted" style="margin-top:var(--sp-1)">${EN()?'Tap a day for details':'แตะวันเพื่อดูรายละเอียด'}</small><small class="muted">${_leg}</small>`; };
     window._CALRENDER=render;
     return `<div class="card"><div id="calWrap">${render()}</div></div>`; }
   SCREENS.Teacher.schedule = async () => {
@@ -9804,7 +9808,7 @@
         if(d.getFullYear()===y&&d.getMonth()===mo){ (otByDay[d.getDate()]=otByDay[d.getDate()]||[]).push(dnick(o)); } });
       const bdays=calBdays(y,mo);   // children's birthdays — on the calendar only (ผอ. 2026-12-24)
       const sbdays=staffBdays(y,mo); // staff birthdays — this calendar only, no age (ผอ. 2026-12-24)
-      window._CALDAY={y,mo,lv:lvByDay,hol:holByDay,bc:bcByDay,ot:otByDay,kb:bdays,sb:sbdays};
+      window._OPSDAY={y,mo,lv:lvByDay,hol:holByDay,bc:bcByDay,ot:otByDay,kb:bdays,sb:sbdays};
       for(let dd=1;dd<=days;dd++){ const ppl=byDay[dd]; const today=(isCur&&dd===now.getDate())?'today':''; const clash=ppl&&ppl.length>=2;
         const bg=clash?'background:var(--bad-bg);border-color:var(--bad-line);':calOffBg(y,mo,dd,holByDay[dd],bcByDay[dd]);
         const ot=otByDay[dd];
@@ -9825,7 +9829,8 @@
    * "เมื่อกดเลือกวันในปฏิทินจะ pop-up ข้อมูลของวันนั้นขึ้นมาเป็น Card" — ดำเนินการ calendar only, for now.
    * Decided with the user: the day's leaves (tap → the leave sheet), holiday / meeting / holiday OT, and
    * birthdays of staff and children. Staff birthdays carry NO age — a colleague's age is private.
-   * Everything here is what render() already drew into the cell; it is handed over in window._CALDAY,
+   * Everything here is what render() already drew into the cell; it is handed over in window._OPSDAY
+   * (not _CALDAY — that name belongs to the parent's calendarWidget / CAL_day),
    * so the card and the cell cannot disagree about a day. */
   const CD_WD_TH=['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์'], CD_WD_EN=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
   /* staff birthdays for the month on screen — from the roster this screen already loaded (admin and
@@ -9834,10 +9839,16 @@
     (A_CACHE.staff||[]).forEach(s=>{ if(s.ended) return; const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(s.DOB||'')); if(!m) return;
       let mm=+m[2]-1, dd=+m[3]; if(mm!==mo) return; if(mm===1&&dd===29&&!leap) dd=28; (by[dd]=by[dd]||[]).push(s); });
     return by; }
-  window.A_calDay=(dd)=>{ const c=window._CALDAY; if(!c) return; const {y,mo}=c; const wd=new Date(y,mo,dd).getDay();
+  /* the card's parts — shared by the ดำเนินการ calendar (A_calDay) and the teacher calendar (TCAL_day) */
+  const cdyRow=(ic,main,sub,extra,click)=>`<${click?'button type="button"':'div'} class="cdy-row"${click?` onclick="${click}"`:''}><span class="cdy-ic">${ic}</span><span class="cdy-tx"><b>${main}</b>${sub?`<small>${sub}</small>`:''}</span>${extra||''}${click?'<span class="cdy-chev">›</span>':''}</${click?'button':'div'}>`;
+  const cdySec=(h,rows)=>rows.length?`<div class="cdy-sec"><div class="cdy-h">${h}</div><div class="cdy-list">${rows.join('')}</div></div>`:'';
+  function cdyOpen(y,mo,dd,sub,body){ const wd=new Date(y,mo,dd).getDay();
     const title=EN()?`${CD_WD_EN[wd]} ${dd} ${EN_MONTHS[mo]} ${y}`:`วัน${CD_WD_TH[wd]}ที่ ${dd} ${TH_MONTHS[mo]} ${y+543}`;
-    const row=(ic,main,sub,extra,click)=>`<${click?'button type="button"':'div'} class="cdy-row"${click?` onclick="${click}"`:''}><span class="cdy-ic">${ic}</span><span class="cdy-tx"><b>${main}</b>${sub?`<small>${sub}</small>`:''}</span>${extra||''}${click?'<span class="cdy-chev">›</span>':''}</${click?'button':'div'}>`;
-    const sec=(h,rows)=>rows.length?`<div class="cdy-sec"><div class="cdy-h">${h}</div><div class="cdy-list">${rows.join('')}</div></div>`:'';
+    modal(`<div class="cdy"><div class="cdy-top"><span class="cdy-num">${dd}</span><div><h3>${esc(title)}</h3><small class="muted">${sub}</small></div></div>
+      ${body||`<p class="muted cdy-empty">${EN()?'Nothing on this day.':'ไม่มีรายการในวันนี้'}</p>`}
+      <button class="btn outline block" onclick="this.closest('.modal').remove()">${EN()?'Close':'ปิด'}</button></div>`); }
+  window.A_calDay=(dd)=>{ const c=window._OPSDAY; if(!c) return; const {y,mo}=c;
+    const row=cdyRow, sec=cdySec;
     const hol=c.hol[dd], bc=c.bc[dd], ot=c.ot[dd]||[], lv=c.lv[dd]||[], sb=c.sb[dd]||[], kb=c.kb[dd]||[];
     const day=[ hol?row('🏖️',esc(hol),EN()?'Holiday':'วันหยุด'):'', bc?row(BC_ICON,esc(BC_NAME()),''):'',
       ot.length?row('🎉',esc(ot.join(', ')),EN()?'Holiday OT':'OT วันหยุด'):'' ].filter(Boolean);
@@ -9847,11 +9858,8 @@
         l.StartDate+(l.EndDate&&l.EndDate!==l.StartDate?' → '+l.EndDate:'')].filter(Boolean).join(' · ')),
         leaveStatusPill(String(l.Status||'')), `this.closest('.modal').remove();A_lvView('${esc(l.LeaveID)}')`));
     lv.forEach(l=>{ (window._LVMAP=window._LVMAP||{})[l.LeaveID]=l; });
-    const body=sec(EN()?'This day':'วันนี้มี',day)+sec(EN()?`Birthdays (${bd.length})`:`วันเกิด (${bd.length})`,bd)+sec(EN()?`On leave (${lv.length})`:`ลา (${lv.length})`,lvr);
-    modal(`<div class="cdy"><div class="cdy-top"><span class="cdy-num">${dd}</span><div><h3>${esc(title)}</h3>
-        <small class="muted">${EN()?`${lv.length} on leave · ${bd.length} birthday${bd.length===1?'':'s'}`:`ลา ${lv.length} · วันเกิด ${bd.length}`}</small></div></div>
-      ${body||`<p class="muted cdy-empty">${EN()?'Nothing on this day.':'ไม่มีรายการในวันนี้'}</p>`}
-      <button class="btn outline block" onclick="this.closest('.modal').remove()">${EN()?'Close':'ปิด'}</button></div>`); };
+    cdyOpen(y,mo,dd, EN()?`${lv.length} on leave · ${bd.length} birthday${bd.length===1?'':'s'}`:`ลา ${lv.length} · วันเกิด ${bd.length}`,
+      sec(EN()?'This day':'วันนี้มี',day)+sec(EN()?`Birthdays (${bd.length})`:`วันเกิด (${bd.length})`,bd)+sec(EN()?`On leave (${lv.length})`:`ลา (${lv.length})`,lvr)); };
 
   let LV_TAB='pending';  // default sub-tab (teacher view) = in-progress
   let LV_MAIN='staff';   // main tab: 'staff' (teachers) | 'student'
