@@ -215,7 +215,10 @@ console.log('\n2) 🔴 รายชื่อ shadow ที่เป็นกา�
   /* 143 → 144 (2026-12-18, แอดมินแนบสลิปแทนผู้ปกครอง): adminAttachSlip — src/PaySlips.gs must reach SlipOK and
    * Drive, which the engine cannot; the engine copy is the demo's (never marks paid without SlipOK).
    * tools/test_admin_attach_slip.js pins the live one. */
-  eq('จำนวน shadow ทั้งหมด', shadows.length, 144);
+  /* 144 → 145 (2026-12-24, ใบประกาศของครอบครัว): myCertificate — src/Birthday.gs adds the artwork from Drive,
+   * which the engine cannot reach; the engine copy returns the same fields with empty assets.
+   * tools/test_birthday_cert.js pins the live one. */
+  eq('จำนวน shadow ทั้งหมด', shadows.length, 145);
   /* 17 → 16 (2026-11-16): checkStaffPassword left the read-only list on purpose — it now counts wrong
    * answers and locks after 5 (Password.gs pwLock*_, Script Properties), which the engine cannot do.
    * tools/test_pw_lock.js pins it. */

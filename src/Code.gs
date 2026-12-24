@@ -156,6 +156,8 @@ var ROUTES = {
   certAssets:       function (p) { return handleCertAssets(p); },     // admin-only: artwork + signature, as data URLs
   saveCertAsset:    function (p) { return handleSaveCertAsset(p); },  // admin-only: replace/clear one of them
   markCertIssued:   function (p) { return handleMarkCertIssued(p); }, // admin-only: audit that a certificate was printed
+  // 🎓 the family's own certificate, drawn on their phone (src/Birthday.gs) — parent/admin, one child, ownership-checked
+  myCertificate:    function (p) { return handleMyCertificate(p); },
   /* ใบเสร็จ / ใบแจ้งหนี้ (2026-11-03). billDocument + docInfo stay with the engine (pure reads); the
    * letterhead is written to SCHOOL_CONFIG and the signature is a Drive file, so those two live here. */
   saveDocInfo:      function (p) { return handleSaveDocInfo(p); },    // admin-only: the receipt letterhead
@@ -690,7 +692,9 @@ function applyIdentity_(action, payload, sess) {
    * is the decision. A teacher's session has no receipt to print, so it gets neither the signature
    * nor a family's bill document. A parent's billDocument is held to their own child by the
    * studentId check below, the same as `payments`. */
-  var FAMILY_DOCS = { docSignature: 1, billDocument: 1 };
+  /* 🎓 myCertificate (2026-12-24) is the same kind of paper: the family's own child's certificate, with the
+   * signature that is printed on it. Same door — and a parent must name the child (checked just below). */
+  var FAMILY_DOCS = { docSignature: 1, billDocument: 1, myCertificate: 1 };
   if (FAMILY_DOCS[action] && sess.role !== 'Admin' && sess.role !== ROLES.OBSERVER && sess.role !== ROLES.PARENT) throw apiError_('NO_PERMISSION', 'เฉพาะผู้ปกครองและแอดมิน');
   /* 🔴 THE FAMILY'S OWN DROP-OFF / PICK-UP BUTTON IS THE FAMILY'S (ผอ. 2026-11-10, found porting it to Cloud Run).
    * parentCheckin resolves the acting parent from payload.parentId, and a staff session keeps whatever
@@ -812,7 +816,7 @@ function applyIdentity_(action, payload, sess) {
     if (PARENT_REFUSED_[action]) throw apiError_('NO_PERMISSION', 'เฉพาะคุณครูหรือแอดมิน');
     // paymentSlips IS on the parent's payment screen — always with the child's id. Without one it lists
     // every family's slips, so for a parent the id is required, and then checked just below.
-    if (action === 'paymentSlips' && !payload.studentId) throw apiError_('BAD_INPUT', 'ระบุนักเรียน');
+    if ((action === 'paymentSlips' || action === 'myCertificate') && !payload.studentId) throw apiError_('BAD_INPUT', 'ระบุนักเรียน');
     if (payload.studentId && !parentOwnsStudent_(sess.uid, payload.studentId)) throw apiError_('NO_ACCESS', 'ไม่มีสิทธิ์เข้าถึงข้อมูลนักเรียนนี้');
   } else {
     payload.staffId = sess.linkedId;                                      // teacher/leader act only as themselves

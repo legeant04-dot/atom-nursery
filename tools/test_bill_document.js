@@ -208,7 +208,7 @@ console.log('\n8) ฝั่ง GAS และหน้าจอ');
   ok_('SlipOK: เก็บธนาคารผู้โอน', /sendBank: String\(d\.sendingBank/.test(day6) && (pay.match(/SendBank: vr\.sendBank/g) || []).length === 2);
   ok_('สลิปรวมหลายบิลก็เก็บชื่อผู้โอนด้วย', /SlipGroup', 'TransDate', 'TransTime', 'StatedDate', 'StatedTime', 'Sender', 'SendBank'/.test(pay));
   ok_('route: saveDocInfo แอดมินเท่านั้น', /markCertIssued: 1, saveDocInfo: 1/.test(code_));
-  ok_('🔴 ลายเซ็นและเอกสาร: ครูขอไม่ได้', /FAMILY_DOCS = \{ docSignature: 1, billDocument: 1 \}/.test(code_) && /function handleDocSignature/.test(cert));
+  ok_('🔴 ลายเซ็นและเอกสาร: ครูขอไม่ได้', /FAMILY_DOCS = \{ docSignature: 1, billDocument: 1(?:, myCertificate: 1)? \}/.test(code_) && /function handleDocSignature/.test(cert));
   ok_('ลายเซ็นขอเฉพาะตอนเป็นใบเสร็จ', /d\.kind==='receipt'\?api\('docSignature'/.test(app));
   ok_('PDF A5 แนวนอน', /landscape: true, a5: true/.test(rc));
   ok_('ไม่มีปุ่มพิมพ์ HTML แบบเก่าเหลืออยู่', !/buildReceiptHTML|P_receipt/.test(app));

@@ -344,8 +344,9 @@ const PORTED = {
   /* nameOnly: the gate's name rule (Code.gs isMutatingAction_ · MUTATING_RE) counts these two as writes, as Apps Script does (an
    * Observer is refused both there too). Neither writes; with no declaration, any write would be refused here. */
   payAdjustHistory: { fn: 'handlePayAdjustHistory', reads: ['PAY_ADJUSTMENTS'], nameOnly: true },
-  markSalaryPaid: { fn: 'handleMarkSalaryPaid', reads: ['PAYROLL', 'ADMIN_INBOX'],
-    writes: { PAYROLL: ['SlipSent', 'PaidDate', 'PaidBy', 'SlipUrl'] }, appends: ['ADMIN_INBOX'] },
+  /* STAFF + line (2026-12-24): the payslip LINE push (topic staff.payslip) reads the person's LineUID */
+  markSalaryPaid: { fn: 'handleMarkSalaryPaid', reads: ['PAYROLL', 'ADMIN_INBOX', 'STAFF'],
+    writes: { PAYROLL: ['SlipSent', 'PaidDate', 'PaidBy', 'SlipUrl'] }, appends: ['ADMIN_INBOX'], line: true },
   recomputeContributions: { fn: 'handleRecomputeContributions', reads: ['STAFF', 'PAYROLL'], writes: { STAFF: ['ContributionAccum'] } },
   payrollDuplicates: { fn: 'handlePayrollDuplicates', reads: ['STAFF', 'PAYROLL'], nameOnly: true },
   /* backupFirst: a mutating route whose every write comes after dailyBackup() — so it declares NO write here, and the

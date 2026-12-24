@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.544'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.545'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -1250,6 +1250,9 @@
       // rather than dropping the admin on the dashboard with nothing to read
       if(rk==='injury'&&sid) return ()=>{ if(window.A_viewInjury) A_viewInjury(sid); else GO('home'); };
       // 📝 an application: the admin opens it; the family is taken home, where its status card is
+      // 🎓 the certificate notice opens the family's own copy; 🎂 a birthday row opens home, where the card is
+      if(rk==='cert'&&sid) return role==='Parent' ? ()=>{ GO('home'); setTimeout(()=>{ if(window.P_certificate) P_certificate(sid); },300); } : ()=>GO('home');
+      if(rk==='bday') return ()=>GO('home');
       if(rk==='app'&&sid) return role==='Admin' ? ()=>A_appOpen(sid) : ()=>{ try{ localStorage.setItem('atom_app_open','1'); }catch(e){} GO('home'); }; }
     const has=re=>re.test(s);
     // 'payslip' must come BEFORE the keyword fallback: "สลิป" in the text matches /สลิป|slip/ below
@@ -4124,6 +4127,62 @@
    * A later visit to the home screen fetches parentHome directly, gets no `core` flag, and stays a
    * single pass — the split only exists on the login path, which is the one somebody is standing at
    * the gate waiting for. */
+  /* ═══ 🎂 THE BIRTHDAY CARD (ผอ. 2026-12-24) ═══════════════════════════════════════════════════════
+   * Drawn from the child's own DOB on the family's own phone, on the day — no message, no switch, no
+   * quota. The 07:00 LINE greeting (src/Birthday.gs, topic parent.birthday) is the part the school
+   * switches; this card is simply what the home screen looks like on a birthday.
+   *
+   * 🔴 BDAY_BODY IS THE SAME TEXT AS BDAY_BODY_ IN src/Birthday.gs, word for word — a family must not
+   * read one wish on LINE and another here. tools/test_birthday_cert.js compares the two. */
+  const BDAY_BODY = {
+    1: 'ขวบปีแรกผ่านไปอย่างอบอุ่น คุณครูทุกคนที่ {school} ขอให้น้องแข็งแรง ยิ้มเก่ง และเติบโตอย่างมีความสุขนะคะ',
+    2: 'ขอให้น้องสนุกกับการเรียนรู้สิ่งใหม่ทุกวัน พูดเก่ง เดินเก่ง และแข็งแรงสมวัย คุณครูรักน้องนะคะ',
+    3: 'ขอให้น้องเป็นเด็กดี มีน้ำใจ ช่างคิดช่างถาม และมีความสุขกับเพื่อน ๆ ทุกวัน จากคุณครูทุกคนที่ {school}',
+    4: 'ขอให้น้องเติบโตอย่างแข็งแรง เก่ง ดี และมีความสุข พร้อมก้าวต่อไปอย่างมั่นใจ จากคุณครูทุกคนที่ {school}'
+  };
+  const BDAY_BODY_EN = {
+    1: 'A warm first year has gone by. Everyone at {school} wishes them good health, lots of smiles and a happy year of growing.',
+    2: 'May every day bring something new to learn and enjoy — more words, more steps, and strong, healthy growing. Your teachers love you!',
+    3: 'May they grow kind, generous and full of questions, and be happy with their friends every day. With love from everyone at {school}.',
+    4: 'May they grow strong, clever, good and happy, and step into what comes next with confidence. With love from everyone at {school}.'
+  };
+  const nongOf = n => { n=String(n||'').trim(); return !n ? 'น้อง' : (/^น้อง/.test(n) ? n : 'น้อง'+n); };
+  /** Is today this child's birthday — and how old today? (29 Feb is greeted on the 28th in a common year.) */
+  const bdayToday = dob => { const d=ymd(dob||''), t=todayStr(); if(!/^\d{4}-\d{2}-\d{2}$/.test(d)) return 0;
+    const y=+t.slice(0,4), leap=(y%4===0&&y%100!==0)||y%400===0;
+    const hit = d.slice(5)===t.slice(5) || (!leap && d.slice(5)==='02-29' && t.slice(5)==='02-28');
+    const age = y - (+d.slice(0,4)); return hit && age>=1 ? age : 0; };
+  const bdayText = (age, k) => { const en=EN(), a=age>=4?4:age;
+    const sch=String(((window.MOCK&&MOCK.config)||{}).SchoolName||'').trim();
+    const body=(en?BDAY_BODY_EN:BDAY_BODY)[a];
+    return en ? body.split('{school}').join(sch&&!/[฀-๿]/.test(sch)?sch:'the school')
+              : body.split('ที่ {school}').join(sch?'ที่ '+sch:'ที่โรงเรียน'); };
+  const bdayKey = k => 'atom_bday_'+k.StudentID+'_'+todayStr().slice(0,4);
+  window.P_bdayHide = (sid, btn) => { try{ localStorage.setItem('atom_bday_'+sid+'_'+todayStr().slice(0,4),'1'); }catch(e){}
+    const c=btn&&btn.closest('.bday-card'); if(c) c.remove(); };
+  function bdayCards(kids){
+    return (kids||[]).map(k=>{ const age=bdayToday(k.DOB); if(!age) return '';
+      try{ if(localStorage.getItem(bdayKey(k))) return ''; }catch(e){}
+      const nick = EN() ? (k.NicknameEN||k.Nickname||k.NameEN||k.Name||'') : nongOf(k.Nickname||k.NameTH||k.Name);
+      return `<div class="card bday-card">
+        <div class="bday-head"><span class="bday-cake" aria-hidden="true">🎂</span>
+          <span class="bday-age">${age} ${EN()?(age===1?'year':'years'):'ขวบ'}</span>
+          <button class="bday-x" onclick="P_bdayHide('${esc(k.StudentID)}',this)" aria-label="${EN()?'Close':'ปิด'}">✕</button></div>
+        <div class="bday-body">
+          <b class="bday-t">${EN()?`Happy birthday, ${esc(nick)}!`:`สุขสันต์วันเกิด ${esc(nick)}`}</b>
+          <div class="bday-sub">${EN()?`${esc(nick)} turns ${age} today`:`วันนี้น้องอายุครบ ${age} ขวบแล้ว`}</div>
+          <p>${esc(bdayText(age,k))}</p></div></div>`; }).join('');
+  }
+  /* 🎓 ...and the certificate, once the school has issued one — for as long as the family can open the app */
+  function certCards(kids){
+    return (kids||[]).filter(k=>/^\d{4}-\d{2}-\d{2}$/.test(ymd(k.CertIssuedDate||''))).map(k=>{
+      const nick = EN() ? (k.NicknameEN||k.Nickname||k.NameEN||'') : nongOf(k.Nickname||k.NameTH||k.Name);
+      return `<div class="card pcert-card" onclick="P_certificate('${esc(k.StudentID)}')">
+        <span class="pcert-ic" aria-hidden="true">🎓</span>
+        <span class="pcert-txt"><b>${EN()?`${esc(nick)}'s certificate`:`ใบประกาศนียบัตรของ${esc(nick)}`}</b>
+          <small class="muted">${EN()?'Issued':'ออกให้เมื่อ'} ${esc(ddmmyyyy(ymd(k.CertIssuedDate)))}</small></span>
+        <button class="btn sm" onclick="event.stopPropagation();P_certificate('${esc(k.StudentID)}')">${EN()?'Open':'เปิดดู'}</button></div>`; }).join('');
+  }
   SCREENS.Parent.home = async (pre) => {
     // the repaint must not pop the same announcement a second time — nor must a 🔄 tap (v384)
     if (!pre && !_REFRESHING) showAnnPopups();
@@ -4328,6 +4387,7 @@
     app.innerHTML = `<div class="spread p-hello"><h2 class="page">${esc(t('p.greeting'))}${esc(greetName)} 👋</h2><div class="row">${refreshBtn()}${profileBtn}${addBtn}</div></div>
       ${kidsHtml}
       <div id="pDue"></div>
+      ${bdayCards(kids)}${certCards(kids)}
       <div id="pApps"></div>
       ${/* Near the pick-up button, and only while the permission is missing. This is the screen the
            family opens every morning, so it is the one place the ask can be made calmly — the
@@ -11987,13 +12047,12 @@
   /* Everything a sheet is made of, for ONE list of children — extracted so the preview and the
    * download are built from the same description. Two copies of this would be two certificates, and
    * the one on screen would be the one nobody printed. */
-  async function certItems(issue){
-    await window.__atomLoadScript('report_card.js',()=>!!(window.AtomReportCard&&window.AtomReportCard.buildPdf));
-    await window.__atomLoadScript('certificate.js',()=>!!window.AtomCertificate);
-    const assets=await api('certAssets').catch(()=>({bg:'',sig:''}));
-    const cfg=CERT_CFG||{}, en=EN();
+  /** ONE description of a sheet, for the admin's batch AND the family's own copy (2026-12-24). Two
+   *  copies of this mapping would be two certificates — and the family's would be the one that drifted. */
+  function certItemOf(s, cfg, assets, issue, en){
+    cfg=cfg||{}; assets=assets||{};
     const head=(en?cfg.CertHeadEN:cfg.CertHeadTH)||cfg.schoolName||'';
-    return CERT_LIST.filter(s=>CERT_SEL.has(s.studentId)).map(s=>({
+    return {
       studentId: s.studentId,
       name: en?(s.nameEN||s.name||''):(s.name||''),
       nick: en?(s.nickEN||s.nick||''):(s.nick||''),
@@ -12006,8 +12065,58 @@
       signerTitle: en?cfg.CertSignerTitleEN:cfg.CertSignerTitleTH,
       signerName: en?(cfg.CertSignerNameEN||cfg.CertSignerNameTH):(cfg.CertSignerNameTH||cfg.CertSignerNameEN),
       bgHasText: String(cfg.CertBgHasText)!=='false',
-      bg: assets.bg||'', sig: assets.sig||'', font: assets.font||'' }));
+      bg: assets.bg||'', sig: assets.sig||'', font: assets.font||'' };
   }
+  async function certItems(issue){
+    await window.__atomLoadScript('report_card.js',()=>!!(window.AtomReportCard&&window.AtomReportCard.buildPdf));
+    await window.__atomLoadScript('certificate.js',()=>!!window.AtomCertificate);
+    const assets=await api('certAssets').catch(()=>({bg:'',sig:''}));
+    const en=EN();
+    return CERT_LIST.filter(s=>CERT_SEL.has(s.studentId)).map(s=>certItemOf(s, CERT_CFG, assets, issue, en));
+  }
+  /* ═══ 🎓 THE FAMILY'S OWN COPY (ผอ. 2026-12-24: "ส่งใบประกาศนียบัตรถึงผู้ปกครอง") ═══════════════════
+   * Drawn HERE, on the family's phone, from the same description the admin printed (certItemOf) — the
+   * server hands over the wording and the artwork (myCertificate), never a finished file, so a sheet with
+   * a named child is still never stored anywhere but on the devices of the people it belongs to.
+   *
+   * THREE WAYS TO KEEP IT, because a phone is three different places: LINE's own browser often will not
+   * download at all, so the picture itself can be long-pressed; the share sheet is the only road into
+   * Photos on most phones; and a PDF is what a family asks a print shop for. */
+  let P_CERT=null;
+  window.P_certificate = async (sid) => {
+    const m = modal(`<h3>🎓 ${EN()?'Certificate':'ใบประกาศนียบัตร'}</h3>
+      <div id="pCertBox" class="pcert-box"><small class="muted">⏳ ${EN()?'Preparing the certificate…':'กำลังเตรียมใบประกาศ…'}</small></div>
+      <div id="pCertAct"></div>`);
+    const box = () => m && m.querySelector('#pCertBox'), act = () => m && m.querySelector('#pCertAct');
+    try{
+      const [d] = await Promise.all([ api('myCertificate',{studentId:sid}),
+        window.__atomLoadScript('report_card.js',()=>!!(window.AtomReportCard&&window.AtomReportCard.buildPdf)),
+        window.__atomLoadScript('certificate.js',()=>!!window.AtomCertificate) ]);
+      if(!d || !d.issued){ if(box()) box().innerHTML=`<small class="muted">${EN()?'The school has not issued a certificate yet.':'ทางโรงเรียนยังไม่ได้ออกใบประกาศ'}</small>`; return; }
+      const en=EN(), item=certItemOf(d.student||{}, d.text, d.assets, d.issueDate, en);
+      const url=(await window.AtomCertificate.render(item)).dataUrl;
+      P_CERT={ item, url, base:(en?'Certificate_':'ใบประกาศนียบัตร_')+window.AtomCertificate.safe(item.nick||item.name||'') };
+      if(box()) box().innerHTML=`<img src="${url}" alt="${EN()?'Certificate':'ใบประกาศนียบัตร'}" class="pcert-img"/>
+        <small class="muted pcert-hint">${EN()?'Tip: press and hold the picture to save it.':'แตะค้างที่รูปเพื่อบันทึกลงเครื่องได้เลย'}</small>`;
+      if(act()) act().innerHTML=`<div class="row" style="gap:var(--sp-2);margin-top:var(--sp-2)">
+          ${navigator.share?`<button class="btn" style="flex:1" onclick="P_certShare(this)">📲 ${EN()?'Save to album / share':'บันทึกลงอัลบั้ม / แชร์'}</button>`:''}
+          <button class="btn ${navigator.share?'outline':''}" style="flex:1" onclick="P_certSave(this,'jpg')">${ic('image')} ${EN()?'Image':'รูปภาพ'}</button>
+          <button class="btn outline" style="flex:1" onclick="P_certSave(this,'pdf')">${ic('download')} PDF</button></div>`;
+    }catch(e){ if(box()) box().innerHTML=`<small style="color:var(--warn)">⚠️ ${esc((e&&e.message)||(EN()?'Could not prepare the certificate.':'เตรียมใบประกาศไม่สำเร็จ'))}</small>`; }
+  };
+  window.P_certSave = async (btn, kind) => { if(!P_CERT) return; const old=btn.innerHTML; btn.disabled=true;
+    btn.innerHTML=`⏳ ${EN()?'Saving…':'กำลังบันทึก…'}`;
+    try{ if(kind==='pdf') await window.AtomCertificate.savePdf([P_CERT.item], P_CERT.base+'.pdf');
+         else await window.AtomCertificate.saveJpeg([P_CERT.item], EN()?'Certificate':'ใบประกาศนียบัตร');
+         toast(EN()?'Saved — look in Downloads':'บันทึกแล้ว — ดูได้ที่โฟลเดอร์ดาวน์โหลด'); }
+    catch(e){ err(e); } finally{ btn.disabled=false; btn.innerHTML=old; } };
+  window.P_certShare = async (btn) => { if(!P_CERT) return;
+    try{ const bin=atob(P_CERT.url.split(',')[1]); const buf=new Uint8Array(bin.length);
+      for(let k=0;k<bin.length;k++) buf[k]=bin.charCodeAt(k);
+      const files=[new File([buf], P_CERT.base+'.jpg', {type:'image/jpeg'})];
+      if(!(navigator.canShare&&navigator.canShare({files}))){ toast(EN()?'This phone cannot share files — use Image instead':'เครื่องนี้แชร์ไฟล์ไม่ได้ — กรุณากดปุ่ม รูปภาพ แทน'); return; }
+      await navigator.share({ files, title: EN()?'Certificate':'ใบประกาศนียบัตร' });
+    }catch(e){ if(!/AbortError/.test(String(e&&e.name))) err(e); } };
   /* ===== THE PROOF, BEFORE THE PRINT =============================================================
    * Asked 2026-10-03. A certificate is the one document this app produces that is handed to a
    * family on paper, signed, and cannot be corrected afterwards — and until now the first time
@@ -15307,6 +15416,8 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     { group:'parent', k:'NotifyParentLeave',        th:'🏠 คุณครูแจ้งลาให้นักเรียน',                en:'🏠 A leave was filed for the child' },
     { group:'parent', k:'NotifyParentOt',           th:'⏰ ค่าล่วงเวลา (รับช้า / ย้อนหลัง)',        en:'⏰ Late-pickup charge', hint:{th:'เป็นเรื่องเงินที่ครอบครัวต้องรู้ — ปิดแล้วจะเห็นในแอปอย่างเดียว',en:'Money owed — off means the app only'} },
     { group:'parent', k:'NotifyParentBill',         th:'🧾 แจ้งออกบิลประจำเดือน',                  en:'🧾 Monthly bill issued' },
+    { group:'parent', k:'NotifyParentBirthday',     th:'🎂 อวยพรวันเกิดน้อง (07:00 ของวันเกิด)',     en:'🎂 Birthday greeting (07:00 on the day)', hint:{th:'ข้อความตามอายุ 1 / 2 / 3 / 4+ ขวบ · การ์ดในหน้าหลักแสดงเองทุกปีไม่ว่าตั้งค่าอย่างไร',en:'Worded for age 1 / 2 / 3 / 4+ · the home-screen card shows on the day regardless'} },
+    { group:'parent', k:'NotifyParentCertificate',  th:'🎓 ใบประกาศนียบัตรพร้อมแล้ว',               en:'🎓 Certificate is ready', hint:{th:'ส่งครั้งแรกที่ออกใบประกาศเท่านั้น — ผู้ปกครองเปิดดู/บันทึกได้ในแอป',en:'Sent the first time it is issued — the family opens and saves it in the app'} },
 
     { group:'staff',  k:'NotifyStaffArrival',       th:'👶 เด็กในชั้นมาถึงโรงเรียน',           en:'👶 A child in the class arrived', hint:{th:'ส่งถึงคุณครูทุกคนที่ดูแลชั้นนั้น — คูณจำนวนครูเข้าไปด้วย',en:'One push per covering teacher'} },
     { group:'staff',  k:'NotifyStaffLeave',         th:'🏠 ผู้ปกครองแจ้ง / แก้ / ยกเลิกใบลา',       en:'🏠 Parent filed / changed / cancelled a leave' },
@@ -15315,6 +15426,10 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     { group:'staff',  k:'NotifyStaffApprovalQueue', th:'📥 มีคำขอรออนุมัติ (ถึงหัวหน้าครู)',        en:'📥 A request is waiting for me (head teacher)' },
     { group:'staff',  k:'NotifyStaffPunch',         th:'🌅 เตือนลงเวลาเข้างาน / เลิกงาน',           en:'🌅 Clock-in / clock-out reminder' },
     { group:'staff',  k:'NotifyStaffOrg',           th:'🔁 ถูกย้ายแผนก / ชั้นเรียน',                en:'🔁 Moved to another class / department' },
+    /* 📄 ผอ. 2026-12-24: "ส่ง LINE ถึงคุณครูเมื่อทำเงินเดือนเสร็จ ให้เข้ามาตรวจสอบสลิป". The bell row has been
+     * written for every paid slip since 2026-08-30 and stays so (appAlways) — the box is drawn ticked and locked,
+     * because a box that can be unticked while the bell keeps ringing is a label that lies. Only 💬 is a choice. */
+    { group:'staff',  k:'NotifyStaffPayslip',       th:'📄 สลิปเงินเดือนออกแล้ว',                    en:'📄 Payslip issued', appAlways:true, hint:{th:'🔔 ในแอปแจ้งเสมอ · ติ๊ก 💬 เพื่อส่ง LINE ด้วย (เดือนละ 1 ข้อความต่อคน)',en:'The 🔔 bell always gets it · tick 💬 to send LINE too (one message per person a month)'} },
 
     { group:'admin',  k:'NotifyAdminApproval',      th:'📲 มีคำขออนุมัติเข้ามา',                    en:'📲 A request needs approval' }
   ];
@@ -15340,7 +15455,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
   const _notifyRow = (chOn, t) => `
       <div style="display:grid;grid-template-columns:1fr 58px 58px;align-items:center;gap:var(--sp-0);padding:var(--sp-1) 0;border-top:1px solid var(--line,#eee)">
         <span style="font-size:var(--fs-1);line-height:1.35">${EN()?t.en:t.th}${t.hint?`<br><span class="muted" style="font-size:var(--fs-1)">${EN()?t.hint.en:t.hint.th}</span>`:''}</span>
-        <span style="text-align:center"><input type="checkbox" data-notify="${esc(t.k)}" data-ch="app"  style="width:20px;height:20px" ${chOn(t.k,'app')?'checked':''}/></span>
+        <span style="text-align:center">${t.appAlways?`<input type="checkbox" checked disabled title="${EN()?'Always on':'แจ้งเสมอ'}" style="width:20px;height:20px"/>`:`<input type="checkbox" data-notify="${esc(t.k)}" data-ch="app"  style="width:20px;height:20px" ${chOn(t.k,'app')?'checked':''}/>`}</span>
         <span style="text-align:center"><input type="checkbox" data-notify="${esc(t.k)}" data-ch="line" style="width:20px;height:20px" ${chOn(t.k,'line')?'checked':''}/></span></div>`;
 
   /** @param cfgOn  yes/no reader, for the two digest switches
@@ -15354,7 +15469,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
       return v==='true' ? true : v.indexOf(ch)>=0; };
     const rows = g => _notifyHead() + NOTIFY_TOPICS_.filter(t=>t.group===g).map(t=>_notifyRow(chOn,t)).join('');
     const anyOn = NOTIFY_TOPICS_.some(t=>chOn(t.k,'app')||chOn(t.k,'line'));
-    const silent = NOTIFY_TOPICS_.filter(t=>!chOn(t.k,'app')&&!chOn(t.k,'line')).length;
+    const silent = NOTIFY_TOPICS_.filter(t=>!t.appAlways&&!chOn(t.k,'app')&&!chOn(t.k,'line')).length;
     return `
       <p class="muted" style="font-size:var(--fs-1)">${EN()?'Each topic chooses its own channels. <b>📱 App</b> is the in-app 🔔 bell and costs nothing. <b>💬 Line OA</b> uses the monthly quota. Tick either, both, or neither.':'แต่ละเรื่องเลือกช่องทางของตัวเองได้ · <b>📱 ในแอป</b> คือกระดิ่ง 🔔 ไม่เสียโควตา · <b>💬 Line OA</b> ใช้โควตารายเดือน · ติ๊กช่องเดียว สองช่อง หรือไม่ติ๊กเลยก็ได้'}</p>
       ${/* 🔴 SAY IT WHEN NOTHING IS BEING SENT. Everything ships with both channels off, so on the

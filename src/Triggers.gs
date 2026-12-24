@@ -34,6 +34,9 @@ function installTriggers() {
    * an ordinary day it writes nothing at all. Weekends included deliberately: a package expires on
    * a Sunday as readily as a Tuesday, and the warning window is a fortnight, not a day. */
   if (typeof slipOkExpiryCheck_ === 'function') ScriptApp.newTrigger('slipOkExpiryCheck_').timeBased().atHour(9).nearMinute(0).everyDays(1).create();
+  /* 🎂 07:00 every day, weekends and holidays INCLUDED — a birthday is on the day it is (src/Birthday.gs).
+   * Sends nothing at all unless the school has ticked parent.birthday in การแจ้งเตือน. */
+  if (typeof birthdayMorning_ === 'function') ScriptApp.newTrigger('birthdayMorning_').timeBased().atHour(7).nearMinute(0).everyDays(1).create();
   // Daily backup (implemented Day 7) — registered here so the schedule exists.
   if (typeof dailyBackup === 'function') {
     ScriptApp.newTrigger('dailyBackup').timeBased().atHour(1).everyDays(1).create();
