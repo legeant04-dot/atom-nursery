@@ -118,7 +118,7 @@ console.log('\n4) nothing overflows its own square');
     /\.cal \.d \.calent\{[^}]*overflow:hidden[^}]*text-overflow:ellipsis/.test(css));
   ok_('...one line each, so a long name cannot wrap into the next day',
     /\.cal \.d \.calent\{[^}]*white-space:nowrap/.test(css));
-  ok_('a crowded day says how many did not fit instead of growing', /\+\$\{ppl\.length-3\}/.test(app));
+  ok_('a crowded day says how many did not fit instead of growing', /\+\$\{ppl\.length-\(bd\?2:3\)\}/.test(app) && /'\+'\+\(ppl\.length-3\)/.test(app));
   ok_('...and shows at most three', /ppl\.slice\(0,3\)/.test(app));
   ok_('the cell still clips whatever gets past that', /\.cal \.d\{[^}]*overflow:hidden/.test(css));
   ok_('the reason is written beside the rule', /ran past the square and printed over its neighbours/.test(css));
@@ -131,7 +131,9 @@ console.log('\n5) three zones in a day, so nothing lands on anything else');
   ok_('the date sits top-left', /\.cal \.d \.caldd\{position:absolute;top:2px;left:4px/.test(css));
   ok_('your clock sits top-right, stacked', /\.cal \.d \.calio\{position:absolute;top:2px;right:4px;display:flex;flex-direction:column/.test(css));
   ok_('who is away sits bottom-right', /\.cal \.d \.callv\{position:absolute;bottom:2px;right:3px/.test(css));
-  ok_('a long holiday name stops at three lines', /-webkit-line-clamp:3/.test(css));
+  // 2026-12-24 (ผอ.): one line and "…" — three wrapped lines were still unreadable in a phone-sized cell
+  ok_('a long holiday name stops at one line with an ellipsis', /\.cal \.d \.calhol\{[^}]*white-space:nowrap[^}]*text-overflow:ellipsis/.test(css)
+    && /\.cal \.d \.calst>\.cl\{[^}]*white-space:nowrap[^}]*text-overflow:ellipsis/.test(css));
   ok_('...with the whole name on hover', /class="calhol" title="\$\{esc\(hol\)\}"/.test(app));
   // the colours ARE the message
   ok_('arrival is green, red when late', /↓\$\{esc\(io\.in\)\}/.test(app) && /io\.late\?'var\(--bad\)':'var\(--ok\)'/.test(app));

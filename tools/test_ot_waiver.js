@@ -222,7 +222,7 @@ console.log('\n6) the screen, and who may open it');
   ok_('...and an older deployment without the route still draws the calendar',
     /window\._OTW=\(await api\('otWaiveDays'\)\.catch\(\(\)=>null\)\) \|\| window\._OTW \|\| \{days:\[\]\}/.test(appCode));
   ok_('...the reason is on the day, not only in the settings screen',
-    /title="\$\{esc\(\(EN\(\)\?'No OT charged':'งดคำนวณ OT'\)/.test(app));
+    /\(EN\(\)\?'No OT charged':'งดคำนวณ OT'\)\+\(otwByDay\[dd\]\.reason/.test(app));
   ok_('...and the legend says what the marker means',
     /🌧️ งดคำนวณ OT/.test(app) && /🌧️ no OT charged/.test(app));
   /* Dates are compared as STRINGS. The ranges are stored 'YYYY-MM-DD', and text comparison has no

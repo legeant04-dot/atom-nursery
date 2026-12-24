@@ -133,7 +133,7 @@ console.log('\n3) the teacher\'s home card had the same defect');
   ok_('it is told what day it is', /function tcaHtml\(d, day\)\{/.test(app));
   ok_('...and is given the answer the screen already fetched', /tcaHtml\(tca,day0\)/.test(app));
   ok_('on a closed day it says so instead of listing the class as absent',
-    /if\(day&&day\.closedForStudents&&!\(\(day\.openStudentIds\|\|\[\]\)\.length\)\) return `<div class="card">[\s\S]{0,400}วันนี้โรงเรียนหยุด/.test(app));
+    /if\(day&&day\.closedForStudents&&!\(\(day\.openStudentIds\|\|\[\]\)\.length\)\) return `<div class="card(?: lift)?">[\s\S]{0,400}วันนี้โรงเรียนหยุด/.test(app));
   ok_('...and offers no check-in-on-behalf button the server would refuse',
     /closedForStudents&&!\(\(day\.openStudentIds\|\|\[\]\)\.length\)\) return[\s\S]{0,500}ไม่มีการรับ-ส่งนักเรียน[\s\S]{0,40}<\/div>`;/.test(app));
   /* 🔴 ...BUT NOT WHEN CHILDREN WERE NAMED FOR TODAY (2026-10-16).

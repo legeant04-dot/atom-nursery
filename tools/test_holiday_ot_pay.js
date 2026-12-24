@@ -150,9 +150,9 @@ console.log('\n5) it shows on the calendar the Admin actually looks at');
   ok_('the ops screen fetches the month\'s holiday OT', /window\._LV_HOT=\(_ot\|\|\[\]\)\.filter\(isLiveHolOT\)/.test(app));
   ok_('...and rejected ones are not drawn', /const isLiveHolOT = o => isHolOT\(o\) && String\(\(o && o\.Status\) \|\| ''\)\.toUpperCase\(\) !== 'REJECTED';/.test(app));
   ok_('the calendar marks the day', /const otByDay=\{\}; \(window\._LV_HOT\|\|\[\]\)\.forEach/.test(app));
-  ok_('...with who was in, by name', /title="\$\{esc\(EN\(\)\?'Holiday OT':'OT วันหยุด'\)\}: \$\{esc\(ot\.join\(', '\)\)\}"/.test(app));
-  ok_('...one name, or a count when there were several', /🎉 \$\{esc\(ot\.length===1\?ot\[0\]:ot\.length\)\}/.test(app));
-  ok_('the legend says what the mark means', /🎉 OT วันหยุด`/.test(app));
+  ok_('...with who was in, by name', /\(EN\(\)\?'Holiday OT':'OT วันหยุด'\)\+': '\+ot\.join\(', '\)/.test(app));
+  ok_('...one name, or a count when there were several', /'🎉 '\+esc\(ot\.length===1\?ot\[0\]:ot\.length\)/.test(app));
+  ok_('the legend says what the mark means', /🎉 OT วันหยุด(?: · 🎂 วันเกิดนักเรียน)?`/.test(app));
   ok_('granting one redraws the calendar underneath, not just the list', /if\(window\._CALRENDER\)\{ const w=document\.getElementById\('calWrap'\); if\(w\) w\.innerHTML=window\._CALRENDER\(\); \}/.test(app));
 }
 

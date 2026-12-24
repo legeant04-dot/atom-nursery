@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.543'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.544'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -313,8 +313,15 @@
    * looks them up notices). .lifted stops a second pass from lifting the card's NEXT row. */
   const liftHeads = (root) => { if(!document.documentElement.classList.contains('glassui')) return;
     (root||document).querySelectorAll('.card.lift:not(.lifted)').forEach(c=>{ c.classList.add('lifted');
-      const h=c.firstElementChild; if(!h||!h.classList.contains('spread')||!c.parentNode) return;
+      const h=c.firstElementChild; if(!h||!(h.classList.contains('spread')||h.tagName==='H3')||!c.parentNode) return;
       h.classList.add('sec-out'); c.parentNode.insertBefore(h,c); }); };
+  /* ...and every screen gets it without remembering to call it: cards arrive after awaits, into boxes
+   * filled later (setHTML), so one observer on #app is the only place that sees them all. Cheap — the
+   * selector matches nothing once a card is lifted. */
+  { let _lq=0; const _lw=()=>{ _lq=0; const a=document.getElementById('app'); if(a) liftHeads(a); };
+    const _lo=new MutationObserver(()=>{ if(!_lq){ _lq=1; requestAnimationFrame(_lw); } });
+    const _la=()=>{ const a=document.getElementById('app'); if(a) _lo.observe(a,{childList:true,subtree:true}); };
+    if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',_la); else _la(); }
   // the same as an inline pill, for list rows
   const nickPill = o => nick(o) ? ` <span class="pill info">${esc(nick(o))}</span>` : '';
   const dn = o => o ? (LANG()==='en' ? (o.nameEN||o.name||'') : (o.name||o.nameEN||'')) : '';
@@ -4002,7 +4009,8 @@
       .concat(hol?[`<div class="list-item"><span>🏖️ <b>${esc(hol)}</b></span></div>`]:[])
       .concat(bc&&!hol?[`<div class="list-item"><span>${BC_ICON} <b>${esc(BC_NAME())}</b></span></div>`]:[])
       .concat(io?[`<div class="list-item"><span>↓ ${EN()?'In':'เข้า'} <b style="color:${io.late?'var(--bad)':'var(--ok)'}">${esc(io.in||'-')}</b>${io.late?` <small style="color:var(--bad)">(${EN()?'late':'สาย'})</small>`:''}</span><span>↑ ${EN()?'Out':'ออก'} <b>${esc(io.out||'-')}</b>${io.ot?` <small style="color:var(--blue)">OT ${esc(String(io.ot))} ${EN()?'h':'ชม.'}</small>`:''}</span></div>`]:[])
-      .concat(ppl.map(n=>`<div class="list-item"><span>🏠 ${esc(n)}</span></div>`));
+      .concat(ppl.map(n=>`<div class="list-item"><span>🏠 ${esc(n)}</span></div>`))
+      .concat(((c.bd&&c.bd[d])||[]).map(b=>`<div class="list-item"><span>🎂 <b>${esc(dnick(b))}</b> <small class="muted">${esc(b.class||'')}</small></span>${b.turning?`<small class="muted">${EN()?'turns '+b.turning:'ครบ '+b.turning+' ขวบ'}</small>`:''}</div>`));
     modal(`<h3>📅 ${esc(fullDate(iso))}</h3>${rows.join('')||`<p class="muted">${EN()?'Nothing recorded for this day':'ไม่มีรายการในวันนี้'}</p>`}
       <button class="btn outline block" style="margin-top:var(--sp-3)" onclick="this.closest('.modal').remove()">${esc(t('c.close')||'ปิด')}</button>`); };
   window.CAL_day = (d)=>{ if(!document.documentElement.classList.contains('glassui')) return;
@@ -4349,7 +4357,7 @@
            child's daily journal, where a parent reads what their child actually ATE rather than what
            was planned. P_menu went with it — see below. -->
       <div class="card" id="insCard"></div>
-      <div class="card p-ann"><h3>📢 ประกาศจากโรงเรียน</h3>${(()=>{
+      <div class="card p-ann lift"><h3>📢 ประกาศจากโรงเรียน</h3>${(()=>{
         // whether an announcement is on show is the SERVER's answer (annPhase_), not a second copy
         // of the rule here — a screen that disagrees with the server about a window is the bug that
         // has already cost us twice with "is the school open today"
@@ -5345,18 +5353,18 @@
     const _months=_mList.length>1?_mList.slice(0,-1).join(', ')+_orW+_mList[_mList.length-1]:(_mList[0]||'');
     const preLine=_months?(EN()?`Choose a ${_months}-month package`:`เลือก Package ${_months} เดือน`):(EN()?'Choose a package':'เลือก Package');
     const preBtn=`<button class="btn sm deal" onclick="P_prepay('${sid}')">${EN()?'See discounts':'ดูส่วนลด'}${_maxD?`<span class="deal-tag">-${_maxD}%</span>`:''}</button>`;
-    const preHtml=(!preOn && !preShow.length) ? '' : `<div class="card pay-sec"><div class="spread"><h3>💰 ${esc(t('prepay.title'))}</h3>${preOn?preBtn:''}</div>
+    const preHtml=(!preOn && !preShow.length) ? '' : `<div class="card pay-sec lift"><div class="spread"><h3>💰 ${esc(t('prepay.title'))}</h3>${preOn?preBtn:''}</div>
       ${preOn?`<p class="muted" style="font-size:var(--fs-1)">${esc(preLine)}</p>`:''}
       ${preShow.length?preShow.map(p=>{ const paid=p.Status==='PAID',partial=p.Status==='PARTIAL'; const sl=slipsOf('prepay',p.PrepayID); const pend=sl.some(s=>s.Status==='SUBMITTED');
         return `<div style="border-bottom:1px solid var(--surface-3);padding:var(--sp-1) 0"><div class="list-item"><span>${esc(t('prepay.months').replace('{n}',p.Months))} <span class="pill ok">-${p.Discount}%</span> <small class="muted">${esc(p.Covered[0])}→${esc(p.Covered[p.Covered.length-1])}</small></span>
         <span><b>${baht(p.Amount)}</b> ${paid?`<span class="pill ok">${esc(t('prepay.paidAhead'))}</span>`:partial?`<span class="pill wait">${EN()?'partial':'บางส่วน'}</span>`:pend?verifyPill:''} ${paid?'':`<button class="btn sm" onclick="P_pay('prepay','${p.PrepayID}',${p.Amount})">${pend||partial?'📎':'💳'} ${esc(t('lbl.pay'))}</button>`}</span></div>${slipHistoryHTML(sl)}</div>`; }).join(''):''}</div>`;
     const otOpen=ot.filter(o=>o.Status!=='PAID'&&o.Status!=='PENDING_VERIFY'&&o.Status!=='PARTIAL');
-    const otHtml = ot.length?`<div class="card pay-sec"><h3>⏰ ${esc(t('ot.daily'))}</h3>
+    const otHtml = ot.length?`<div class="card pay-sec lift"><h3>⏰ ${esc(t('ot.daily'))}</h3>
       ${ot.map(o=>{ const paid=o.Status==='PAID',partial=o.Status==='PARTIAL'; const sl=slipsOf('ot',o.OTID); const pend=sl.some(s=>s.Status==='SUBMITTED'); return `<div style="border-bottom:1px solid var(--surface-3);padding:var(--sp-1) 0"><div class="list-item"><span>${esc(ddmmyyyy(o.Date))} · ${esc(o.PickupTime)} <small class="muted">(${EN()?'late':'สาย'} ${o.LateMinutes}${esc(t('lbl.min'))} · ${o.Hours}${EN()?'h':'ชม.'})</small></span>
         <span><b>${baht(o.Amount)}</b> ${paid?`<span class="pill ok">${esc(t('s.paid'))}</span>`:partial?`<span class="pill wait">${EN()?'partial':'บางส่วน'}</span>`:pend?verifyPill:''} ${paid?'':`<button class="btn sm" onclick="P_pay('ot','${o.OTID}',${o.Amount})">${pend||partial?'📎':'💳'} ${esc(t('lbl.pay'))}</button>`}</span></div>${slipHistoryHTML(sl)}</div>`; }).join('')}
       ${otOpen.length?`<div class="spread" style="margin-top:var(--sp-2)"><b>${esc(t('ot.unpaidTotal'))}</b><b style="color:var(--bad)">${baht(otOpen.reduce((a,o)=>a+o.Amount,0))}</b></div><small class="muted">${esc(t('ot.rollNote'))}</small>`:''}</div>`:'';
     // extra charges — each is its own payable item (ค่ากิจกรรม/ค่าพิเศษ ฯลฯ) paid separately from tuition
-    const chHtml = (charges&&charges.length)?`<div class="card pay-sec"><h3>${ic('plus')} ${EN()?'Extra charges':'ค่าใช้จ่ายเพิ่มเติม'}</h3>
+    const chHtml = (charges&&charges.length)?`<div class="card pay-sec lift"><h3>${ic('plus')} ${EN()?'Extra charges':'ค่าใช้จ่ายเพิ่มเติม'}</h3>
       ${charges.map(c=>{ const paid=c.Status==='PAID',partial=c.Status==='PARTIAL'; const sl=slipsOf('charge',c.ChargeID); const pend=sl.some(s=>s.Status==='SUBMITTED'); return `<div style="border-bottom:1px solid var(--surface-3);padding:var(--sp-1) 0"><div class="list-item"><span>${esc(c.Label)} <small class="muted">${esc(monthNameYear(c.Month))}</small></span>
         <span><b>${baht(c.Amount)}</b> ${paid?`<span class="pill ok">${esc(t('s.paid'))}</span>`:partial?`<span class="pill wait">${EN()?'partial':'บางส่วน'}</span>`:pend?verifyPill:''} ${paid?'':`<button class="btn sm" onclick="P_pay('charge','${c.ChargeID}',${c.Outstanding!=null?c.Outstanding:c.Amount})">${pend||partial?'📎':'💳'} ${esc(t('lbl.pay'))}</button>`}</span></div>${slipHistoryHTML(sl)}</div>`; }).join('')}</div>`:'';
     const kidHead = window._PAY_KIDS.length>1 ? `<div class="card" style="background:var(--surface-2);padding:var(--sp-2)"><b>👶 ${esc(dispNick(kid))}</b> <small class="muted">${esc(nm(kid))} · ${esc(kid.Class||'')}</small></div>` : '';
@@ -5682,7 +5690,7 @@
         <span style="display:flex;align-items:center;gap:var(--sp-2)"><input type="checkbox" class="pickCb" data-g="${gi}" data-kind="${esc(r.kind)}" data-id="${esc(r.id)}" data-out="${r.out}" data-sid="${esc(g.kid.StudentID)}" checked onchange="P_pickRecalc()" style="width:auto"/>
           <b>${esc(r.label)}</b> <b style="margin-left:auto;color:var(--blue)">${baht(r.out)}</b></span>
         ${r.note?`<small class="muted" style="margin-left:var(--sp-5)">${esc(r.note)}</small>`:''}</label>`).join('')}</div>`).join('');
-    setHTML('#payPick', `<div class="card pay-pick" style="background:var(--blue-bg);border-color:var(--blue-line)">
+    setHTML('#payPick', `<div class="card pay-pick lift" style="background:var(--blue-bg);border-color:var(--blue-line)">
       <div class="spread"><b>💳 ${EN()?'Choose what to pay':'เลือกรายการที่จะชำระ'}</b>
         <label style="display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-1)" class="muted">${EN()?'select all':'เลือกทั้งหมด'}
           <input type="checkbox" id="pickAll" checked onchange="P_pickAll(this.checked)" style="width:auto"/></label></div>
@@ -6051,7 +6059,7 @@
      * to say on a closed day that is closed to everybody, and the wrong thing to say on the day a
      * teacher came in on OT วันหยุด with three children. When anybody is expected the card falls
      * through and shows the roster as usual. */
-    if(day&&day.closedForStudents&&!((day.openStudentIds||[]).length)) return `<div class="card"><div class="spread"><h3>👶 ${EN()?'Class attendance today':'การมาเรียนวันนี้'}</h3><span class="pill" style="background:var(--surface-3);color:var(--ink-3)">🏖️ ${EN()?'Holiday':'วันหยุด'}</span></div>
+    if(day&&day.closedForStudents&&!((day.openStudentIds||[]).length)) return `<div class="card lift"><div class="spread"><h3>👶 ${EN()?'Class attendance today':'การมาเรียนวันนี้'}</h3><span class="pill" style="background:var(--surface-3);color:var(--ink-3)">🏖️ ${EN()?'Holiday':'วันหยุด'}</span></div>
       <div style="text-align:center;color:var(--ink-3);padding:var(--sp-3) 0"><b>${EN()?'School closed today':'วันนี้โรงเรียนหยุด'}${day.reason?` (${esc(EN()?(day.reasonEN||day.reason):day.reason)})`:''}</b><br><small>${EN()?'no drop-off or pick-up':'ไม่มีการรับ-ส่งนักเรียน'}</small></div></div>`;
     const cards=d.classes.map(c=>{ const present=c.in+c.out; const pct=c.total?Math.round(present/c.total*100):100;
       const inNow=(c.students||[]).filter(s=>s.status==='IN');    // present, not yet picked up
@@ -6066,7 +6074,7 @@
         ${ab.length?`<div style="margin-top:var(--sp-1)"><span class="pill bad">⛔ ${EN()?'absent':'ขาด'} (${ab.length})</span> <small class="muted">${EN()?'tap to check in':'แตะเพื่อเช็คอินแทน'}</small><br>${ab.map(s=>`<button class="btn sm outline" style="margin:var(--sp-1) var(--sp-1) 0 0" onclick="T_studentCheckin('${s.studentId}','${esc(dnick(s))}','IN')">📍 ${esc(dnick(s))}</button>`).join('')}</div>`:''}
         ${!lv.length&&!ab.length&&c.total?`<small style="color:var(--ok)">✓ ${EN()?'All present':'มาครบทุกคน'}</small>`:''}</div>`; }).join('');
     const ts=d.classes.reduce((a,c)=>{a.p+=c.in+c.out;a.t+=c.total;return a;},{p:0,t:0}); const tp=ts.t?Math.round(ts.p/ts.t*100):100;
-    return `<div class="card tca"><div class="spread"><h3>👶 ${EN()?'Class attendance today':'การมาเรียนวันนี้'}</h3><b class="tca-pct" style="color:${pctColor(tp)}">${tp}% <small class="muted" style="font-weight:400">(${ts.p}/${ts.t})</small></b></div>
+    return `<div class="card tca lift"><div class="spread"><h3>👶 ${EN()?'Class attendance today':'การมาเรียนวันนี้'}</h3><b class="tca-pct" style="color:${pctColor(tp)}">${tp}% <small class="muted" style="font-weight:400">(${ts.p}/${ts.t})</small></b></div>
       <div class="nu-only tca-ring"><div class="ring" style="--p:${tp};--c:${tp<=20?"var(--bad)":"var(--ok)"}"><b>${tp}%</b></div><div><b>${EN()?`${ts.p} of ${ts.t} here`:`มาแล้ว ${ts.p} จาก ${ts.t} คน`}</b><small class="muted">${d.seeAll?(EN()?'All classes (head teacher)':'ทุกชั้นเรียน (หัวหน้าครู)'):(EN()?'Your class(es) only':'เฉพาะชั้นที่ดูแล')}</small></div></div>
       <p class="muted tca-scope" style="font-size:var(--fs-1)">${d.seeAll?(EN()?'All classes (head teacher)':'ทุกชั้นเรียน (หัวหน้าครู)'):(EN()?'Your class(es) only':'เฉพาะชั้นที่ดูแล')}</p>
       ${cards}</div>`; }
@@ -6287,7 +6295,7 @@
              are still the admin's, and the server enforces that, not this button. */''}
         ${canFood?`<button class="btn sm outline" onclick="A_foodMenu()">🍚 ${EN()?'Monthly food menu':'เมนูอาหารรายเดือน'}</button>
         <button class="btn sm outline" onclick="A_foodItems()">${ic('image')} ${EN()?'Food photos':'รูปอาหาร'}</button>`:''}</div></div>
-      <div class="card"><div class="spread"><h3>👶 ${esc(cl.class.ClassName)}</h3><span class="muted">${cl.students.length} ${EN()?'children':'คน'}</span></div>${classSwitcher(cl)}
+      <div class="card lift"><div class="spread"><h3>👶 ${esc(cl.class.ClassName)}</h3><span class="muted">${cl.students.length} ${EN()?'children':'คน'}</span></div>${classSwitcher(cl)}
         ${cl.students.map(s=>{
           // same rule as the class screen and as the server: no journal until the child has arrived
           const done=jdone[s.StudentID], canJ = s.inToday || !!done;
@@ -6442,7 +6450,7 @@
     const total=secs.reduce((a,s)=>a+((s[2]||[]).length),0);
     if(!total) return `<div class="card" style="background:var(--ok-bg);border-color:var(--ok-line)">
       <b style="color:var(--ok)">✅ ${EN()?'Nothing waiting for your approval':'ไม่มีรายการรออนุมัติ'}</b></div>`;
-    return `<div class="card ldr-q" style="border-color:var(--brand-line)">
+    return `<div class="card ldr-q lift" style="border-color:var(--brand-line)">
       <div class="spread"><h3 style="margin:0">⭐ ${EN()?'Waiting for you':'รออนุมัติจากคุณ'}</h3>
         <span class="pill bad">${total}</span></div>
       ${secs.map(s=>{ const rows=s[2]||[]; if(!rows.length) return '';
@@ -8222,9 +8230,9 @@
     /* `own` marks a figure the admin set for THIS teacher rather than the school's default —
      * "8 วัน" means a different thing to somebody who knows the school gives 6, and a teacher whose
      * entitlement was raised for length of service should be able to see that it was. */
-    return `<div class="card"><h3>สิทธิคงเหลือ</h3><div class="quota">${(d.quota||[]).map(q=>`<div class="q"><div class="n"${Number(q.remain)<0?' style="color:var(--bad)"':(Number(q.remain)===0?' style="color:var(--warn)"':'')}>${esc(halfNum(q.remain))}</div><div class="l">${esc(tLeaveType(q.type))} ${esc(halfNum(q.used))}/${esc(halfNum(q.quota))}${q.own?` <span title="${EN()?'set for you':'สิทธิเฉพาะของคุณ'}">★</span>`:''}</div></div>`).join('')}</div>
+    return `<div class="card lift"><h3>สิทธิคงเหลือ</h3><div class="quota">${(d.quota||[]).map(q=>`<div class="q"><div class="n"${Number(q.remain)<0?' style="color:var(--bad)"':(Number(q.remain)===0?' style="color:var(--warn)"':'')}>${esc(halfNum(q.remain))}</div><div class="l">${esc(tLeaveType(q.type))} ${esc(halfNum(q.used))}/${esc(halfNum(q.quota))}${q.own?` <span title="${EN()?'set for you':'สิทธิเฉพาะของคุณ'}">★</span>`:''}</div></div>`).join('')}</div>
       ${(d.quota||[]).some(q=>q.own)?`<small class="muted" style="font-size:var(--fs-1)">★ ${EN()?'set for you by the school (not the standard entitlement)':'สิทธิที่โรงเรียนกำหนดให้คุณเป็นการเฉพาะ (ไม่ใช่ค่ามาตรฐาน)'}</small>`:''}</div>
-      <div class="card"><h3>ยื่นใบลา</h3>
+      <div class="card lift"><h3>ยื่นใบลา</h3>
         <!-- The VALUE must be Thai and must never be translatable. These options used to carry the
              Thai text with no value attribute: in English mode i18n_tr.js rewrote that text to
              "Sick Leave", and with no value attribute the translated label is what got SAVED —
@@ -8366,6 +8374,26 @@
   const firstName = s => (nm(s)||'').split(' ')[0];
   // opts: { shortName(staffId), holidays:[{Date,NameTH,NameEN}], leaves:[approved] } — never reads MOCK.staff
   // Teacher calendar: check-in/out times + holidays + meeting days + leaves of ALL staff. Navigable (all months).
+  /* CALENDAR CELL NOTES, STACKED (ผอ. 2026-12-24).
+   * Every note in a cell used to be its own `.io`, each pinned to the SAME bottom-left corner — so a
+   * holiday and a birthday on one day were drawn on top of each other, and a long holiday name wrapped
+   * over the cells beside it. Now one column, one line per note, and a line too long for the cell ends
+   * in "…" (the whole text stays in the title, and on the holidays screen). */
+  const calNote = (cls, txt, title) => `<span class="cl ${cls}"${title?` title="${esc(title)}"`:''}>${txt}</span>`;
+  const calStack = notes => { const n=notes.filter(Boolean); return n.length?`<span class="calst">${n.join('')}</span>`:''; };
+  /* CHILDREN'S BIRTHDAYS FOR WHATEVER MONTH A CALENDAR IS SHOWING — the student calendar and both teacher
+   * calendars ask the same studentAlerts (a teacher gets her own classes, the admin all). Cached per
+   * month; the first look at a month fetches it and redraws the calendar when it lands. */
+  const BDAY_M = {};
+  const calBdays = (y,mo) => { const m=`${y}-${String(mo+1).padStart(2,'0')}`;
+    const al=window._SALERTS; if(!Array.isArray(BDAY_M[m]) && al && al.month===m && al.birthdays) BDAY_M[m]=al.birthdays;
+    if(BDAY_M[m]===undefined && USER && USER.staffId){ BDAY_M[m]='loading';
+      api('studentAlerts',{staffId:USER.staffId,role:USER.role,month:m},{quiet:true})
+        .then(r=>{ BDAY_M[m]=(r&&r.birthdays)||[]; const b=calBase();
+          if(`${b.getFullYear()}-${String(b.getMonth()+1).padStart(2,'0')}`===m && window._CALRENDER){ const w=document.getElementById('calWrap'); if(w) w.innerHTML=window._CALRENDER(); } })
+        .catch(()=>{ BDAY_M[m]=[]; }); }
+    const by={}; (Array.isArray(BDAY_M[m])?BDAY_M[m]:[]).forEach(b=>{ (by[b.day]=by[b.day]||[]).push(b); }); return by; };
+  const bdayNote = bd => bd&&bd.length ? calNote('cl-bd', `🎂 ${bd.length===1?esc(dnick(bd[0])):bd.length+(EN()?'':' คน')}`, bd.map(b=>dnick(b)).join(', ')) : '';
   function staffSchedCalendar(history, opts){ opts=opts||{};
     const shortName=opts.shortName||(id=>id);
     const render=()=>{ const b=calBase(),y=b.getFullYear(),mo=b.getMonth(); const now=new Date(); const isCur=CAL_OFF===0;
@@ -8409,13 +8437,14 @@
           (byDay[dt.getDate()]=byDay[dt.getDate()]||[]).push(shortName(l.StaffID)+' ('+tLeaveType(l.Type)+')'); } } });
       let cells=['อา','จ','อ','พ','พฤ','ศ','ส'].map(w=>`<div style="text-align:center;font-size:var(--fs-1);color:var(--ink-3)">${EN()?({'อา':'Su','จ':'Mo','อ':'Tu','พ':'We','พฤ':'Th','ศ':'Fr','ส':'Sa'}[w]):w}</div>`).join('');
       for(let i=0;i<first;i++) cells+='<div class="d dim"></div>';
-      for(let dd=1;dd<=days;dd++){ const ppl=byDay[dd]; const hol=holByDay[dd]; const bc=bcByDay[dd]; const today=(isCur&&dd===now.getDate())?'today':'';
+      const bdays=calBdays(y,mo);   // children's birthdays — on the calendar only (ผอ. 2026-12-24)
+      for(let dd=1;dd<=days;dd++){ const ppl=byDay[dd]; const hol=holByDay[dd]; const bc=bcByDay[dd]; const bd=bdays[dd]; const today=(isCur&&dd===now.getDate())?'today':'';
         const holStyle=calOffBg(y,mo,dd,hol,bc);   // holiday red · Big-Cleaning cyan · weekend light-red
         const io=ioByDay[dd];
         const ioHtml = io ? `<span class="calio">${
             io.in?`<b style="color:${io.late?'var(--bad)':'var(--ok)'}">↓${esc(io.in)}</b>`:''}${
             io.out?`<b style="color:${io.ot?'var(--blue)':'var(--ok)'}">↑${esc(io.out)}${io.ot?' ('+esc(String(io.ot))+')':''}</b>`:''}</span>` : '';
-        cells+=`<div class="d ${ppl?'ev':''} ${today}" style="min-height:64px;${holStyle}"${(ppl||hol||bc||io)?` onclick="TCAL_day(${dd})"`:''}><span class="caldd">${dd}</span>${ioHtml}`
+        cells+=`<div class="d ${ppl?'ev':''} ${today}" style="min-height:64px;${holStyle}"${(ppl||hol||bc||io||bd)?` onclick="TCAL_day(${dd})"`:''}><span class="caldd">${dd}</span>${ioHtml}`
           /* A HOLIDAY NAME CAN BE LONGER THAN THE MONTH IT SITS IN. "วันเฉลิมพระชนมพรรษาสมเด็จ
            * พระนางเจ้าสิริกิติ์ฯ และวันแม่แห่งชาติ" filled its cell and ran over the ones beside it.
            * Three lines, then an ellipsis; the whole name is on hover and on the holidays screen. */
@@ -8424,16 +8453,17 @@
           /* One line per name, each clipped to its own cell. They used to be joined with "\n" into a
            * single span, so a busy day's text simply ran past the square and over the days beside
            * it. `.calent` clips instead; a cell with more than three shows "+n" rather than growing. */
-          +(ppl?`<span class="callv" title="${esc(ppl.join(', '))}">${
-              ppl.slice(0,3).map(nm2=>`<span class="calent lv">🏠 <span class="dl">${esc(nm2)}</span></span>`).join('')
-            }${ppl.length>3?`<span class="calent more">+${ppl.length-3}</span>`:''}</span>`:'')+`</div>`; }
+          +((ppl||bd)?`<span class="callv" title="${esc([].concat(bd?bd.map(b=>'🎂 '+dnick(b)):[],ppl||[]).join(', '))}">${
+              bd?`<span class="calent cl-bd">🎂 <span class="dl">${bd.length===1?esc(dnick(bd[0])):bd.length+(EN()?'':' คน')}</span></span>`:''}${
+              (ppl||[]).slice(0,bd?2:3).map(nm2=>`<span class="calent lv">🏠 <span class="dl">${esc(nm2)}</span></span>`).join('')
+            }${ppl&&ppl.length>(bd?2:3)?`<span class="calent more">+${ppl.length-(bd?2:3)}</span>`:''}</span>`:'')+`</div>`; }
       // the legend describes the calendar the reader is actually looking at, which is not the same one
       const _leg = seeAll
         ? (EN()?`🏠 who is on leave, and what kind · 🏖️ holiday · ${BC_ICON} meeting · clock-in times are on the daily summary above`
                :`🏠 ใครลาวันไหน และลาประเภทอะไร · 🏖️ วันหยุด · ${BC_ICON} ประชุม · เวลาเข้า-ออกดูได้ที่สรุปรายวันด้านบน`)
         : (EN()?`↓in (red = late) ↑out (blue = OT, hours in brackets) — yours · 🏠 who is on leave · 🏖️ holiday · ${BC_ICON} meeting`
                :`↓เข้า (แดง = สาย) ↑ออก (น้ำเงิน = มี OT · วงเล็บ = ชั่วโมง) — ของคุณ · 🏠 ใครลา · 🏖️ วันหยุด · ${BC_ICON} ประชุม`);
-      window._TCALDAY={y,mo,hol:holByDay,bc:bcByDay,ppl:byDay,io:ioByDay};   // for TCAL_day (new look only)
+      window._TCALDAY={y,mo,hol:holByDay,bc:bcByDay,ppl:byDay,io:ioByDay,bd:bdays};   // for TCAL_day (new look only)
       return `${calNavHeader(y,mo)}<div class="cal">${cells}</div><small class="nu-only muted" style="margin-top:var(--sp-1)">${EN()?'Tap a marked day for details':'แตะวันที่มีเครื่องหมายเพื่อดูรายละเอียด'}</small><small class="muted">${_leg}</small>`; };
     window._CALRENDER=render;
     return `<div class="card"><div id="calWrap">${render()}</div></div>`; }
@@ -8451,7 +8481,7 @@
     const dir={}; (d.staff||[]).forEach(s=>{ dir[s.StaffID]=s; });
     const fullName=id=>{ const s=dir[id]; if(!s) return id; const n=nm(s)||id, k=nick(s); return k?`${n} (${k})`:n; };
     const shortName=id=>{ const s=dir[id]; if(!s) return String(id); return nick(s)||firstName(s)||nm(s)||String(id); };
-    const ratioHtml = staffing.length?`<div class="card"><h3>👥 ${esc(t('lbl.staffingByNursery'))} (${esc(todayStr())})</h3>
+    const ratioHtml = staffing.length?`<div class="card lift"><h3>👥 ${esc(t('lbl.staffingByNursery'))} (${esc(todayStr())})</h3>
       <div class="row">${staffing.map(x=>`<span class="pill ${x.present>=x.total?'ok':x.present>0?'wait':'bad'}" style="font-size:var(--fs-1)">${esc(x.dept)} ${x.present}/${x.total}</span>`).join('')}</div></div>`:'';
     app.innerHTML=`<h2 class="page">${esc(t('title.schedule'))}</h2>
       ${ratioHtml}
@@ -8459,7 +8489,7 @@
       ${/* 📋 สรุปรายวัน — the whole staff's day. A PLAIN TEACHER DOES NOT SEE IT AT ALL (the school's
            decision, 2026-08-24): other people's working time is between them, the head teacher and
            the admin. The server already refuses to send it (schedule/canSeeAll); this is the card. */''}
-      ${d.canSeeAll?`<div class="card"><h3>${ic('clipboard')} ${esc(t('lbl.dailySummary'))} (${esc(todayStr())})</h3>${d.attendance.map(a=>{const cls=a.Status==='IN'?'dot-in':a.Status==='OUT'?'dot-out':a.Status==='LEAVE'?'dot-leave':'dot-absent';
+      ${d.canSeeAll?`<div class="card lift"><h3>${ic('clipboard')} ${esc(t('lbl.dailySummary'))} (${esc(todayStr())})</h3>${d.attendance.map(a=>{const cls=a.Status==='IN'?'dot-in':a.Status==='OUT'?'dot-out':a.Status==='LEAVE'?'dot-leave':'dot-absent';
         /* IT PRINTED THE STATUS AND THE CHECK-IN TIME: "OUT 06:47" — the word said they had gone
          * home and the time was the moment they arrived. Same shape as the Admin dashboard now:
          * 06:47–19:08, and "–" with nothing after it means still at work. */
@@ -9510,15 +9540,19 @@
       // nobody opens. Names, so the admin can see at a glance who was in.
       const otByDay={}; (window._LV_HOT||[]).forEach(o=>{ const d=new Date(o.Date);
         if(d.getFullYear()===y&&d.getMonth()===mo){ (otByDay[d.getDate()]=otByDay[d.getDate()]||[]).push(dnick(o)); } });
+      const bdays=calBdays(y,mo);   // children's birthdays — on the calendar only (ผอ. 2026-12-24)
       for(let dd=1;dd<=days;dd++){ const ppl=byDay[dd]; const today=(isCur&&dd===now.getDate())?'today':''; const clash=ppl&&ppl.length>=2;
         const bg=clash?'background:var(--bad-bg);border-color:var(--bad-line);':calOffBg(y,mo,dd,holByDay[dd],bcByDay[dd]);
         const ot=otByDay[dd];
-        cells+=`<div class="d ${ppl||ot?'ev':''} ${today}" style="min-height:52px;${bg}">${dd}${holByDay[dd]?`<span class="io" style="text-align:left;color:var(--bad);font-weight:600">🏖️ ${esc(holByDay[dd])}</span>`:''}${bcByDay[dd]&&!holByDay[dd]?`<span class="io" style="text-align:left;color:var(--teal);font-weight:600">${BC_ICON}</span>`:''}${ot?`<span class="io" style="text-align:left;color:var(--warn);font-weight:700" title="${esc(EN()?'Holiday OT':'OT วันหยุด')}: ${esc(ot.join(', '))}">🎉 ${esc(ot.length===1?ot[0]:ot.length)}</span>`:''}${ppl?`<span class="io" style="text-align:left;color:${clash?'var(--bad)':'var(--ok)'};font-weight:600" title="${esc(ppl.join(', '))}">${
-            // same rule as the staff calendar: one clipped line per name, and a count for the rest,
-            // rather than a "\n"-joined span that runs over the days beside it
-            ppl.slice(0,3).map(nm2=>`<span class="calent">${esc(nm2)}</span>`).join('')
-          }${ppl.length>3?`<span class="calent more">+${ppl.length-3}</span>`:''}</span>`:''}</div>`; }
-      return `${calNavHeader(y,mo)}<div class="cal">${cells}</div><small class="muted">${EN()?`Red = 2+ staff on leave · weekend/holiday · ${BC_ICON} meeting · 🎉 holiday OT`:`สีแดง = ลาซ้ำ ≥2 คน · เสาร์-อาทิตย์/วันหยุด · ${BC_ICON} ประชุม · 🎉 OT วันหยุด`}</small>`; };
+        cells+=`<div class="d ${ppl||ot?'ev':''} ${today}" style="min-height:52px;${bg}">${dd}${calStack([
+          holByDay[dd]?calNote('cl-hol','🏖️ '+esc(holByDay[dd]),holByDay[dd]):'',
+          bcByDay[dd]&&!holByDay[dd]?calNote('cl-bc',BC_ICON):'',
+          ot?calNote('cl-ot','🎉 '+esc(ot.length===1?ot[0]:ot.length),(EN()?'Holiday OT':'OT วันหยุด')+': '+ot.join(', ')):'',
+          // one clipped line per name, and a count for the rest
+          ...(ppl?ppl.slice(0,3).map(nm2=>calNote(clash?'cl-hol':'cl-ok',esc(nm2),ppl.join(', '))):[]),
+          ppl&&ppl.length>3?calNote('cl-sub','+'+(ppl.length-3)):'',
+          bdayNote(bdays[dd])])}</div>`; }
+      return `${calNavHeader(y,mo)}<div class="cal">${cells}</div><small class="muted">${EN()?`Red = 2+ staff on leave · weekend/holiday · ${BC_ICON} meeting · 🎉 holiday OT · 🎂 birthday`:`สีแดง = ลาซ้ำ ≥2 คน · เสาร์-อาทิตย์/วันหยุด · ${BC_ICON} ประชุม · 🎉 OT วันหยุด · 🎂 วันเกิดนักเรียน`}</small>`; };
     window._CALRENDER=render;
     return `<div class="card"><div id="calWrap">${render()}</div></div>`; }
 
@@ -10025,9 +10059,7 @@
     const holByDay={}; (window._LV_HOL||[]).forEach(h=>{ const d=new Date(h.Date); if(d.getFullYear()===y&&d.getMonth()===mo) holByDay[d.getDate()]=holLabel(h); });
     const bcByDay={}; (window._LV_BC||[]).forEach(s=>{ const d=new Date(s); if(d.getFullYear()===y&&d.getMonth()===mo) bcByDay[d.getDate()]=1; });
     // birthdays belong to a month, not a year — only mark them on the month they were fetched for
-    const bdayByDay={}; const _al=window._SALERTS;
-    if(_al && _al.month===`${y}-${String(mo+1).padStart(2,'0')}`)
-      (_al.birthdays||[]).forEach(b=>{ (bdayByDay[b.day]=bdayByDay[b.day]||[]).push(b); });
+    const bdayByDay=calBdays(y,mo);
     let cells=['อา','จ','อ','พ','พฤ','ศ','ส'].map(w=>`<div style="text-align:center;font-size:var(--fs-1);color:var(--ink-3)">${EN()?({'อา':'Su','จ':'Mo','อ':'Tu','พ':'We','พฤ':'Th','ศ':'Fr','ส':'Sa'}[w]):w}</div>`).join('');
     for(let i=0;i<first;i++)cells+='<div class="d dim"></div>';
     /* งดคำนวณ OT on this month's days. Matched by string rather than by Date arithmetic — the ranges
@@ -10039,8 +10071,12 @@
       const nCls=items?new Set(items.map(x=>x.class||'-')).size:0; const ds=`${y}-${String(mo+1).padStart(2,'0')}-${String(dd).padStart(2,'0')}`;
       const bg = n?'cursor:pointer;background:var(--warn-bg);border-color:var(--warn-line);':calOffBg(y,mo,dd,holByDay[dd],bcByDay[dd]);
       const bd = (bdayByDay[dd]||[]);
-      cells+=`<div class="d ${n?'ev':''} ${today}" style="min-height:52px;${bg}" ${n?`onclick="A_slvDay('${ds}')"`:''}>${dd}${holByDay[dd]?`<span class="io" style="text-align:left;color:var(--bad);font-weight:600">🏖️ ${esc(holByDay[dd])}</span>`:''}${bcByDay[dd]&&!holByDay[dd]?`<span class="io" style="text-align:left;color:var(--teal);font-weight:600">${BC_ICON}</span>`:''}${bd.length?`<span class="io" style="text-align:left;color:var(--brand);font-weight:700" title="${esc(bd.map(b=>dnick(b)).join(', '))}">🎂 ${bd.length===1?esc(dnick(bd[0])):bd.length}</span>`:''}${n?`<span class="io" style="text-align:left;color:var(--warn);font-weight:700">${EN()?'absent':'ขาด'} ${n}<br><span style="font-weight:400;color:var(--ink-3)">${nCls} ${EN()?'class':'ชั้น'}</span></span>`:''}${
-        otwByDay[dd]?`<span class="io" style="text-align:left;color:var(--teal);font-weight:700" title="${esc((EN()?'No OT charged':'งดคำนวณ OT')+(otwByDay[dd].reason?' — '+otwByDay[dd].reason:''))}">🌧️ ${EN()?'no OT':'งด OT'}</span>`:''}</div>`; }
+      cells+=`<div class="d ${n?'ev':''} ${today}" style="min-height:52px;${bg}" ${n?`onclick="A_slvDay('${ds}')"`:''}>${dd}${calStack([
+        holByDay[dd]?calNote('cl-hol','🏖️ '+esc(holByDay[dd]),holByDay[dd]):'',
+        bcByDay[dd]&&!holByDay[dd]?calNote('cl-bc',BC_ICON):'',
+        n?calNote('cl-ab',`${EN()?'absent':'ขาด'} ${n}`)+calNote('cl-sub',`${nCls} ${EN()?'class':'ชั้น'}`):'',
+        bdayNote(bd),
+        otwByDay[dd]?calNote('cl-bc',`🌧️ ${EN()?'no OT':'งด OT'}`,(EN()?'No OT charged':'งดคำนวณ OT')+(otwByDay[dd].reason?' — '+otwByDay[dd].reason:'')):''])}</div>`; }
     return `${calNavHeader(y,mo)}<div class="cal">${cells}</div><small class="muted">${EN()?`Orange = absences · weekend/holiday red · ${BC_ICON} meeting · 🎂 birthday · 🌧️ no OT charged`:`สีส้ม = มีนักเรียนลา · เสาร์-อาทิตย์/วันหยุดแดง · ${BC_ICON} ประชุม · 🎂 วันเกิด · 🌧️ งดคำนวณ OT`}</small>`;
   }
   /**
@@ -14389,8 +14425,9 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
       <p class="muted" style="font-size:var(--fs-1);margin:0 var(--sp-0) var(--sp-2)">${EN()
         ? 'A child who already has a bill for this month is locked. Cancel the bill on their finance screen to issue a new one.'
         : 'นักเรียนที่มีบิลของเดือนนี้แล้วจะถูกล็อกไว้ · หากต้องการออกบิลใหม่ ให้ยกเลิกบิลเดิมที่หน้าการเงินของนักเรียนคนนั้นก่อน'}</p>
+      ${/* the button stays on screen while the list scrolls (ผอ. 2026-12-24) — same pinned bar as OT */''}<div class="ot-foot">
       <button class="btn block" onclick="A_issueCombinedDo(this)">🧾 ${EN()?'Issue bills':'ออกบิล'}</button>
-      <button class="btn outline block" style="margin-top:var(--sp-2)" onclick="this.closest('.modal').remove()">${esc(t('c.close'))}</button>`);
+      <button class="btn outline block" style="margin-top:var(--sp-2)" onclick="this.closest('.modal').remove()">${esc(t('c.close'))}</button></div>`);
     icCount(); };
   // "เลือกทั้งหมด" must not tick a child it cannot bill, which is why the disabled ones are excluded
   // above rather than just styled — a ticked-then-skipped row is exactly the confusion this removes.
