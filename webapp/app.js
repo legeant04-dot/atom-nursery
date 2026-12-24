@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.546'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.547'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -3840,7 +3840,11 @@
    *
    * NOT a `.modal`: dozens of handlers find "the open dialog" with document.querySelector('.modal'),
    * and a picker opened from inside one must not become the thing they find. */
-  const DP_SEL='input[type="date"],input[type="month"]';
+  /* ⏰ ...AND TIME FIELDS TOO, since v547 (asked the same day, "ทำช่องเลือกเวลาให้เข้าชุดกับปฏิทินใหม่").
+   * Thirty of them, every one 'HH:MM' to the minute — OT pick-up, a slip's transfer time, clock-in
+   * corrections — so the minute grid moves in fives AND has −1 / +1: a picker that can only say 17:35
+   * when the child was collected at 17:37 would be quietly changing what the school charges. */
+  const DP_SEL='input[type="date"],input[type="month"],input[type="time"]';
   const DP_WD_TH=['อา','จ','อ','พ','พฤ','ศ','ส'], DP_WD_EN=['SUN','MON','TUE','WED','THU','FRI','SAT'];
   const dpYear = y => EN() ? y : y+543;
   const dpIso = (y,m,d) => y+'-'+p2(m+1)+(d==null?'':'-'+p2(d));
@@ -3857,8 +3861,11 @@
 
   function dpOpen(el){
     if(!dpUsable(el)) return;
+    // an overlay something else removed (a screen redraw, a page script) must not leave the picker stuck
+    if(DP && !(DP.ov && DP.ov.isConnected)) DP=null;
     if(DP && DP.el===el) return;
     dpClose();
+    if(el.type==='time') return tpOpen(el);
     const mo = el.type==='month';
     const v = String(el.value||'');
     const m = mo ? /^(\d{4})-(\d{2})/.exec(v) : /^(\d{4})-(\d{2})-(\d{2})/.exec(v);
@@ -3888,8 +3895,41 @@
     el.dispatchEvent(new Event('input',{bubbles:true}));
     el.dispatchEvent(new Event('change',{bubbles:true}));
   }
+  /* ── ⏰ the time view: one big "HH : MM", two grids under it, and ตกลง to keep it ── */
+  function tpOpen(el){
+    const v=/^(\d{2}):(\d{2})/.exec(String(el.value||'')), n=nowTime();
+    DP = { el, time:true, h: v?+v[1]:+n.slice(0,2), mi: v?+v[2]:+n.slice(3,5), view:'hours', focus: document.activeElement };
+    const ov=document.createElement('div');
+    ov.className='dp-ov'; ov.setAttribute('role','dialog'); ov.setAttribute('aria-modal','true');
+    ov.setAttribute('aria-label', EN()?'Choose a time':'เลือกเวลา');
+    ov.innerHTML='<div class="dp tp" tabindex="-1"></div>';
+    ov.addEventListener('click', e=>{ if(e.target===ov) dpClose(); });
+    document.body.appendChild(ov);
+    DP.ov=ov; dpDraw();
+    requestAnimationFrame(()=>{ ov.classList.add('on'); try{ ov.querySelector('.dp').focus({preventScroll:true}); }catch(e){} });
+  }
+  function tpDraw(box){
+    const en=EN(), {h,mi,view}=DP;
+    const seg=(k,val,lbl)=>`<button type="button" class="tp-seg${view===k?' on':''}" data-dp="seg" data-v="${k}" aria-label="${lbl}">${p2(val)}</button>`;
+    let grid='';
+    if(view==='hours'){ for(let i=0;i<24;i++) grid+=`<button type="button" class="dp-m tp-c${i===h?' sel':''}" data-dp="h" data-v="${i}">${p2(i)}</button>`; }
+    else { for(let i=0;i<60;i+=5) grid+=`<button type="button" class="dp-m tp-c${i===mi?' sel':''}" data-dp="mi" data-v="${i}">:${p2(i)}</button>`; }
+    box.innerHTML=`<div class="dp-head"><span class="dp-title">${en?'Time':'เวลา'}</span>
+        <span class="tp-disp">${seg('hours',h,en?'Hour':'ชั่วโมง')}<b>:</b>${seg('minutes',mi,en?'Minute':'นาที')}</span></div>
+      <div class="tp-sub">${view==='hours'?(en?'Choose the hour':'เลือกชั่วโมง'):(en?'Choose the minute':'เลือกนาที')}
+        ${view==='minutes'?`<span class="tp-step"><button type="button" class="dp-nav" data-dp="step" data-v="-1" aria-label="${en?'One minute earlier':'ลด 1 นาที'}">−1</button><button type="button" class="dp-nav" data-dp="step" data-v="1" aria-label="${en?'One minute later':'เพิ่ม 1 นาที'}">+1</button></span>`:''}</div>
+      <div class="dp-body tp-grid tp-${view}">${grid}</div>
+      <div class="dp-foot">
+        ${DP.el.required?'<span></span>':`<button type="button" class="dp-link" data-dp="clear">${en?'Clear':'ล้าง'}</button>`}
+        <span class="dp-foot-r">
+          <button type="button" class="dp-link" data-dp="now">${en?'Now':'ตอนนี้'}</button>
+          <button type="button" class="dp-today" data-dp="ok">${en?'Done':'ตกลง'}</button>
+        </span></div>`;
+    box.onclick=dpClick;
+  }
   function dpDraw(){
-    if(!DP) return; const box=DP.ov.querySelector('.dp'); const {y,m,view,b}=DP; const en=EN(), t=todayStr();
+    if(!DP) return; const box=DP.ov.querySelector('.dp');
+    if(DP.time) return tpDraw(box); const {y,m,view,b}=DP; const en=EN(), t=todayStr();
     const MN = en?EN_MONTHS:TH_MONTHS, MS = en?EN_MON_SHORT:TH_MON_SHORT;
     const chev = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>`;
     const nav = (act, lbl, dis) => `<button type="button" class="dp-nav${act==='next'?' nx':''}" data-dp="${act}" aria-label="${lbl}"${dis?' disabled':''}>${chev}</button>`;
@@ -3938,6 +3978,17 @@
     const btn = e.target.closest('[data-dp]'); if(!btn || btn.disabled || !DP) return;
     e.preventDefault(); e.stopPropagation();
     const a = btn.getAttribute('data-dp'), v = btn.getAttribute('data-v'), t = todayStr();
+    if(DP.time){
+      if(a==='seg'){ DP.view=v; return dpDraw(); }
+      if(a==='h'){ DP.h=+v; DP.view='minutes'; return dpDraw(); }
+      if(a==='mi'){ DP.mi=+v; return dpDraw(); }
+      if(a==='step'){ let x=DP.h*60+DP.mi+(+v); x=(x+1440)%1440; DP.h=Math.floor(x/60); DP.mi=x%60; return dpDraw(); }
+      if(a==='now'){ const n=nowTime(); DP.h=+n.slice(0,2); DP.mi=+n.slice(3,5); return dpDraw(); }
+      if(a==='ok') return dpCommit(p2(DP.h)+':'+p2(DP.mi));
+      if(a==='clear') return dpCommit('');
+      if(a==='close') return dpClose();
+      return;
+    }
     if(a==='d') return dpCommit(v);
     if(a==='m'){ const i=+v; if(DP.mo) return dpCommit(dpIso(DP.y,i)); DP.m=i; DP.view='days'; return dpDraw(); }
     if(a==='y'){ DP.y=+v; DP.view='months'; return dpDraw(); }
