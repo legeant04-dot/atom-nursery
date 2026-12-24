@@ -18,7 +18,7 @@ function eq(l, got, want) {
 function ok_(l, c) { console.log((c ? '  ok   ' : '  FAIL ') + l); c ? pass++ : fail++; }
 
 const app = R('webapp/app.js'), css = R('webapp/styles.css'), glass = R('webapp/glass.css');
-const a = app.indexOf("  const DP_SEL='input[type=\"date\"],input[type=\"month\"]';");
+const a = app.indexOf("  const DP_SEL='input[type=\"date\"],input[type=\"month\"],input[type=\"time\"]';");
 const b = app.indexOf('  window.dpOpen = dpOpen;');
 ok_('อ่านบล็อกตัวเลือกวันที่ใน app.js ได้', a > 0 && b > a);
 const block = app.slice(a, b);
@@ -30,7 +30,10 @@ ok_('🔴 ยิงทั้ง input และ change (onchange="…" เดิ
 ok_('ช่องวันได้ YYYY-MM-DD · ช่องเดือนได้ YYYY-MM', /dpCommit\(dpIso\(DP\.y,i\)\)/.test(block) && /data-v="\$\{iso\}"/.test(block));
 ok_('🔴 ช่องที่ปิด / อ่านอย่างเดียว ไม่เปิดปฏิทิน', /!el\.disabled && !el\.readOnly/.test(block));
 ok_('🔴 ไม่ใช่ .modal (ตัวจัดการกว่าสิบจุดหา .modal ตัวแรกบนหน้า)', !/className='modal|class="modal/.test(block) && /className='dp-ov'/.test(block));
-ok_('ช่องเวลาไม่ถูกแตะ (ใช้ของเครื่องตามที่ตกลง)', !/type="time"/.test(block.split('\n')[0]));
+ok_('⏰ ช่องเวลาใช้ตัวเลือกเดียวกัน (v547)', /if\(el\.type==='time'\) return tpOpen\(el\);/.test(block));
+ok_('🔴 ⏰ เขียนค่า HH:MM ครบสองหลัก', /dpCommit\(p2\(DP\.h\)\+':'\+p2\(DP\.mi\)\)/.test(block));
+ok_('🔴 ⏰ เลือกได้ละเอียดถึงนาที (−1 / +1) และข้ามเที่ยงคืนได้', /data-dp="step" data-v="-1"/.test(block) && /x=\(x\+1440\)%1440/.test(block));
+ok_('🔴 ⏰ ต้องกดตกลงจึงบันทึก (แตะนาทีอย่างเดียวยังไม่เปลี่ยนค่า)', /if\(a==='mi'\)\{ DP\.mi=\+v; return dpDraw\(\); \}/.test(block));
 ok_('🔴 การลากเลื่อนจอบนช่องวันที่ ไม่เปิดปฏิทิน', /Math\.abs\(p\.clientX-s\.x\)>10 \|\| Math\.abs\(p\.clientY-s\.y\)>10\)\) return/.test(block));
 ok_('ช่องที่ required ไม่มีปุ่ม "ล้าง"', /const canClear = !DP\.el\.required;/.test(block));
 
