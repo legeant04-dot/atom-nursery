@@ -652,3 +652,13 @@ html.glassui .card.lifted{margin-top:0;}
 html.glassui h3.sec-out{display:block;font-size:17px;font-weight:700;color:var(--ink);}
 html.glassui .sec-out>label{font-size:13px;}
 html.glassui .sec-out>.btn.deal{flex:none;}
+
+/* §35 — 📅 the date / month picker in glass (2026-12-24). Same variables as the sheets, so the lite,
+ * dark and no-blur fallbacks above apply to it without a second list. */
+html.glassui .dp-ov{background:rgba(20,27,52,.26);}
+html.glassui .dp{background:var(--g-sheet);-webkit-backdrop-filter:var(--g-blur-sheet);backdrop-filter:var(--g-blur-sheet);
+  border:1px solid rgba(255,255,255,.55);border-radius:28px;box-shadow:var(--g-rim), 0 20px 50px rgba(16,24,40,.25);}
+html.glassui .dp-m{background:var(--g-chip);box-shadow:var(--g-rim);}
+html.glassui .dp-m.sel,html.glassui .dp-d.sel{background:linear-gradient(160deg,#4f8bff,var(--blue));}
+html.glassui .dp-foot{border-top-color:rgba(20,27,52,.08);}
+html.glassui[data-theme="dark"] .dp{border-color:rgba(255,255,255,.10);}
