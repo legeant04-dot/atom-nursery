@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.545'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.546'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -3818,6 +3818,157 @@
     if(mo<0||mo>11)return s; return EN()?`${EN_MONTHS[mo]} ${y}`:`${TH_MONTHS[mo]} ${y+543}`; }
   // date → "25 กรกฎาคม 2569" / "25 July 2026"
   function fullDate(v){ const d=new Date(v||todayStr()); if(isNaN(d))return String(v||''); const dd=d.getDate(),mo=d.getMonth(),y=d.getFullYear(); return EN()?`${dd} ${EN_MONTHS[mo]} ${y}`:`${dd} ${TH_MONTHS[mo]} ${y+543}`; }
+  /* ═══ 📅 ONE DATE PICKER FOR THE WHOLE APP (2026-12-24) ═══════════════════════════════════════════
+   *
+   * Asked with two references: the Apple calendar picker for the LOOK (month title that opens a
+   * month/year chooser, ‹ › beside it, a 7-column grid, the chosen day in a filled circle) and the
+   * glass calendar for the MATERIAL. "ต้องเลือกได้ทุกหัวข้อ กดเลือกปีได้ เลือกเดือน เลือกวัน".
+   * Decided with the user: date AND month fields, both looks, พ.ศ. in Thai / ค.ศ. in English, the
+   * app's own blue for the chosen day. Time fields keep the phone's own picker.
+   *
+   * 🔴 THE INPUT STAYS AN <input type="date"> (or "month"). There are 64 date fields and 22 month
+   * fields, and every one of them is read as `.value` in ISO form by code that decides money, leave
+   * and attendance. Rewriting them would be 86 chances to break one. So nothing about the field
+   * changes: this only stands in front of the phone's picker, writes the same ISO string the phone
+   * would have written, and fires the same `input` + `change` events — so every onchange="…" that
+   * exists today runs exactly as before. min / max on the field are honoured.
+   *
+   * HOW IT GETS IN FRONT: a tap ends in `touchend`, and cancelling that cancels the click and the
+   * focus that would have opened the phone's own picker (iOS opens it on focus, Android on click).
+   * A mouse is handled on mousedown/click; a keyboard user can still tab in and type, and Enter or
+   * Space opens this one. Disabled and read-only fields are left alone.
+   *
+   * NOT a `.modal`: dozens of handlers find "the open dialog" with document.querySelector('.modal'),
+   * and a picker opened from inside one must not become the thing they find. */
+  const DP_SEL='input[type="date"],input[type="month"]';
+  const DP_WD_TH=['อา','จ','อ','พ','พฤ','ศ','ส'], DP_WD_EN=['SUN','MON','TUE','WED','THU','FRI','SAT'];
+  const dpYear = y => EN() ? y : y+543;
+  const dpIso = (y,m,d) => y+'-'+p2(m+1)+(d==null?'':'-'+p2(d));
+  let DP=null, _dpTouch=null, _dpLastPtr=0;
+  const dpUsable = el => !!el && el.matches && el.matches(DP_SEL) && !el.disabled && !el.readOnly;
+  /** the field's min/max as comparable 'YYYY-MM-DD' (a month field's bounds cover its whole month) */
+  const dpBounds = el => { const mo=el.type==='month';
+    const lo=String(el.min||''), hi=String(el.max||'');
+    return { lo: lo ? (mo ? lo.slice(0,7)+'-01' : lo.slice(0,10)) : '',
+             hi: hi ? (mo ? hi.slice(0,7)+'-31' : hi.slice(0,10)) : '' }; };
+  const dpOut = (iso, b) => !!((b.lo && iso < b.lo) || (b.hi && iso > b.hi));
+  const dpMonthOut = (y,m,b) => !!((b.lo && dpIso(y,m,new Date(y,m+1,0).getDate()) < b.lo) || (b.hi && dpIso(y,m,1) > b.hi));
+  const dpYearOut = (y,b) => !!((b.lo && (y+'-12-31') < b.lo) || (b.hi && (y+'-01-01') > b.hi));
+
+  function dpOpen(el){
+    if(!dpUsable(el)) return;
+    if(DP && DP.el===el) return;
+    dpClose();
+    const mo = el.type==='month';
+    const v = String(el.value||'');
+    const m = mo ? /^(\d{4})-(\d{2})/.exec(v) : /^(\d{4})-(\d{2})-(\d{2})/.exec(v);
+    const t = todayStr();
+    const y0 = m ? +m[1] : +t.slice(0,4), m0 = m ? +m[2]-1 : +t.slice(5,7)-1;
+    DP = { el, mo, y:y0, m:m0, sel: m ? (mo ? v.slice(0,7) : v.slice(0,10)) : '', view: mo ? 'months' : 'days',
+           yPage: y0 - (y0 % 12), b: dpBounds(el), focus: document.activeElement };
+    const ov = document.createElement('div');
+    ov.className='dp-ov'; ov.setAttribute('role','dialog'); ov.setAttribute('aria-modal','true');
+    ov.setAttribute('aria-label', mo ? (EN()?'Choose a month':'เลือกเดือน') : (EN()?'Choose a date':'เลือกวันที่'));
+    ov.innerHTML='<div class="dp" tabindex="-1"></div>';
+    ov.addEventListener('click', e=>{ if(e.target===ov) dpClose(); });
+    document.body.appendChild(ov);
+    DP.ov=ov; dpDraw();
+    requestAnimationFrame(()=>{ ov.classList.add('on'); try{ ov.querySelector('.dp').focus({preventScroll:true}); }catch(e){} });
+  }
+  function dpClose(){
+    if(!DP) return; const ov=DP.ov, f=DP.focus; DP=null;
+    if(ov){ ov.classList.remove('on'); setTimeout(()=>ov.remove(),160); }
+    try{ if(f && f.focus && f!==document.body) f.focus({preventScroll:true}); }catch(e){}
+  }
+  /** write the value the way the phone's picker would have, and let every existing listener run */
+  function dpCommit(iso){
+    if(!DP) return; const el=DP.el; dpClose();
+    if(el.value===iso) return;
+    el.value=iso;
+    el.dispatchEvent(new Event('input',{bubbles:true}));
+    el.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  function dpDraw(){
+    if(!DP) return; const box=DP.ov.querySelector('.dp'); const {y,m,view,b}=DP; const en=EN(), t=todayStr();
+    const MN = en?EN_MONTHS:TH_MONTHS, MS = en?EN_MON_SHORT:TH_MON_SHORT;
+    const chev = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>`;
+    const nav = (act, lbl, dis) => `<button type="button" class="dp-nav${act==='next'?' nx':''}" data-dp="${act}" aria-label="${lbl}"${dis?' disabled':''}>${chev}</button>`;
+    let title, body, prevDis=false, nextDis=false;
+    if(view==='days'){
+      title = `${MN[m]} ${dpYear(y)}`;
+      prevDis = !!(b.lo && dpIso(y,m,1) <= b.lo); nextDis = !!(b.hi && dpIso(y,m,new Date(y,m+1,0).getDate()) >= b.hi);
+      const first = new Date(y,m,1).getDay(), n = new Date(y,m+1,0).getDate();
+      let cells = '';
+      for(let i=0;i<first;i++) cells+='<span class="dp-c"></span>';
+      for(let d=1; d<=n; d++){ const iso=dpIso(y,m,d), out=dpOut(iso,b);
+        cells += `<button type="button" class="dp-c dp-d${iso===DP.sel?' sel':''}${iso===t?' today':''}" data-dp="d" data-v="${iso}"${out?' disabled':''} aria-label="${d} ${MN[m]} ${dpYear(y)}"${iso===DP.sel?' aria-pressed="true"':''}>${d}</button>`; }
+      body = `<div class="dp-wd">${(en?DP_WD_EN:DP_WD_TH).map(w=>`<span>${w}</span>`).join('')}</div><div class="dp-grid">${cells}</div>`;
+    } else if(view==='months'){
+      title = `${dpYear(y)}`;
+      prevDis = dpYearOut(y-1,b); nextDis = dpYearOut(y+1,b);
+      const selM = DP.sel ? DP.sel.slice(0,7) : '', nowM = t.slice(0,7);
+      body = `<div class="dp-mgrid">${MS.map((s,i)=>{ const k=dpIso(y,i), out=dpMonthOut(y,i,b);
+        return `<button type="button" class="dp-m${k===selM?' sel':''}${k===nowM?' today':''}" data-dp="m" data-v="${i}"${out?' disabled':''} aria-label="${MN[i]} ${dpYear(y)}">${s}</button>`; }).join('')}</div>`;
+    } else {
+      const p = DP.yPage; title = `${dpYear(p)} – ${dpYear(p+11)}`;
+      prevDis = dpYearOut(p-1,b); nextDis = dpYearOut(p+12,b);
+      const selY = DP.sel ? +DP.sel.slice(0,4) : null, nowY = +t.slice(0,4);
+      let ys=''; for(let k=p;k<p+12;k++) ys += `<button type="button" class="dp-m${k===selY?' sel':''}${k===nowY?' today':''}" data-dp="y" data-v="${k}"${dpYearOut(k,b)?' disabled':''}>${dpYear(k)}</button>`;
+      body = `<div class="dp-mgrid">${ys}</div>`;
+    }
+    /* the title is the way UP — days → months of that year → a page of years — which is the Apple
+     * picker's "September 2022 ⌄". On the years page there is nothing above, so it is not a button. */
+    const up = view!=='years';
+    const tHtml = up
+      ? `<button type="button" class="dp-title" data-dp="up" aria-label="${en?'Choose month and year':'เลือกเดือนและปี'}">${esc(title)} <span class="dp-caret${view==='months'?' open':''}">${chev}</span></button>`
+      : `<span class="dp-title">${esc(title)}</span>`;
+    const canClear = !DP.el.required;
+    const todayOk = !(DP.mo ? dpMonthOut(+t.slice(0,4), +t.slice(5,7)-1, b) : dpOut(t,b));
+    box.innerHTML = `<div class="dp-head">${tHtml}<span class="dp-navs">${nav('prev',en?'Previous':'ก่อนหน้า',prevDis)}${nav('next',en?'Next':'ถัดไป',nextDis)}</span></div>
+      <div class="dp-body dp-v-${view}">${body}</div>
+      <div class="dp-foot">
+        ${canClear?`<button type="button" class="dp-link" data-dp="clear">${en?'Clear':'ล้าง'}</button>`:'<span></span>'}
+        <span class="dp-foot-r">
+          <button type="button" class="dp-link" data-dp="close">${en?'Cancel':'ยกเลิก'}</button>
+          <button type="button" class="dp-today" data-dp="today"${todayOk?'':' disabled'}>${DP.mo?(en?'This month':'เดือนนี้'):(en?'Today':'วันนี้')}</button>
+        </span></div>`;
+    box.onclick = dpClick;
+  }
+  function dpClick(e){
+    const btn = e.target.closest('[data-dp]'); if(!btn || btn.disabled || !DP) return;
+    e.preventDefault(); e.stopPropagation();
+    const a = btn.getAttribute('data-dp'), v = btn.getAttribute('data-v'), t = todayStr();
+    if(a==='d') return dpCommit(v);
+    if(a==='m'){ const i=+v; if(DP.mo) return dpCommit(dpIso(DP.y,i)); DP.m=i; DP.view='days'; return dpDraw(); }
+    if(a==='y'){ DP.y=+v; DP.view='months'; return dpDraw(); }
+    if(a==='up'){ if(DP.view==='days') DP.view='months'; else { DP.view='years'; DP.yPage=DP.y-(DP.y%12); } return dpDraw(); }
+    if(a==='prev'||a==='next'){ const s = a==='next'?1:-1;
+      if(DP.view==='days'){ DP.m+=s; if(DP.m<0){DP.m=11;DP.y--;} if(DP.m>11){DP.m=0;DP.y++;} }
+      else if(DP.view==='months') DP.y+=s; else DP.yPage+=12*s;
+      dpDraw();
+      const g2=DP.ov.querySelector('.dp-body'); if(g2){ g2.classList.add(s>0?'dp-in-r':'dp-in-l'); }
+      return; }
+    if(a==='today') return dpCommit(DP.mo ? t.slice(0,7) : t);
+    if(a==='clear') return dpCommit('');
+    if(a==='close') return dpClose();
+  }
+  /* ── getting in front of the phone's own picker ── */
+  document.addEventListener('touchstart', e=>{ const el=e.target; if(!dpUsable(el)) return;
+    const p=e.touches&&e.touches[0]; _dpTouch = p ? {x:p.clientX, y:p.clientY, el} : null; }, {capture:true, passive:true});
+  document.addEventListener('touchend', e=>{ const s=_dpTouch; _dpTouch=null; if(!s || !dpUsable(e.target)) return;
+    const p=e.changedTouches&&e.changedTouches[0];
+    if(p && (Math.abs(p.clientX-s.x)>10 || Math.abs(p.clientY-s.y)>10)) return;   // that was a scroll, not a tap
+    e.preventDefault(); _dpLastPtr=Date.now(); dpOpen(e.target); }, {capture:true, passive:false});
+  document.addEventListener('mousedown', e=>{ if(dpUsable(e.target)){ e.preventDefault(); _dpLastPtr=Date.now(); } }, true);
+  document.addEventListener('click', e=>{ const el=e.target; if(!dpUsable(el)) return;
+    e.preventDefault(); dpOpen(el); }, true);
+  // a <label> tap focuses its field — on iOS that alone opens the phone's picker
+  document.addEventListener('focusin', e=>{ const el=e.target; if(!dpUsable(el)) return;
+    if(Date.now()-_dpLastPtr < 800){ try{ el.blur(); }catch(x){} dpOpen(el); } }, true);
+  document.addEventListener('keydown', e=>{
+    if(DP && e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); return dpClose(); }
+    const el=e.target; if(dpUsable(el) && (e.key==='Enter' || e.key===' ')){ e.preventDefault(); dpOpen(el); } }, true);
+  window.dpOpen = dpOpen;
   /* "04 กันยายน 2569" / "04 September 2026" — the same date as ddmmyyyy with the month spelled out
    * and the day padded, for LISTS where a leave or a request is one line and the date is the thing
    * being scanned (asked 2026-09-05 for the teacher's own request history, which showed a raw
