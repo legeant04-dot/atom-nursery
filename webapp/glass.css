@@ -644,7 +644,11 @@ html.glassui .sec-out{display:flex;justify-content:space-between;align-items:cen
   margin:18px 2px 8px!important;padding:0!important;}
 html.glassui .sec-out>h3,html.glassui .sec-out>b{margin:0!important;font-size:17px;font-weight:700;color:var(--ink);}
 html.glassui .sec-out>h3 small{font-size:13px;font-weight:500;}
-html.glassui .sec-out>.btn{background:none!important;border:0!important;box-shadow:none!important;padding:2px 0!important;
+html.glassui .sec-out>.btn:not(.deal){background:none!important;border:0!important;box-shadow:none!important;padding:2px 0!important;
   min-height:0;color:var(--blue);font-size:14px;font-weight:600;white-space:nowrap;flex:none;}
 html.glassui .sec-out>b[style*="--blue"]{font-size:17px;}
 html.glassui .card.lifted{margin-top:0;}
+/* §34b — the heading can also be a bare <h3> (teacher / head-teacher / parent pages, 2026-12-24) */
+html.glassui h3.sec-out{display:block;font-size:17px;font-weight:700;color:var(--ink);}
+html.glassui .sec-out>label{font-size:13px;}
+html.glassui .sec-out>.btn.deal{flex:none;}

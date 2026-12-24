@@ -684,8 +684,8 @@ a.btn.block{display:block;}
 .cal .d .calio{position:absolute;top:2px;right:4px;display:flex;flex-direction:column;align-items:flex-end;
   font-size:10px;line-height:1.25;font-weight:700;white-space:nowrap;max-width:72%;overflow:hidden;}
 .cal .d .calhol{display:block;margin-top:var(--sp-4);padding:0 var(--sp-1);font-size:9.5px;line-height:1.15;font-weight:600;
-  color:var(--bad);text-align:left;overflow:hidden;
-  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;}
+  color:var(--bad);text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  }
 .cal .d .callv{position:absolute;bottom:2px;right:3px;left:3px;text-align:right;font-size:9.5px;
   line-height:1.2;font-weight:600;overflow:hidden;max-height:34px;}
 @media (min-width:560px){ .cal .d .calio{font-size:11px;} .cal .d .calhol,.cal .d .callv{font-size:10.5px;} }
@@ -1252,8 +1252,9 @@ input::placeholder,textarea::placeholder{color:var(--ink-3);}
    bar against the bottom edge while twenty-seven rows scroll behind it. The negative margins and
    matching padding let it span the sheet's full width and sit flush on the rounded corner, instead
    of floating in an 18px gutter. */
-.ot-foot{position:sticky;bottom:0;z-index:3;background:var(--surface);border-top:1px solid var(--line);
-  margin:var(--sp-2) -16px -16px;padding:var(--sp-3) var(--sp-4) var(--sp-4);box-shadow:0 -6px 14px rgba(0,0,0,.06);}
+.ot-foot{position:sticky;bottom:calc(-1 * (var(--sp-4) + env(safe-area-inset-bottom,0px)));z-index:3;background:var(--surface);border-top:1px solid var(--line);
+  margin:var(--sp-2) -16px calc(-1 * (var(--sp-4) + env(safe-area-inset-bottom,0px)));padding:var(--sp-3) var(--sp-4) calc(var(--sp-4) + env(safe-area-inset-bottom,0px));box-shadow:0 -6px 14px rgba(0,0,0,.06);}
+/* bottom: minus the sheet's own padding — otherwise the list scrolls visibly through a strip under the bar (2026-12-24) */
 
 /* 📝 application wizard progress (2026-11-09) */
 .ap-prog{height:6px;border-radius:999px;background:var(--line);overflow:hidden;}
@@ -1280,3 +1281,12 @@ input::placeholder,textarea::placeholder{color:var(--ink-3);}
 /* สมุดรายงานประจำวัน — คำอธิบายสีจุด (ผอ. 2026-12-23) · "กลับบ้านแล้ว" เป็นวงโปร่ง ไม่ให้ดูเหมือนสีดำ/ขาด */
 .att-leg{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);margin:var(--sp-2) 2px var(--sp-1);font-size:var(--fs-1);color:var(--ink-3);}
 .att-leg span{display:inline-flex;align-items:center;gap:var(--sp-1);}
+/* 📅 CALENDAR NOTES, STACKED (ผอ. 2026-12-24) — one column per cell, one line per note, "…" when a line
+   is longer than the cell (full text in the title). Replaces .io notes that all sat on the same corner. */
+.cal .d .calst{display:flex;flex-direction:column;gap:1px;margin-top:var(--sp-0);min-width:0;text-align:left;
+  font-size:10px;line-height:1.2;font-weight:600;}
+.cal .d .calst>.cl{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+.cal .d .cl-hol{color:var(--bad);} .cal .d .cl-bc{color:var(--teal);} .cal .d .cl-ok{color:var(--ok);}
+.cal .d .cl-ot,.cal .d .cl-ab{color:var(--warn);font-weight:700;} .cal .d .cl-sub{color:var(--ink-3);font-weight:400;}
+.cal .d .cl-bd{color:var(--brand);font-weight:700;}
+@media (min-width:560px){ .cal .d .calst{font-size:11px;} }

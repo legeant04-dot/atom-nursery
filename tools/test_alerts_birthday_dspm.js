@@ -159,7 +159,7 @@ ok_('…and the DSPM list under that', /<div id="dspmDueCard">/.test(app) && /fu
 ok_('the birthdays follow the calendar arrows', /window\.CAL_birthdays=async\(\)=>/.test(app) && /if\(document\.getElementById\('bdayCard'\)\) CAL_birthdays\(\)/.test(app));
 ok_('…without refetching a month it already has', /if\(window\._SALERTS && window\._SALERTS\.month===month\)/.test(app));
 ok_('the calendar only marks birthdays belonging to the month on screen',
-  /_al\.month===`\$\{y\}-\$\{String\(mo\+1\)\.padStart\(2,'0'\)\}`/.test(app));
+  /const bdayByDay=calBdays\(y,mo\)/.test(app) && /const calBdays = \(y,mo\) => \{ const m=`\$\{y\}-\$\{String\(mo\+1\)\.padStart\(2,'0'\)\}`/.test(app));
 ok_('a day that has passed is faded rather than removed', /past\?' style="opacity:\.5"':''/.test(app));
 
 console.log('\n=== 5. the teacher sees it after the name ===');

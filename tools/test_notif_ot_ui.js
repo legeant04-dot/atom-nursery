@@ -132,7 +132,7 @@ console.log('\n4) buttons that say what they do, where the thumb is');
   ok_('the actions sit in a pinned footer', /<div class="ot-foot">/.test(appCode));
   ok_('...and ปิด is in it, so it is always reachable',
     /class="ot-foot"[\s\S]{0,1600}t\('c\.close'\)/.test(appCode));
-  ok_('...which the stylesheet actually pins', /\.ot-foot\{position:sticky;bottom:0/.test(css));
+  ok_('...which the stylesheet actually pins', /\.ot-foot\{position:sticky;bottom:/.test(css));
   ok_('the summary folds away so the rows get the screen',
     /<details class="card"[^>]*ontoggle="A_otSumToggle\(this\)"/.test(appCode));
   /* REMEMBERED ACROSS THE RE-RENDER a filter tap causes — otherwise it springs back open under
