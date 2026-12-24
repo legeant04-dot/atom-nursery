@@ -5448,7 +5448,14 @@ function createAtomAPI(M, GROWTH_STD) {
       const otBy=groupBy(M.otDaily,'StudentID',o=>ym(o.Date)===month);
       const chBy=groupBy(M.studentCharges,'StudentID',c=>ym(c.Month)===month);
       const slipSum={};                                   // 'kind|refId|STATUS' -> total amount
-      paySlips_().forEach(s=>{ const k=s.RefKind+'|'+s.RefID+'|'+s.Status; slipSum[k]=(slipSum[k]||0)+Number(s.Amount||0); });
+      /* The DAY on each row (ผอ. 2026-12-24, "ใส่วันที่ในแถวการเงินเลย"): when the latest slip still
+       * waiting to be checked was sent, and when the school confirmed the tuition. Read-only — no
+       * figure below uses either. A cell that is not a plain 'YYYY-MM-DD' gives no date, never a wrong one. */
+      const isoDay=v=>{ const d=ymd(v); return /^\d{4}-\d{2}-\d{2}$/.test(d)?d:''; };
+      const slipWaitOn={};                                // 'kind|refId' -> latest day a waiting slip was sent
+      paySlips_().forEach(s=>{ const k=s.RefKind+'|'+s.RefID+'|'+s.Status; slipSum[k]=(slipSum[k]||0)+Number(s.Amount||0);
+        if(s.Status==='SUBMITTED'||s.Status==='PENDING_VERIFY'){ const d=isoDay(s.SubmittedDate), k2=s.RefKind+'|'+s.RefID;
+          if(d && d>(slipWaitOn[k2]||'')) slipWaitOn[k2]=d; } });
       const sum=(kind,refId,statuses)=>statuses.reduce((a,st)=>a+(slipSum[kind+'|'+refId+'|'+st]||0),0);
       // enrolledStudents, not activeStudents: a child on temporary leave still has to be billable —
       // this is how the school collects a deposit or a first month BEFORE the child starts. They are
@@ -5526,6 +5533,11 @@ function createAtomAPI(M, GROWTH_STD) {
         // this month — tuition, extra charges and OT together — which is not what a line labelled
         // "ค่าเทอม" may show. Splitting it is what lets each be reported as itself.
         const tuitionIn = (b ? (b.Status==='PAID'?amount:billConfirmed) : 0) + prepaidTuition;
+        // the same refs the pending sums above read — bill, open OT rows, this month's charges
+        const slipOn=[b?'bill|'+b.BillingID:'', ...otOpenRows.map(o=>'ot|'+o.OTID), ...chs.map(c=>'charge|'+c.ChargeID)]
+          .reduce((a,k)=>{ const d=slipWaitOn[k]||''; return d>a?d:a; },'');
+        // ReceiptDate = the day the school accepted the money; bills older than that column only have PaidDate
+        const paidOn = billPaid ? (isoDay(b.ReceiptDate)||isoDay(b.PaidDate)) : '';
         return {studentId:s.StudentID,name:s.NameTH,nameEN:s.NameEN,nick:s.Nickname,nickEN:s.NicknameEN,plan:s.Plan,
           amount,collected,tuitionIn,chCollected,otCollected,otOpen,chOpen,tuitionOpen,otherOpen,due,paid,
           tuitionPending,otherPending,pendingVerify:tuitionPending+otherPending,
@@ -5538,7 +5550,7 @@ function createAtomAPI(M, GROWTH_STD) {
            * card listed her under "นักเรียนลาชั่วคราว". Two screens, two answers (2026-09-02). */
           paused:studentPaused_(s), pauseFrom:ymd(s.PauseFrom||''), pauseTo:ymd(s.PauseTo||''),
           pauseScheduled: !studentPaused_(s) && !!ymd(s.PauseFrom||'') && todayLocal() < ymd(s.PauseFrom),
-          status:b?b.Status:'NO_BILL',slipAmount:b?b.SlipAmount||0:0}; })
+          status:b?b.Status:'NO_BILL',slipAmount:b?b.SlipAmount||0:0, slipOn, paidOn}; })
         // children currently attending first, those on temporary leave at the bottom
         .sort((a,b2)=>(a.paused?1:0)-(b2.paused?1:0));
       /* WHO IS ON THE "เงินเดือนคุณครู" CARD — and the one thing this filter must never do.

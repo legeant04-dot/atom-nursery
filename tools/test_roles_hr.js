@@ -317,7 +317,7 @@ console.log('\n6) A child on temporary leave: no attendance, but still billable'
    * with no month would cut by DAY and quietly drop the final invoice of a child who is leaving —
    * the one invoice nobody is watching for. Still enrolledStudents, which is what this asserts. */
   ok_('finance lists them, so a deposit can be billed before the child starts',
-    /financeSummary: p =>[\s\S]{0,2600}enrolledStudents\(month\)\.map/.test(eng));
+    /financeSummary: p =>[\s\S]{0,3400}enrolledStudents\(month\)\.map/.test(eng));   // 3400: v548 put the row-date lookup (slipOn/paidOn) above the roll
   ok_('...at the BOTTOM, so they never crowd the children attending',
     /\.sort\(\(a,b2\)=>\(a\.paused\?1:0\)-\(b2\.paused\?1:0\)\)/.test(eng));
   ok_('and they are marked, not silently mixed in', /on temporary leave|ลาชั่วคราว/.test(app));
