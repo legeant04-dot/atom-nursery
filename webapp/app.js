@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.548'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.549'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -9790,9 +9790,9 @@
   // month calendar of who is on leave each day (spot same-day overlaps — ≥2 on a day is flagged red)
   function leaveCalendar(all){
     const render=()=>{ const b=calBase(),y=b.getFullYear(),mo=b.getMonth(); const now=new Date(); const isCur=CAL_OFF===0;
-      const first=new Date(y,mo,1).getDay(),days=new Date(y,mo+1,0).getDate(); const byDay={};
+      const first=new Date(y,mo,1).getDay(),days=new Date(y,mo+1,0).getDate(); const byDay={}, lvByDay={};
       all.filter(l=>l.Status!=='REJECTED').forEach(l=>{ const st=new Date(l.StartDate),en=new Date(l.EndDate);
-        for(let dt=new Date(st);dt<=en;dt.setDate(dt.getDate()+1)){ if(dt.getFullYear()===y&&dt.getMonth()===mo)(byDay[dt.getDate()]=byDay[dt.getDate()]||[]).push(leaveName(l)); } });
+        for(let dt=new Date(st);dt<=en;dt.setDate(dt.getDate()+1)){ if(dt.getFullYear()===y&&dt.getMonth()===mo){ (byDay[dt.getDate()]=byDay[dt.getDate()]||[]).push(leaveName(l)); (lvByDay[dt.getDate()]=lvByDay[dt.getDate()]||[]).push(l); } } });
       let cells=['อา','จ','อ','พ','พฤ','ศ','ส'].map(w=>`<div style="text-align:center;font-size:var(--fs-1);color:var(--ink-3)">${EN()?({'อา':'Su','จ':'Mo','อ':'Tu','พ':'We','พฤ':'Th','ศ':'Fr','ส':'Sa'}[w]):w}</div>`).join('');
       for(let i=0;i<first;i++)cells+='<div class="d dim"></div>';
       const holByDay={}; (window._LV_HOL||[]).forEach(h=>{ const d=new Date(h.Date); if(d.getFullYear()===y&&d.getMonth()===mo) holByDay[d.getDate()]=holLabel(h); });
@@ -9803,20 +9803,55 @@
       const otByDay={}; (window._LV_HOT||[]).forEach(o=>{ const d=new Date(o.Date);
         if(d.getFullYear()===y&&d.getMonth()===mo){ (otByDay[d.getDate()]=otByDay[d.getDate()]||[]).push(dnick(o)); } });
       const bdays=calBdays(y,mo);   // children's birthdays — on the calendar only (ผอ. 2026-12-24)
+      const sbdays=staffBdays(y,mo); // staff birthdays — this calendar only, no age (ผอ. 2026-12-24)
+      window._CALDAY={y,mo,lv:lvByDay,hol:holByDay,bc:bcByDay,ot:otByDay,kb:bdays,sb:sbdays};
       for(let dd=1;dd<=days;dd++){ const ppl=byDay[dd]; const today=(isCur&&dd===now.getDate())?'today':''; const clash=ppl&&ppl.length>=2;
         const bg=clash?'background:var(--bad-bg);border-color:var(--bad-line);':calOffBg(y,mo,dd,holByDay[dd],bcByDay[dd]);
         const ot=otByDay[dd];
-        cells+=`<div class="d ${ppl||ot?'ev':''} ${today}" style="min-height:52px;${bg}">${dd}${calStack([
+        cells+=`<div class="d cdy-tap ${ppl||ot?'ev':''} ${today}" role="button" tabindex="0" onclick="A_calDay(${dd})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();A_calDay(${dd})}" style="min-height:52px;${bg}">${dd}${calStack([
           holByDay[dd]?calNote('cl-hol','🏖️ '+esc(holByDay[dd]),holByDay[dd]):'',
           bcByDay[dd]&&!holByDay[dd]?calNote('cl-bc',BC_ICON):'',
           ot?calNote('cl-ot','🎉 '+esc(ot.length===1?ot[0]:ot.length),(EN()?'Holiday OT':'OT วันหยุด')+': '+ot.join(', ')):'',
           // one clipped line per name, and a count for the rest
           ...(ppl?ppl.slice(0,3).map(nm2=>calNote(clash?'cl-hol':'cl-ok',esc(nm2),ppl.join(', '))):[]),
           ppl&&ppl.length>3?calNote('cl-sub','+'+(ppl.length-3)):'',
+          sbdays[dd]?calNote('cl-bd','🎂 '+(sbdays[dd].length===1?esc(dispNick(sbdays[dd][0])):sbdays[dd].length+(EN()?' staff':' คน')),(EN()?'Staff birthday: ':'วันเกิดครู: ')+sbdays[dd].map(s=>dispNick(s)).join(', ')):'',
           bdayNote(bdays[dd])])}</div>`; }
-      return `${calNavHeader(y,mo)}<div class="cal">${cells}</div><small class="muted">${EN()?`Red = 2+ staff on leave · weekend/holiday · ${BC_ICON} meeting · 🎉 holiday OT · 🎂 birthday`:`สีแดง = ลาซ้ำ ≥2 คน · เสาร์-อาทิตย์/วันหยุด · ${BC_ICON} ประชุม · 🎉 OT วันหยุด · 🎂 วันเกิดนักเรียน`}</small>`; };
+      return `${calNavHeader(y,mo)}<div class="cal">${cells}</div><small class="muted">${EN()?`Red = 2+ staff on leave · weekend/holiday · ${BC_ICON} meeting · 🎉 holiday OT · 🎂 staff & student birthdays · tap a day for details`:`สีแดง = ลาซ้ำ ≥2 คน · เสาร์-อาทิตย์/วันหยุด · ${BC_ICON} ประชุม · 🎉 OT วันหยุด · 🎂 วันเกิดครู/นักเรียน · แตะวันเพื่อดูรายละเอียด`}</small>`; };
     window._CALRENDER=render;
     return `<div class="card"><div id="calWrap">${render()}</div></div>`; }
+
+  /* ═══ 📅 THE DAY CARD (ผอ. 2026-12-24) ═══════════════════════════════════════════════════════════
+   * "เมื่อกดเลือกวันในปฏิทินจะ pop-up ข้อมูลของวันนั้นขึ้นมาเป็น Card" — ดำเนินการ calendar only, for now.
+   * Decided with the user: the day's leaves (tap → the leave sheet), holiday / meeting / holiday OT, and
+   * birthdays of staff and children. Staff birthdays carry NO age — a colleague's age is private.
+   * Everything here is what render() already drew into the cell; it is handed over in window._CALDAY,
+   * so the card and the cell cannot disagree about a day. */
+  const CD_WD_TH=['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์'], CD_WD_EN=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  /* staff birthdays for the month on screen — from the roster this screen already loaded (admin and
+   * observer get DOB; teachers never reach this calendar). Leavers are left out. 29 Feb → 28 Feb. */
+  function staffBdays(y,mo){ const by={}; const leap=new Date(y,1,29).getMonth()===1;
+    (A_CACHE.staff||[]).forEach(s=>{ if(s.ended) return; const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(s.DOB||'')); if(!m) return;
+      let mm=+m[2]-1, dd=+m[3]; if(mm!==mo) return; if(mm===1&&dd===29&&!leap) dd=28; (by[dd]=by[dd]||[]).push(s); });
+    return by; }
+  window.A_calDay=(dd)=>{ const c=window._CALDAY; if(!c) return; const {y,mo}=c; const wd=new Date(y,mo,dd).getDay();
+    const title=EN()?`${CD_WD_EN[wd]} ${dd} ${EN_MONTHS[mo]} ${y}`:`วัน${CD_WD_TH[wd]}ที่ ${dd} ${TH_MONTHS[mo]} ${y+543}`;
+    const row=(ic,main,sub,extra,click)=>`<${click?'button type="button"':'div'} class="cdy-row"${click?` onclick="${click}"`:''}><span class="cdy-ic">${ic}</span><span class="cdy-tx"><b>${main}</b>${sub?`<small>${sub}</small>`:''}</span>${extra||''}${click?'<span class="cdy-chev">›</span>':''}</${click?'button':'div'}>`;
+    const sec=(h,rows)=>rows.length?`<div class="cdy-sec"><div class="cdy-h">${h}</div><div class="cdy-list">${rows.join('')}</div></div>`:'';
+    const hol=c.hol[dd], bc=c.bc[dd], ot=c.ot[dd]||[], lv=c.lv[dd]||[], sb=c.sb[dd]||[], kb=c.kb[dd]||[];
+    const day=[ hol?row('🏖️',esc(hol),EN()?'Holiday':'วันหยุด'):'', bc?row(BC_ICON,esc(BC_NAME()),''):'',
+      ot.length?row('🎉',esc(ot.join(', ')),EN()?'Holiday OT':'OT วันหยุด'):'' ].filter(Boolean);
+    const bd=[ ...sb.map(s=>row('🎂',esc(dispNick(s)),esc([EN()?'Staff':'ครู/บุคลากร', s.Position||''].filter(Boolean).join(' · ')))),
+      ...kb.map(b=>row('🎂',esc(dnick(b)),esc([EN()?'Student':'นักเรียน', b.class||''].filter(Boolean).join(' · ')))) ];
+    const lvr=lv.map(l=>row('📝',esc(leaveName(l)),esc([tLeaveType(l.Type), leaveDays(l.Days)+(l.HalfDay?' · '+halfLabel(l.HalfDay):''),
+        l.StartDate+(l.EndDate&&l.EndDate!==l.StartDate?' → '+l.EndDate:'')].filter(Boolean).join(' · ')),
+        leaveStatusPill(String(l.Status||'')), `this.closest('.modal').remove();A_lvView('${esc(l.LeaveID)}')`));
+    lv.forEach(l=>{ (window._LVMAP=window._LVMAP||{})[l.LeaveID]=l; });
+    const body=sec(EN()?'This day':'วันนี้มี',day)+sec(EN()?`Birthdays (${bd.length})`:`วันเกิด (${bd.length})`,bd)+sec(EN()?`On leave (${lv.length})`:`ลา (${lv.length})`,lvr);
+    modal(`<div class="cdy"><div class="cdy-top"><span class="cdy-num">${dd}</span><div><h3>${esc(title)}</h3>
+        <small class="muted">${EN()?`${lv.length} on leave · ${bd.length} birthday${bd.length===1?'':'s'}`:`ลา ${lv.length} · วันเกิด ${bd.length}`}</small></div></div>
+      ${body||`<p class="muted cdy-empty">${EN()?'Nothing on this day.':'ไม่มีรายการในวันนี้'}</p>`}
+      <button class="btn outline block" onclick="this.closest('.modal').remove()">${EN()?'Close':'ปิด'}</button></div>`); };
 
   let LV_TAB='pending';  // default sub-tab (teacher view) = in-progress
   let LV_MAIN='staff';   // main tab: 'staff' (teachers) | 'student'
