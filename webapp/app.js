@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.547'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.548'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -18893,14 +18893,18 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
       ? `<br><small style="color:var(--warn);font-weight:400">📅 ${EN()?`temporary leave from ${esc(ddmmyyyy(s.pauseFrom))}${s.pauseTo?` to ${esc(ddmmyyyy(s.pauseTo))}`:''} — still here until then`:`จะลาชั่วคราว ${esc(ddmmyyyy(s.pauseFrom))}${s.pauseTo?` – ${esc(ddmmyyyy(s.pauseTo))}`:''} · ยังมาเรียนอยู่`}</small>`
       : '';
     /* 🆕 หน้าตาใหม่ (design a-fin "รายคน"): วงกลมอักษร · ชื่อเล่น + ป้ายเดียว · บรรทัดรองบอกยอดและเหตุผลของป้าย
-     * ตัวเลขทุกตัวคือตัวแปรชุดเดียวกับแถวเดิมข้างล่าง ยังไม่มีวันที่ (ผอ. 2026-12-23: ไม่ใส่วันที่ก่อน) */
+     * ตัวเลขทุกตัวคือตัวแปรชุดเดียวกับแถวเดิมข้างล่าง
+     * วันที่ (2026-12-24 "ใส่วันที่ในแถวการเงินเลย"): s.slipOn = วันแนบสลิปล่าสุดที่ยังรอตรวจ · s.paidOn = วันยืนยันรับค่าเทอม
+     * มาจาก financeSummary · ไม่มีวันที่ก็ไม่แสดง (บิลเก่า/ข้อมูลไม่ครบ) — "แจ้งเตือนแล้ว" ไม่มีเพราะระบบไม่ได้เก็บ */
+    const finDay=v=>{ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v||'')); if(!m) return '';
+      return +m[3]+' '+(EN()?EN_MON_SHORT:TH_MON_SHORT)[+m[2]-1]; };
     const NU={ wait:['wait',EN()?'Slip to check':'รอตรวจสลิป'], prepaid:['ok',EN()?'Paid in advance':'ชำระล่วงหน้าแล้ว'],
       other:['wait',EN()?'Tuition paid · other due':'ค่าเทอมครบ · ยังค้างอื่นๆ'], paid:['ok',EN()?'Paid in full':'ชำระครบแล้ว'],
       partial:['wait',EN()?'Part paid':'ชำระบางส่วน'], owed:['bad',EN()?'Unpaid':'ค้างชำระ'], nobill:['info',EN()?'No bill yet':'ยังไม่ออกบิล'] }[st];
-    const nuSub = st==='wait' ? [(EN()?'slip sent ':'แนบสลิปแล้ว ')+baht(pending), stillOwed>0?(EN()?'still due ':'ยังค้าง ')+baht(stillOwed):'']
+    const nuSub = st==='wait' ? [(EN()?'slip sent':'แนบสลิปแล้ว')+(s.slipOn?' '+finDay(s.slipOn):''), baht(pending), stillOwed>0?(EN()?'still due ':'ยังค้าง ')+baht(stillOwed):'']
       : st==='prepaid' ? [prepaySpan(s.prepay)]
       : st==='other' ? [(EN()?'other charges due ':'ค้างอื่นๆ (ไม่ใช่ค่าเทอม) ')+baht(othReal)]
-      : st==='paid' ? [baht(s.collected||tuiOpen+othOpen), EN()?'confirmed':'ยืนยันแล้ว']
+      : st==='paid' ? [baht(s.collected||tuiOpen+othOpen), (EN()?'confirmed':'ยืนยันแล้ว')+(s.paidOn?' '+finDay(s.paidOn):'')]
       : st==='partial' ? [(EN()?'received ':'รับแล้ว ')+baht(s.collected), (EN()?'due ':'คงค้าง ')+baht(stillOwed)]
       : st==='nobill' ? [planLabel(s.plan)]
       : [(EN()?'due ':'คงค้าง ')+baht(stillOwed||tuiOpen+othOpen)];
