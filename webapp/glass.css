@@ -662,3 +662,8 @@ html.glassui .dp-m{background:var(--g-chip);box-shadow:var(--g-rim);}
 html.glassui .dp-m.sel,html.glassui .dp-d.sel{background:linear-gradient(160deg,#4f8bff,var(--blue));}
 html.glassui .dp-foot{border-top-color:rgba(20,27,52,.08);}
 html.glassui[data-theme="dark"] .dp{border-color:rgba(255,255,255,.10);}
+
+/* §36 — 📅 the day card in glass (2026-12-24) */
+html.glassui .cdy-num{background:linear-gradient(160deg,#4f8bff,var(--blue));box-shadow:var(--g-rim);}
+html.glassui .cdy-list{background:var(--g-chip);border-color:transparent;box-shadow:var(--g-rim);}
+html.glassui .cdy-row+.cdy-row{border-top-color:var(--g-line,var(--line));}

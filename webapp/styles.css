@@ -1383,3 +1383,27 @@ span.dp-title{cursor:default;}
 .tp-minutes{grid-template-columns:repeat(4,1fr);}
 .tp-c{height:44px;font-variant-numeric:tabular-nums;}
 html.glassui .tp-seg,html.glassui .tp-step .dp-nav{background:var(--g-chip,var(--surface-2));}
+
+/* 📅 the day card — tap a day on the ดำเนินการ calendar (2026-12-24) */
+.cal .d.cdy-tap{cursor:pointer;}
+.cal .d.cdy-tap:focus-visible{outline:2px solid var(--blue);outline-offset:1px;}
+.cdy-top{display:flex;align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-3);}
+.cdy-top h3{margin:0;font-size:var(--fs-4);line-height:1.3;}
+.cdy-num{flex:none;width:48px;height:48px;border-radius:14px;display:grid;place-items:center;
+  background:var(--blue);color:#fff;font-size:var(--fs-5);font-weight:800;font-variant-numeric:tabular-nums;}
+.cdy-sec{margin-bottom:var(--sp-3);}
+.cdy-h{font-size:var(--fs-1);font-weight:700;color:var(--ink-3);margin:0 var(--sp-1) var(--sp-1);}
+.cdy-list{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surface);}
+.cdy-row{display:flex;align-items:center;gap:var(--sp-3);width:100%;min-height:52px;padding:var(--sp-2) var(--sp-3);
+  background:transparent;border:0;font:inherit;color:inherit;text-align:left;}
+.cdy-row+.cdy-row{border-top:1px solid var(--line);}
+button.cdy-row{cursor:pointer;}
+.cdy-ic{flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--blue-bg);font-size:var(--fs-3);}
+.cdy-tx{flex:1;min-width:0;display:flex;flex-direction:column;}
+.cdy-tx b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cdy-tx small{color:var(--ink-3);font-size:var(--fs-1);line-height:1.4;}
+.cdy-row .pill{flex:none;}
+.cdy-chev{flex:none;color:var(--ink-3);font-size:var(--fs-4);}
+.cdy-empty{text-align:center;padding:var(--sp-4) 0;}
+/* the leave sheet's 'this account is view-only' line is for observers — the admin now reaches it too */
+body:not(.ro-observer) .lv-sheet .lv-ro{display:none;}
