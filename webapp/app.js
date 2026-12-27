@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.551'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.552'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -12185,7 +12185,7 @@
   };
   window.A_otwDel = async (i, btn) => {
     const w=(OTW.days||[])[i]; if(!w) return;
-    if(!await confirmBox(EN()?'Charge OT on these days again?':'กลับมาคิด OT ในวันเหล่านี้ตามปกติ?')) return;
+    if(!confirm(EN()?'Charge OT on these days again?':'กลับมาคิด OT ในวันเหล่านี้ตามปกติ?')) return;
     const old=btn.textContent; btn.disabled=true; btn.textContent='⏳';
     try{ OTW = await api('saveOtWaiveDays',{days:(OTW.days||[]).filter((_,k)=>k!==i)});
       toast(t('c.saved')); window._OTW=OTW; CAL_redraw(); A_otWaiveRender(true); }
@@ -12659,7 +12659,7 @@
     finally{ input.value=''; }
   };
   window.A_certClear = async (which, btn) => {
-    if(!await confirmBox(EN()?'Remove this file?':'ลบไฟล์นี้ออกจากระบบ?')) return;
+    if(!confirm(EN()?'Remove this file?':'ลบไฟล์นี้ออกจากระบบ?')) return;
     const old=btn.textContent; btn.disabled=true; btn.textContent='⏳';
     try{ await api('saveCertAsset',{which, clear:true}); toast(t('c.saved'));
       btn.closest('.modal').remove(); A_certSettings(); }
