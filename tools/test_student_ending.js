@@ -78,17 +78,29 @@ console.log('1) the badge on the bill screen — measured against the month in t
   eq('...and November is after it', /already left/i.test(rowFor(latey, '2026-11')), true);
 
   // a pause covering the whole month is what issueBill refuses; a part-month pause is billed in full
-  const away = stu('away', { paused: true, pauseFrom: '2026-10-01', pauseTo: '2026-10-31' });
+  const away = stu('away', { Status: 'PAUSED', paused: true, pauseFrom: '2026-10-01', pauseTo: '2026-10-31' });
   eq('🔴 a pause covering the whole month says do not bill',
-    /on leave all month/i.test(rowFor(away, '2026-10')), true);
-  const half = stu('half', { paused: true, pauseFrom: '2026-10-10', pauseTo: '2026-10-20' });
+    /on leave all month/i.test(html([away], {}, '2026-10')), true);
+  /* 2026-12-27: shown, but not billable — no checkbox, below everyone else, whatever the list order */
+  eq('🔴 ...has no checkbox to tick', /checkbox/.test(html([away], {}, '2026-10')), false);
+  { const h = html([away, stu('zed')], {}, '2026-10');
+    eq('...sits after the children who can be billed', h.indexOf('icAway') > h.indexOf('value="zed"') && h.indexOf('value="zed"') > 0, true);
+    eq('...and is not a row the counter counts as billable', (h.match(/class="icStu"/g) || []).length, 1); }
+  eq('🔴 the same child in a month before the leave is an ordinary tickable row (the ผอ.\'s wrong-year case)',
+    /class="icStu"/.test(html([away], {}, '2025-10')) && !/icAway/.test(html([away], {}, '2025-10')), true);
+  eq('an already-billed child on leave keeps the billed row and its cancel door',
+    /A_finStudent/.test(html([away], { away: { billed: true, status: 'UNPAID', amount: 1, dueDate: '2026-10-05' } }, '2026-10')), true);
+  const half = stu('half', { Status: 'PAUSED', paused: true, pauseFrom: '2026-10-10', pauseTo: '2026-10-20' });
   eq('🔴 ...and a part-month pause says the opposite, because the school still charges it',
-    /away part of the month/i.test(rowFor(half, '2026-10')), true);
+    /away part of the month/i.test(rowFor(half, '2026-10')) && /class="icStu"/.test(rowFor(half, '2026-10')), true);
+  // returns on the 1st (รามี่) or the 4th: back during the month, so billed
+  eq('🔴 a child who returns on the 1st is billable that month',
+    /class="icStu"/.test(html([stu('ret', { Status: 'PAUSED', pauseFrom: '2026-08-31', pauseTo: '2027-01-01' })], {}, '2027-01')), true);
   eq('a pause in another month says nothing at all',
     /leave|away/i.test(rowFor(half, '2026-12')), false);
-  const openEnded = stu('openEnded', { paused: true, pauseFrom: '2026-09-01', pauseTo: '' });
+  const openEnded = stu('openEnded', { Status: 'PAUSED', paused: true, pauseFrom: '2026-09-01', pauseTo: '' });
   eq('a pause with no return date covers the month too',
-    /on leave all month/i.test(rowFor(openEnded, '2026-10')), true);
+    /on leave all month/i.test(html([openEnded], {}, '2026-10')), true);
 
   /* The lookup shape changed on 2026-09-30: it now comes from billingGroups, so each entry carries
    * `billed` / `dueDate` / `own` alongside the prepayment, which moved under `prepay`. */
@@ -189,8 +201,13 @@ console.log('3) 🔴 CONTROL — the badge must not become a lock');
     st ? { X: st } : {}, '2026-11');
   eq('🔴 a child past their last day is NOT locked', /disabled/.test(one({ endDate: '2026-10-01' })), false);
   eq('🔴 ...nor is one leaving later', /disabled/.test(one({ endDate: '2027-01-31' })), false);
-  eq('🔴 ...nor one on temporary leave all month',
-    /disabled/.test(one({ pauseFrom: '2026-11-01', pauseTo: '2026-11-30' })), false);
+  // changed by the school 2026-12-27: issueBill refuses this child, so the tickable box was the lie
+  eq('🔴 ...but one on temporary leave all month has no box at all',
+    /checkbox/.test(one({ Status: 'PAUSED', pauseFrom: '2026-11-01', pauseTo: '2026-11-30' })), false);
+  // the wrong-year trap: said on screen, and confirmed before anything is written
+  { const fn = /window\.A_issueCombinedDo=async[\s\S]*?issueBillsFor/.exec(app)[0];
+    ok_('🔴 a month already over is confirmed before billing', /if\(icPast\(month\) && !confirm\(/.test(fn));
+    ok_('...and the month is restated when the picker changes', /when\.innerHTML=icWhen\(month\)/.test(app)); }
   eq('CONTROL — but a billed one IS', /disabled/.test(one({}, { billed: true, status: 'UNPAID', dueDate: '2026-11-05' })), true);
 
   /* ...and the server side of the same decision: issueBill must NOT have grown an EndDate refusal,

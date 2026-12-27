@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.550'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.551'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -14772,6 +14772,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     modal(`<h3>🧾 ${EN()?'Issue combined bills':'ออกบิลรวม (เลือกนักเรียน)'}</h3>
       <p class="muted" style="font-size:var(--fs-1)">${EN()?'Pick 2+ students; this issues each one\'s monthly tuition bill and notifies the parents. Parents can pay them combined (one slip) or separately.':'เลือกนักเรียนตั้งแต่ 2 คนขึ้นไป · ระบบจะออกบิลค่าเทอมรายเดือนของแต่ละคนและแจ้งผู้ปกครอง · ผู้ปกครองเลือกจ่ายรวมสลิปเดียวหรือแยกได้'}</p>
       <label class="field"><span>${esc(t('c.month'))}</span><input id="icMonth" type="month" value="${month}" onchange="A_icMonth(this.value)"/></label>
+      <div id="icWhen">${icWhen(month)}</div>
       <label style="display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-1);margin:var(--sp-1) 0"><input type="checkbox" id="icNotify" checked style="width:auto"/> ${EN()?'Notify parents':'แจ้งเตือนผู้ปกครอง'}</label>
       <div id="icCount" class="row" style="gap:var(--sp-2);margin:var(--sp-2) 0"></div>
       <div style="max-height:40vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:var(--sp-2);margin:var(--sp-2) 0"><label style="display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-1);border-bottom:1px solid var(--line);padding-bottom:var(--sp-1)"><input type="checkbox" id="icAll" onchange="document.querySelectorAll('.icStu:not([disabled])').forEach(c=>c.checked=this.checked)" style="width:auto"/> <b>${EN()?'Select all':'เลือกทั้งหมด'}</b></label>
@@ -14805,6 +14806,13 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
    * a final bill after the last day is sometimes exactly what the ผอ. means to issue. The row says
    * what it knows and the decision stays hers.
    */
+  /* THE MONTH, SAID AGAIN IN พ.ศ. (ผอ. 2026-12-27). The phone's own month picker writes "มกราคม 2026"; in
+   * December the ผอ. picked January and got LAST January — nobody was on leave then, so every child on
+   * leave looked billable. A month already gone is called out here and confirmed before billing. */
+  const icPast = m => !!m && m < monthStr();
+  const icWhen = m => !m ? '' : icPast(m)
+    ? `<p style="margin:var(--sp-1) 0;padding:var(--sp-2);border-radius:8px;background:var(--bad-bg);border:1px solid var(--bad);color:var(--bad);font-size:var(--fs-1);font-weight:600">⚠️ ${EN()?'Billing':'งวด'} ${esc(monthNameYear(m))} — ${EN()?'this month is already over. Check the year.':'เดือนนี้ผ่านมาแล้ว กรุณาตรวจสอบปี'}</p>`
+    : `<p style="margin:var(--sp-1) 0;font-size:var(--fs-1);font-weight:600">🧾 ${EN()?'Billing':'ออกบิลงวด'} ${esc(monthNameYear(m))}</p>`;
   function icRows(students, by, month){
     const M = month || monthStr();
     const mStart = M+'-01';
@@ -14817,7 +14825,8 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     const chip = (bg,line,ink,label,sub) => `<span style="flex:0 0 auto;text-align:right;line-height:1.3">
       <b style="display:inline-block;background:var(--${bg});border:1px solid var(--${line});color:var(--${ink});border-radius:999px;padding:var(--sp-0) var(--sp-2);font-size:var(--fs-1);white-space:nowrap">${label}</b>
       ${sub?`<br><small class="muted" style="font-size:var(--fs-1)">${sub}</small>`:''}</span>`;
-    return students.map(s=>{ const st=by[s.StudentID]||null;
+    const away=[];   // on leave ALL month — listed after everyone else, no checkbox, not counted
+    const list = students.map(s=>{ const st=by[s.StudentID]||null;
       const pp=st&&st.prepay ? st.prepay : null;          // the prepayment itself, when there is one
       const pi=pp;                                        // (kept: every branch below reads `pi`)
       /* ALREADY BILLED — LOCKED UNTIL THE BILL IS CANCELLED.
@@ -14835,7 +14844,18 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
        * the bill is cancelled — otherwise this is a dead end and somebody works around it. */
       const billed = !!(st && st.billed);
       const end = s.endDate||'';
-      const pFrom = s.pauseFrom||'', pTo = s.pauseTo||'';
+      // the same three conditions as pausedWholeMonth_ in engine.js, Status included
+      const pOn = String(s.Status||'')==='PAUSED';
+      const pFrom = pOn ? (s.pauseFrom||'') : '', pTo = pOn ? (s.pauseTo||'') : '';
+      const allMonth = pOn && (!pFrom || pFrom<=mStart) && (!pTo || pTo>=mEnd);
+      /* SHOWN, NOT BILLABLE (ผอ. 2026-12-27, replacing "ยังติ๊กได้" for this one case). issueBill refuses this
+       * child anyway, so a tickable box only promised a bill that never came. Leaving dates and part-month
+       * leave stay tickable — those bills ARE issued. Billed / prepaid rows keep their own lock and door. */
+      if(allMonth && !billed && !pi){
+        away.push(`<div class="icAway" style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2);padding:var(--sp-1) 0">
+          <span style="flex:1 1 150px;min-width:0"><b>${esc(dispNick(s))}</b> <small class="muted">${esc(nm(s))} · ${esc(s.Class||'')}</small></span>
+          <small class="muted" style="margin-left:auto">${pFrom?esc(fullDate(pFrom)):''} – ${pTo?esc(fullDate(pTo)):(EN()?'no return date':'ยังไม่กำหนดกลับ')}</small></div>`);
+        return ''; }
       let note='';
       if(billed){
         /* 🔴 EXACTLY 'PAID', not "contains PAID". `/PAID/i` matches **UNPAID**, so every unpaid bill
@@ -14854,11 +14874,8 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
         note = chip('warn-bg','warn-line','warn', `🎓 ${EN()?'LAST MONTH':'เดือนสุดท้าย'}`, esc(fullDate(end)));
       else if(end)
         note = chip('warn-bg','warn-line','warn', `🎓 ${EN()?'leaving':'กำลังจะสิ้นสุด'}`, esc(fullDate(end)));
-      // a pause covering the WHOLE month is what issueBill refuses (STUDENT_PAUSED); a part-month
-      // pause is still billed in full, and saying so stops it looking like the same thing
-      else if(pFrom && pFrom<=mStart && (!pTo || pTo>=mEnd))
-        note = chip('bad-bg','bad','bad', `🚫 ${EN()?'ON LEAVE ALL MONTH':'ลาตลอดเดือน'}`, esc(fullDate(pFrom))+(pTo?' – '+esc(fullDate(pTo)):''));
-      else if(pFrom && !(pFrom>mEnd || (pTo && pTo<mStart)))
+      // whole-month leave never reaches here (see `away`); a part-month leave is still billed in full
+      else if(pFrom && !allMonth && !(pFrom>mEnd || (pTo && pTo<mStart)))
         note = tag('warn', `🏖️ ${EN()?'away part of the month':'ลาบางส่วนของเดือน'}<br><span style="font-weight:400">${EN()?'billed as usual':'ยังคิดเต็มเดือน'}</span>`);
       /* THE BILLING ROUND, PER CHILD — asked in the same breath: "ในกรณีที่มีการระบุเหมือนในการเงิน
        * รอบบิล ให้แสดงวันที่ว่า คนไหน รอบบิลวันไหนด้วย". `own` is what tells a family's OWN agreed day
@@ -14886,9 +14903,14 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
         <input type="checkbox" class="icStu" value="${s.StudentID}" style="width:auto;flex:0 0 auto"${lock?' disabled':''}/>
         <span style="flex:1 1 150px;min-width:0"><b>${esc(dispNick(s))}</b> <small class="muted">${esc(nm(s))} · ${esc(s.Class||'')}</small>${round}</span>${right}</label>`;
     }).join('');
+    return list + (away.length ? `<div style="margin-top:var(--sp-2);padding:var(--sp-2);border-radius:8px;background:var(--surface-2);border:1px solid var(--line)">
+      <b style="font-size:var(--fs-1)">⏸️ ${EN()?'On leave all month — not billed':'ลาชั่วคราว: ไม่ออกบิล'} (${away.length})</b>
+      <small class="muted" style="display:block">${EN()?'For information only. If money is owed, issue a bill for that child with an amount you enter.':'แสดงให้ทราบเท่านั้น · ถ้าจำเป็นต้องเก็บเงิน ให้ออกบิลรายคนโดยใส่ยอดเอง'}</small>
+      ${away.join('')}</div>` : '');
   }
   window.A_icMonth=async(month)=>{ const el=$('#icRows'); if(!el) return;
     const all=$('#icAll'); if(all) all.checked=false;
+    const when=$('#icWhen'); if(when) when.innerHTML=icWhen(month);
     /* SAY THAT IT IS WORKING. The ผอ. read "เหมือนกับการดึงข้อมูลว่าได้ออกบิลครบถ้วนค่อนข้างช้า" off a
      * list that simply sat there showing the PREVIOUS month's rows while the new month was fetched —
      * so a slow answer and a wrong answer looked identical. billingGroups walks every child's
@@ -14908,9 +14930,12 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     const all=[...document.querySelectorAll('.icStu')];
     const locked=all.filter(c=>c.disabled).length;
     el.innerHTML=`<span class="pill ok">${all.length-locked} ${EN()?'can be issued':'ยังไม่ออกบิล'}</span>
-      <span class="pill" style="background:var(--surface-2)">${locked} ${EN()?'locked':'ออกบิลแล้ว / ชำระล่วงหน้า'}</span>`; };
+      <span class="pill" style="background:var(--surface-2)">${locked} ${EN()?'locked':'ออกบิลแล้ว / ชำระล่วงหน้า'}</span>${(n=>n?`
+      <span class="pill" style="background:var(--surface-2)">⏸️ ${n} ${EN()?'on leave':'ลาชั่วคราว'}</span>`:'')(document.querySelectorAll('.icAway').length)}`; };
   window.A_issueCombinedDo=async(btn)=>{ const m=btn.closest('.modal'); const ids=[...m.querySelectorAll('.icStu:checked')].map(c=>c.value); const month=m.querySelector('#icMonth').value; const notify=m.querySelector('#icNotify').checked;
     if(!ids.length){ toast(EN()?'Select at least one student':'เลือกนักเรียนอย่างน้อย 1 คน'); return; }
+    if(icPast(month) && !confirm(EN()?`${monthNameYear(month)} is already over. Issue ${ids.length} bill(s) for it anyway?`
+      :`งวด ${monthNameYear(month)} ผ่านมาแล้ว ยืนยันออกบิลย้อนหลัง ${ids.length} คน?`)) return;
     /* 🔴 THE WINDOW STAYED OPEN LONG AFTER THE BILLS WERE WRITTEN.
      *
      * Reported by the ผอ. 2026-09-30: "ตอนนี้กดออกบิลเรียบร้อยหมดแล้ว แต่ระบบไม่ปิดหน้าต่างหลังจาก
