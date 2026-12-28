@@ -221,7 +221,7 @@ console.log('6) the screens: look first, and a way out that is easy to reach');
 // ============================================================================================
 {
   ok_('the button now opens a CHECK, not the run', /onclick="A_genBillsCheck\(this\)"/.test(appCode));
-  ok_('...which asks for a preview', /api\('generateMonthlyBills',\{month,preview:true\}\)/.test(appCode));
+  ok_('...which asks for a preview', /api\('generateMonthlyBills',Object\.assign\(\{month,preview:true\}/.test(appCode));
   ok_('🎓 the finishing children are the first warning on it',
     /ending\.length\?[\s\S]{0,400}นักเรียนที่กำลังจะสิ้นสุดการเรียน/.test(app));
   ok_('...and it says they ARE still billed, so nobody "fixes" it by cancelling them',
