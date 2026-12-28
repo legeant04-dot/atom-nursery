@@ -506,6 +506,7 @@ function createAtomAPI(M, GROWTH_STD) {
    * the 31st in November — becomes the LAST day of that month rather than rolling into the next one,
    * which would move the due date past the month the bill is for.
    */
+  const BILL_REMIND_DAYS = 5;   // how many days before a round falls due the admin is told it is not billed yet
   const billingDayOf = s => { const d=parseInt(String((s&&s.BillingDay)||'').trim(),10);
     if(d>=1&&d<=31) return d;
     const c=parseInt(String(cfg.BillingDueDay!=null?cfg.BillingDueDay:5),10);
@@ -3316,9 +3317,15 @@ function createAtomAPI(M, GROWTH_STD) {
       const preview=!!p.preview;
       const runId = preview ? '' : ('BR-'+month+'-'+stampLocal().replace(/[^0-9]/g,''));
       const willBill=[], ending=[];
+      /* ONE BILLING ROUND AT A TIME (ผอ. 2026-12-28: "ไม่มีให้เลือกว่าออกบิลเฉพาะกลุ่มวันที่ 1 ส่วนกลุ่มวันที่ 15
+       * ยังไม่ให้ออก"). `days` is echoed back: a screen that asked for one round refuses to go on when a
+       * server that does not know the word answers for everybody. */
+      const days = p.days==null ? null : [].concat(p.days).map(Number).filter(d=>d>=1&&d<=31);
+      if(days && !days.length) fail('BAD_INPUT','ยังไม่ได้เลือกกลุ่มวันตัดรอบบิล');
       // enrolledStudents, not activeStudents: a child paused only PART of this month is still billed,
       // and the paused-all-month check below is what actually excludes them (with a reason).
-      enrolledStudents(month).forEach(s=>{ if(M.payments.find(x=>x.StudentID===s.StudentID&&ym(x.Month)===month))return;
+      enrolledStudents(month).forEach(s=>{ if(days && days.indexOf(billingDayOf(s))<0) return;
+        if(M.payments.find(x=>x.StudentID===s.StudentID&&ym(x.Month)===month))return;
         if(pausedWholeMonth_(s, month)){ paused.push({studentId:s.StudentID, name:s.NameTH||s.Name||'', nick:s.Nickname||'', from:ymd(s.PauseFrom||''), to:ymd(s.PauseTo||'')}); return; }
         /* Bought and paid for in advance — see issueBill for why this is not just harmless noise.
          * Reported back BY NAME AND BY POSITION ("เดือนที่ 1/6"), because "ข้าม 3 คน" tells the
@@ -3344,7 +3351,7 @@ function createAtomAPI(M, GROWTH_STD) {
         if(ymd(s.EndDate||'')) ending.push({studentId:s.StudentID, nick:s.Nickname||'', name:s.NameTH||s.Name||'',
           className:s.Class||'', endDate:ymd(s.EndDate), reason:s.EndReason||'', amount:pr.amount,
           lastMonth: ymd(s.EndDate).slice(0,7)===ym(month)});
-        willBill.push({studentId:s.StudentID, nick:s.Nickname||'', name:s.NameTH||s.Name||'', className:s.Class||'', amount:pr.amount});
+        willBill.push({studentId:s.StudentID, nick:s.Nickname||'', name:s.NameTH||s.Name||'', className:s.Class||'', amount:pr.amount, day:billingDayOf(s)});
         if(!preview){
           M.payments.push({BillingID:'BL-'+month+'-'+s.StudentID,StudentID:s.StudentID,Month:month,Items:[['ค่าเทอม '+((plan&&plan.labelTH)||'')+note,pr.amount]],Amount:pr.amount,OTRollover:0,DueDate:billDueDate(s,month),PaidDate:'',Status:'UNPAID',SlipUrl:'',SlipAmount:0,VerifiedStatus:'',Auto:true,BillRun:runId,IssuedDate:todayLocal()});
         }
@@ -3352,9 +3359,9 @@ function createAtomAPI(M, GROWTH_STD) {
       /* NOTHING IS LOGGED BY A RUN THAT WROTE NOTHING. A preview is a read; recording it would fill
        * the audit trail with the admin looking at a screen, and make the one entry that matters —
        * "bills were issued" — harder to find rather than easier. */
-      if(!preview && created) logAct('generateMonthlyBills', runId, created+' ใบ เดือน '+month+' รวม ฿'+
+      if(!preview && created) logAct('generateMonthlyBills', runId, created+' ใบ เดือน '+month+(days?' กลุ่มวันที่ '+days.join(','):'')+' รวม ฿'+
         willBill.reduce((a,x)=>a+Number(x.amount||0),0), actorOf(p));
-      return {month,created,noPlan,notYet,prorated,paused,prepaid,ending,willBill,preview,runId}; },
+      return {month,days,created,noPlan,notYet,prorated,paused,prepaid,ending,willBill,preview,runId}; },
     /* ---- THE LAST BULK RUN, AND UNDOING IT ------------------------------------------------------
      * Asked 2026-09-30: "ผมออกบิลของเดือน September ตอน 14:48 ไปอีกครั้ง ไม่แน่ใจว่ามีผลอะไรไหม ...
      * หากดำเนินการผิดพลาดจะต้องเรียกการออกบิลทั้งหมดย้อนกลับได้".
@@ -6133,7 +6140,11 @@ function createAtomAPI(M, GROWTH_STD) {
       enrolledStudents(month).forEach(s=>{
         const b=M.payments.find(x=>String(x.StudentID)===String(s.StudentID)&&ym(x.Month)===month);
         const pi=prepayInfo_(s.StudentID, month);
+        /* what issueBill WOULD put on this child's bill, or why it would refuse — the same function, so the
+         * summary shown before confirming cannot add up to something the run does not do (ผอ. 2026-12-28) */
+        const q=b?null:issueQuote_(s, month, {studentId:s.StudentID});
         (by[billingDayOf(s)]||(by[billingDayOf(s)]=[])).push({
+          day:billingDayOf(s), quote:q&&!q.refuse?Number(q.amount)||0:null, quoteWhy:q&&q.refuse?q.refuse[1]:'',
           studentId:s.StudentID, nick:s.Nickname||'', nickEN:s.NicknameEN||'',
           name:s.NameTH||s.Name||'', nameEN:s.NameEN||'', className:s.Class||'', plan:s.Plan||'',
           // whether this day is the family's OWN agreement or the school's default falling through
@@ -6311,6 +6322,16 @@ function createAtomAPI(M, GROWTH_STD) {
         if(String(pc.EnableChildRate||'false').toLowerCase()!=='true') return false;
         const set=v=>(v!=null && v!=='' && isFinite(Number(v)));
         return !set(pc.ChildThreshold) || !set(pc.ChildMultiplier); }).length, 'payroll');
+
+      /* 🧾 รอบบิลที่ถึงเวลาออกแล้วแต่ยังไม่ออก — เตือนตั้งแต่ 5 วันก่อนครบกำหนด (ผอ. 2026-12-28)
+       * นับจาก billingGroups ตัวเดียวกับแท็บ "รอบบิล" ที่แถวนี้พาไป · เดือนนี้เตือนต่อจนสิ้นเดือน
+       * เดือนหน้าดูเฉพาะเมื่อเหลือไม่เกิน 5 วันจะถึงวันที่ 1 ขึ้นไป (วันครบกำหนดเร็วสุดคือวันที่ 1) */
+      { const mm=today.slice(0,7), [Y,Mo]=mm.split('-').map(Number);
+        const nx=Mo===12?(Y+1)+'-01':Y+'-'+String(Mo+1).padStart(2,'0');
+        const rounds=[];
+        [mm].concat(dayDiff(nx+'-01',today)<=BILL_REMIND_DAYS?[nx]:[]).forEach(mo=>H.billingGroups({month:mo}).groups.forEach(g=>{
+          if(g.pending>0 && dayDiff(g.dueDate,today)<=BILL_REMIND_DAYS) rounds.push({month:mo, day:g.day, dueDate:g.dueDate, n:g.pending}); }));
+        add('billDue', rounds.reduce((a,r)=>a+r.n,0), 'finance', {rounds}); }
 
       /* 🔔 กล่องข้อความแอดมินไม่ได้นับที่นี่ — มันเป็นเส้นทางฝั่ง .gs (ADMIN_INBOX ไม่ได้อยู่ใน
        * คอลเล็กชันของ engine) และกระดิ่งบนหัวจอบอกจำนวนนั้นอยู่แล้วตลอดเวลา · การนับซ้ำในสองที่

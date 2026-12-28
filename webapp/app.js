@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.553'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.554'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -9310,6 +9310,7 @@
       api('adminTodo',{staffId:USER.staffId}).catch(()=>null),
       api('financeTrend',{staffId:USER.staffId,months:6}).catch(()=>null)]);
     window._TODO = todo; window._TREND = trend;
+    setTimeout(A_billRemind, 900);   // once the dashboard is up
     const pendN=pend.length;
     // ---- payment tracking (this month): monthly tuition + student OT collection ----
     /* THREE KINDS OF MONEY, EACH REPORTED AS ITSELF.
@@ -9378,6 +9379,7 @@
       orphanSlips:['สลิปที่รายการปิดไปแล้ว — รอเคลียร์', 'slips whose item was already closed'],
       withdraw:   ['ใบแจ้งออกรอดำเนินการ', 'withdrawals to process'],
       applications:['ใบสมัครเรียนรอพิจารณา', 'applications waiting for a decision'],
+      billDue:    ['นักเรียนที่ถึงรอบแต่ยังไม่ออกบิล', 'children due for billing, not billed yet'],
       noCheckout: ['วันที่ครูลืมลงเวลาออก (เดือนนี้)', 'days a teacher never clocked out'],
       journals:   ['สมุดบันทึกวันนี้ที่ยังไม่ได้ส่ง', 'journals not sent today'],
       ending:     ['เด็กที่ถึงวันสุดท้ายภายใน 7 วัน', 'children finishing within 7 days'],
@@ -9393,9 +9395,9 @@
       slips:"A_finTab('wait')",
       /* ...and this one, which had no entry at all and therefore fell through to GO('manage') —
          a screen with nothing about slips on it. ผอ. 2026-10-29: "กดแล้วไปที่หน้าจัดการ แล้วยังไงต่อ?" */
-      orphanSlips:"A_finTab('wait')", withdraw:"GO('manage')", applications:"A_applications()", noCheckout:"A_staffMonth()", journals:"A_journals()",
+      orphanSlips:"A_finTab('wait')", withdraw:"GO('manage')", billDue:'A_billRound()', applications:"A_applications()", noCheckout:"A_staffMonth()", journals:"A_journals()",
       ending:"GO('manage')", graceSoon:"GO('manage')", childRate:"GO('payroll')" };
-    const TODO_TONE = { slips:'bad', studentOT:'bad', noCheckout:'warn', graceSoon:'warn', journals:'warn',
+    const TODO_TONE = { billDue:'warn', slips:'bad', studentOT:'bad', noCheckout:'warn', graceSoon:'warn', journals:'warn',
       // เรื่องเงินที่ยังไม่ถูกต้อง — โทนเดียวกับ noCheckout ซึ่งเป็นเงินเดือนที่ยังคำนวณไม่ได้เหมือนกัน
       childRate:'warn' };
     const todoHtml = (() => {
@@ -14762,17 +14764,21 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
    * here because the round is grouped by day and this list is by child. */
   const icStateOf = bg => { const by={};
     ((bg&&bg.groups)||[]).forEach(g=>(g.students||[]).forEach(s=>{ by[s.studentId]=Object.assign({day:g.day}, s); }));
+    /* children on leave live in their own group since 2026-10-30, and this lookup never followed them: one away
+     * for PART of the month who already had a bill showed no "ออกบิลแล้ว" and could be ticked again (2026-12-28) */
+    (((bg&&bg.pausedGroup)||{}).students||[]).forEach(s=>{ by[s.studentId]=Object.assign({day:Number(String(s.dueDate||'').slice(8,10))||0}, s); });
     return by; };
   window.A_issueCombined=async()=>{ const month=monthStr();
     const [students,bg]=await Promise.all([
       (A_CACHE.students&&A_CACHE.students.length)?Promise.resolve(A_CACHE.students):api('listStudents'),
       api('billingGroups',{month}).catch(()=>null)]);
     A_CACHE.students=students; window._IC_STU=students;
-    const pre={byStudent:icStateOf(bg)};
+    const pre={byStudent:icStateOf(bg)}; window._IC_BY=pre.byStudent; IC_DAY=0;
     modal(`<h3>🧾 ${EN()?'Issue combined bills':'ออกบิลรวม (เลือกนักเรียน)'}</h3>
       <p class="muted" style="font-size:var(--fs-1)">${EN()?'Pick 2+ students; this issues each one\'s monthly tuition bill and notifies the parents. Parents can pay them combined (one slip) or separately.':'เลือกนักเรียนตั้งแต่ 2 คนขึ้นไป · ระบบจะออกบิลค่าเทอมรายเดือนของแต่ละคนและแจ้งผู้ปกครอง · ผู้ปกครองเลือกจ่ายรวมสลิปเดียวหรือแยกได้'}</p>
       <label class="field"><span>${esc(t('c.month'))}</span><input id="icMonth" type="month" value="${month}" onchange="A_icMonth(this.value)"/></label>
       <div id="icWhen">${icWhen(month)}</div>
+      <div id="icDays">${icDayBar()}</div>
       <label style="display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-1);margin:var(--sp-1) 0"><input type="checkbox" id="icNotify" checked style="width:auto"/> ${EN()?'Notify parents':'แจ้งเตือนผู้ปกครอง'}</label>
       <div id="icCount" class="row" style="gap:var(--sp-2);margin:var(--sp-2) 0"></div>
       <div style="max-height:40vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:var(--sp-2);margin:var(--sp-2) 0"><label style="display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-1);border-bottom:1px solid var(--line);padding-bottom:var(--sp-1)"><input type="checkbox" id="icAll" onchange="document.querySelectorAll('.icStu:not([disabled])').forEach(c=>c.checked=this.checked)" style="width:auto"/> <b>${EN()?'Select all':'เลือกทั้งหมด'}</b></label>
@@ -14781,7 +14787,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
         ? 'A child who already has a bill for this month is locked. Cancel the bill on their finance screen to issue a new one.'
         : 'นักเรียนที่มีบิลของเดือนนี้แล้วจะถูกล็อกไว้ · หากต้องการออกบิลใหม่ ให้ยกเลิกบิลเดิมที่หน้าการเงินของนักเรียนคนนั้นก่อน'}</p>
       ${/* the button stays on screen while the list scrolls (ผอ. 2026-12-24) — same pinned bar as OT */''}<div class="ot-foot">
-      <button class="btn block" onclick="A_issueCombinedDo(this)">🧾 ${EN()?'Issue bills':'ออกบิล'}</button>
+      <button class="btn block" onclick="A_icReview(this)">🧾 ${EN()?'Check and issue':'ตรวจสอบและออกบิล'}</button>
       <button class="btn outline block" style="margin-top:var(--sp-2)" onclick="this.closest('.modal').remove()">${esc(t('c.close'))}</button></div>`);
     icCount(); };
   // "เลือกทั้งหมด" must not tick a child it cannot bill, which is why the disabled ones are excluded
@@ -14809,6 +14815,43 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
   /* THE MONTH, SAID AGAIN IN พ.ศ. (ผอ. 2026-12-27). The phone's own month picker writes "มกราคม 2026"; in
    * December the ผอ. picked January and got LAST January — nobody was on leave then, so every child on
    * leave looked billable. A month already gone is called out here and confirmed before billing. */
+  /* ONE BILLING ROUND AT A TIME (ผอ. 2026-12-28: "ผมต้องมานั่งติ๊กว่ายังไม่ต้องออกสำหรับกลุ่มวันที่ 15 เอง").
+   * Nothing is ticked on opening. Picking a round shows only that round and ticks the children in it who can be
+   * billed; a child on leave for part of the month is shown but left for the admin to decide, as on รอบบิล. */
+  let IC_DAY=0;   // 0 = every round
+  const icDayBar = () => { const n={}; Object.values(window._IC_BY||{}).forEach(s=>{ if(!s.day) return;
+      n[s.day]=(n[s.day]||0)+(s.billed||s.prepaid||s.pausedMonth||s.notStarted?0:1); });
+    const days=Object.keys(n).map(Number).sort((a,b)=>a-b); if(days.length<2) return '';
+    const b=(d,label)=>`<button type="button" class="${IC_DAY===d?'active':''}" onclick="A_icDay(${d})">${label}</button>`;
+    return `<small class="muted" style="display:block;margin-top:var(--sp-2)">${EN()?'Billing round (left to bill)':'เลือกกลุ่มรอบบิล (จำนวนที่รอออกบิล)'}</small>
+      <div class="seg" style="margin:var(--sp-1) 0 var(--sp-2)">${b(0,EN()?'All':'ทั้งหมด')}${days.map(d=>b(d,`📅 ${EN()?'Day':'วันที่'} ${d} (${n[d]})`)).join('')}</div>`; };
+  const icShown = () => { const by=window._IC_BY||{}; return (window._IC_STU||[]).filter(s=>!IC_DAY || (by[s.StudentID]||{}).day===IC_DAY); };
+  window.A_icDay=d=>{ IC_DAY=d; const by=window._IC_BY||{};
+    $('#icDays').innerHTML=icDayBar(); $('#icRows').innerHTML=icRows(icShown(), by, $('#icMonth').value); $('#icAll').checked=false;
+    if(d) document.querySelectorAll('.icStu:not([disabled])').forEach(c=>{ const s=by[c.value]||{}; c.checked=!s.paused&&!s.notStarted; });
+    icCount(); };
+  /* THE SUMMARY BEFORE ANY BILL IS WRITTEN: how many, how much, which round — and a warning when two rounds are
+   * mixed. Amounts come from the server's own issueQuote_ (billingGroups.quote), never worked out here. */
+  window.A_icReview=btn=>{ const m=btn.closest('.modal'), by=window._IC_BY||{}, month=m.querySelector('#icMonth').value;
+    const ids=[...m.querySelectorAll('.icStu:checked')].map(c=>c.value);
+    if(!ids.length){ toast(EN()?'Select at least one student':'เลือกนักเรียนอย่างน้อย 1 คน'); return; }
+    const g={}, no=[]; let sum=0, known=true;
+    ids.forEach(id=>{ const s=by[id]||{}; if(s.quoteWhy){ no.push([id,s.quoteWhy]); return; }
+      const d=s.day||0; g[d]=g[d]||{n:0,sum:0,due:s.dueDate}; g[d].n++;
+      if(s.quote==null) known=false; else { g[d].sum+=s.quote; sum+=s.quote; } });
+    const days=Object.keys(g).map(Number).sort((a,b)=>a-b), n=ids.length-no.length;
+    const who=id=>{ const s=(window._IC_STU||[]).find(x=>x.StudentID===id); return s?dispNick(s):id; };
+    const r=modal(`<h3>🧾 ${EN()?'Check before issuing':'ตรวจสอบก่อนออกบิล'}</h3>${icWhen(month)}
+      ${days.length>1?`<div class="card" style="padding:var(--sp-2);background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn);font-weight:600;font-size:var(--fs-1)">⚠️ ${EN()?'More than one billing round is selected':'เลือกไว้มากกว่า 1 กลุ่มรอบบิล'} (${days.map(d=>(EN()?'day ':'วันที่ ')+(d||'-')).join(', ')})</div>`:''}
+      <div class="card" style="padding:var(--sp-3);background:var(--blue-bg);border-color:var(--blue-line)">
+        <div class="spread"><b>${EN()?'About to bill':'กำลังจะออกบิล'}</b><b style="font-size:var(--fs-3);color:var(--blue)">${n} ${EN()?'children':'คน'}</b></div>
+        <div class="spread"><span class="muted">${EN()?'Total':'ยอดรวม'}</span><b>${known?baht(sum):'-'}</b></div>
+        ${days.map(d=>`<div class="list-item"><span>📅 ${EN()?'Day':'กลุ่มวันที่'} ${d||'-'}${g[d].due?`<br><small class="muted">${EN()?'due':'ครบกำหนด'} ${esc(fullDate(g[d].due))}</small>`:''}</span><span style="text-align:right"><b>${g[d].n} ${EN()?'children':'คน'}</b>${known?`<br><small class="muted">${baht(g[d].sum)}</small>`:''}</span></div>`).join('')}</div>
+      ${no.length?`<div class="card" style="padding:var(--sp-2)"><b style="font-size:var(--fs-1)">🚫 ${EN()?'Ticked, but will NOT be billed':'ติ๊กไว้ แต่ระบบจะไม่ออกบิลให้'} (${no.length})</b>${no.map(x=>`<div class="list-item"><span><b>${esc(who(x[0]))}</b><br><small class="muted">${esc(x[1])}</small></span></div>`).join('')}</div>`:''}
+      <p class="muted" style="font-size:var(--fs-1)">${m.querySelector('#icNotify').checked?(EN()?'Parents will be notified.':'จะแจ้งเตือนผู้ปกครองด้วย'):(EN()?'Parents will NOT be notified.':'จะไม่แจ้งเตือนผู้ปกครอง')}</p>
+      <div class="row" style="gap:var(--sp-2)"><button class="btn outline" style="flex:1" onclick="this.closest('.modal').remove()">← ${EN()?'Back':'ย้อนกลับ'}</button>
+        <button class="btn" id="icGo" style="flex:1"${n?'':' disabled'}>✅ ${EN()?'Issue the bills':'ยืนยันออกบิล'}</button></div>`);
+    r.querySelector('#icGo').onclick=()=>{ r.remove(); A_issueCombinedDo(btn); }; };
   const icPast = m => !!m && m < monthStr();
   const icWhen = m => !m ? '' : icPast(m)
     ? `<p style="margin:var(--sp-1) 0;padding:var(--sp-2);border-radius:8px;background:var(--bad-bg);border:1px solid var(--bad);color:var(--bad);font-size:var(--fs-1);font-weight:600">⚠️ ${EN()?'Billing':'งวด'} ${esc(monthNameYear(m))} — ${EN()?'this month is already over. Check the year.':'เดือนนี้ผ่านมาแล้ว กรุณาตรวจสอบปี'}</p>`
@@ -14917,7 +14960,10 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
      * prepayments, and on Apps Script that is not instant. */
     el.innerHTML=`${skel('rows',3)}`;
     const cnt=$('#icCount'); if(cnt) cnt.innerHTML='';
+    IC_DAY=0; window._IC_BY={}; const bar=$('#icDays'); if(bar) bar.innerHTML='';
     let by={}, ok=true; try{ by=icStateOf(await api('billingGroups',{month})); }catch(e){ ok=false; }
+    if($('#icMonth')&&$('#icMonth').value!==month) return;   // a newer month was picked while this one loaded
+    window._IC_BY=by; if(bar) bar.innerHTML=icDayBar();
     el.innerHTML=(ok?'':`<p style="color:var(--warn);font-size:var(--fs-1);margin:var(--sp-0)">⚠️ ${EN()
       ? 'Could not read this month’s bills — the list below does not know who has already been billed.'
       : 'อ่านข้อมูลบิลของเดือนนี้ไม่สำเร็จ — รายการด้านล่างจะไม่รู้ว่าใครออกบิลไปแล้ว'}</p>`)
@@ -15016,13 +15062,29 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
    * means a family billed (or not) contrary to what the admin was shown.
    */
   window.A_genBills=()=>{ modal(`<h3>${ic('calendar')} ${esc(t('bill.genTitle'))}</h3><p class="muted" style="font-size:var(--fs-1)">${esc(t('bill.genNote'))}</p>
-    <label class="field"><span>${esc(t('c.month'))}</span><input type="month" id="gbMonth" value="${monthStr()}"/></label>
+    <label class="field"><span>${esc(t('c.month'))}</span><input type="month" id="gbMonth" value="${monthStr()}" onchange="A_gbMonth(this.value)"/></label>
+    <div id="gbDays"></div>
     <button class="btn block" onclick="A_genBillsCheck(this)">${ic('search')} ${EN()?'Check before issuing':'ตรวจสอบก่อนออกบิล'}</button>
-    <button class="btn-ghost block" style="margin-top:var(--sp-2)" onclick="A_billUndo()">↩️ ${EN()?'Undo the last bill run':'ย้อนกลับการออกบิลล่าสุด'}</button>`); };
+    <button class="btn-ghost block" style="margin-top:var(--sp-2)" onclick="A_billUndo()">↩️ ${EN()?'Undo the last bill run':'ย้อนกลับการออกบิลล่าสุด'}</button>`); A_gbMonth(monthStr()); };
+  /* WHICH ROUND — asked every time, nothing chosen for them (ผอ. 2026-12-28). This run used to bill the 15th's
+   * families together with everybody else. null = not chosen yet · 0 = every round. */
+  let GB_DAY=null;
+  window.A_gbMonth=async month=>{ GB_DAY=null; const el=$('#gbDays'); if(!el) return; el.innerHTML=skel('lines',1);
+    let bg=null; try{ bg=await api('billingGroups',{month}); }catch(e){}
+    if(!el.isConnected || $('#gbMonth').value!==month) return;
+    const gs=(bg&&bg.groups)||[]; const b=(d,l)=>`<button type="button" data-d="${d}" onclick="A_gbDay(${d})">${l}</button>`;
+    el.innerHTML=`<p style="margin:0 0 var(--sp-1);font-size:var(--fs-1);font-weight:600">🧾 ${esc(monthNameYear(month))} · ${EN()?'which billing round?':'ออกบิลกลุ่มไหน?'}</p>
+      <div class="seg">${gs.map(g=>b(g.day,`📅 ${EN()?'Day':'วันที่'} ${g.day} (${g.pending})`)).join('')}${b(0,EN()?'Every round':'ทุกกลุ่ม')}</div>`; };
+  window.A_gbDay=d=>{ GB_DAY=d; document.querySelectorAll('#gbDays button').forEach(x=>x.classList.toggle('active',Number(x.dataset.d)===d)); };
   /** The dry run, and the warning screen built from it. Nothing has been written when this appears. */
-  window.A_genBillsCheck=async(btn)=>{ const m=btn.closest('.modal'); const month=m.querySelector('#gbMonth').value;
+  window.A_genBillsCheck=async(btn)=>{ const m=btn.closest('.modal'); const month=m.querySelector('#gbMonth').value; const day=GB_DAY;
+    if(day===null){ toast(EN()?'Choose a billing round first':'เลือกกลุ่มรอบบิลก่อน'); return; }
     btn.disabled=true;
-    let r; try{ r=await api('generateMonthlyBills',{month,preview:true}); }catch(e){ err(e); btn.disabled=false; return; }
+    let r; try{ r=await api('generateMonthlyBills',Object.assign({month,preview:true},day?{days:[day]}:{})); }catch(e){ err(e); btn.disabled=false; return; }
+    /* a server that has not learned `days` yet answers for EVERY round — stop here rather than bill them all */
+    if(day && String(r.days||'')!==String(day)){ btn.disabled=false; notify('warn',EN()?'The server is being updated — nothing was issued. Try again in a few minutes.':'ระบบกำลังอัปเดต ยังไม่ได้ออกบิล กรุณาลองใหม่ในอีกสักครู่'); return; }
+    const byDay={}; (r.willBill||[]).forEach(x=>{ if(!x.day) return; const g=byDay[x.day]=byDay[x.day]||{n:0,sum:0}; g.n++; g.sum+=Number(x.amount||0); });
+    const dayKeys=Object.keys(byDay).map(Number).sort((a,b)=>a-b);
     const np=r.noPlan||[], pre=r.prepaid||[], notYet=r.notYet||[], paused=r.paused||[], ending=r.ending||[], will=r.willBill||[];
     const total=will.reduce((a,x)=>a+Number(x.amount||0),0);
     const li=(x,extra)=>`<div class="list-item"><span><b>${esc(x.nick||x.name||x.studentId)}</b>${x.nick&&x.name?` <small class="muted">${esc(x.name)}</small>`:''}${extra?extra(x):''}</span></div>`;
@@ -15035,9 +15097,11 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
       <button class="btn outline block" onclick="this.closest('.modal').remove()">${esc(t('c.close'))}</button>`); return; }
     m.remove();
     modal(`<h3>⚠️ ${EN()?'Check before issuing':'ตรวจสอบก่อนออกบิล'} <small class="muted" style="font-weight:400">${esc(monthNameYear(r.month))}</small></h3>
+      ${dayKeys.length>1?`<div class="card" style="padding:var(--sp-2);background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn);font-weight:600;font-size:var(--fs-1)">⚠️ ${EN()?'This bills more than one round':'กำลังจะออกบิลมากกว่า 1 กลุ่มรอบบิล'} (${dayKeys.map(d=>(EN()?'day ':'วันที่ ')+d).join(', ')})</div>`:''}
       <div class="card" style="padding:var(--sp-3);background:var(--blue-bg);border-color:var(--blue-line)">
         <div class="spread"><b>${EN()?'About to bill':'กำลังจะออกบิล'}</b><b style="font-size:var(--fs-3);color:var(--blue)">${r.created} ${EN()?'children':'คน'}</b></div>
         <div class="spread"><span class="muted">${EN()?'Total':'ยอดรวม'}</span><b>${baht(total)}</b></div>
+        ${dayKeys.map(d=>`<div class="spread" style="font-size:var(--fs-1)"><span>📅 ${EN()?'Day':'กลุ่มวันที่'} ${d}</span><span>${byDay[d].n} ${EN()?'children':'คน'} · ${baht(byDay[d].sum)}</span></div>`).join('')}
         <small class="muted">${EN()?'Nothing has been issued yet — this is a check.':'ยังไม่มีการออกบิล · หน้านี้เป็นการตรวจสอบเท่านั้น'}</small></div>
       ${/* 🎓 FIRST, and in warning colours. It is the one the ผอ. asked for by name, and the one a
            list of thirty children hides completely if it is anywhere else. */''}
@@ -15060,13 +15124,13 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
         ${/* ย้อนกลับ FIRST and on the left — the way out should never be the harder one to reach on
              a screen whose other button asks thirty families for money. */''}
         <button class="btn outline" style="flex:1" onclick="this.closest('.modal').remove();A_genBills()">← ${EN()?'Back':'ย้อนกลับ'}</button>
-        <button class="btn" style="flex:1" onclick="A_genBillsDo(this,'${esc(r.month)}')">✅ ${EN()?'Issue the bills':'ยืนยันออกบิล'}</button></div>
+        <button class="btn" style="flex:1" onclick="A_genBillsDo(this,'${esc(r.month)}',${day||0})">✅ ${EN()?'Issue the bills':'ยืนยันออกบิล'}</button></div>
       <p class="muted" style="font-size:var(--fs-1);text-align:center;margin-top:var(--sp-2)">${EN()
         ? 'If this goes wrong, "Undo the last bill run" takes back every bill this run creates that no parent has paid yet.'
         : 'หากผิดพลาด สามารถกด “ย้อนกลับการออกบิลล่าสุด” เพื่อลบบิลที่รอบนี้สร้างและยังไม่มีผู้ปกครองชำระได้'}</p>`);
     };
-  window.A_genBillsDo=async(btn,month)=>{ const m=btn.closest('.modal'); btn.disabled=true;
-    const r=await api('generateMonthlyBills',{month:month||(m.querySelector('#gbMonth')||{}).value});
+  window.A_genBillsDo=async(btn,month,day)=>{ const m=btn.closest('.modal'); btn.disabled=true;
+    const r=await api('generateMonthlyBills',Object.assign({month:month||(m.querySelector('#gbMonth')||{}).value},day?{days:[day]}:{}));
     m.remove(); confirmSaved(t('bill.genDone').replace('{n}',r.created).replace('{m}',r.month));
     /* WHO WAS NOT BILLED, AND WHY — ALWAYS.
      *
@@ -19071,6 +19135,24 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     A_arrearsCard('arrFin','fin');
   };
   window.FIN_set=(m)=>{ FIN_MONTH=m; GO('finance'); };
+  /* 🧾 "รอบบิลใกล้ถึงกำหนด" — a pop-up, from 5 days before a round falls due (ผอ. 2026-12-28). The rounds come from
+   * adminTodo (engine: billDue). Once a day per phone; "ไม่ต้องเตือนรอบนี้อีก" silences that one round for good, and
+   * the row in สิ่งที่ต้องทำวันนี้ stays until the bills are out. Observer cannot issue, so is not asked to. */
+  const _billRounds=()=>((((window._TODO||{}).items||[]).find(x=>x.key==='billDue')||{}).rounds)||[];
+  const _brKey=r=>'atom_billmute_'+r.month+'_'+r.day;
+  window.A_billRound=month=>{ const r=_billRounds(); FIN_MONTH=month||(r[0]&&r[0].month)||FIN_MONTH; A_finTab('cycle'); };
+  window.A_billRemind=()=>{ if(!USER||USER.role!=='Admin'||CURRENT!=='home'||document.querySelector('.modal')) return;
+    let rounds; try{ if(localStorage.getItem('atom_billremind')===todayStr()) return;
+      rounds=_billRounds().filter(r=>!localStorage.getItem(_brKey(r))); if(!rounds.length) return;
+      localStorage.setItem('atom_billremind',todayStr()); }catch(e){ return; }
+    const m=modal(`<h3>🔔 ${EN()?'Bills to issue':'ถึงรอบออกบิลแล้ว'}</h3>
+      ${rounds.map(r=>{ const late=r.dueDate<todayStr(); return `<div class="card" style="padding:var(--sp-3);background:var(--${late?'bad-bg':'warn-bg'});border-color:var(--${late?'bad':'warn-line'})">
+        <b>📅 ${EN()?'Round of day':'กลุ่มวันที่'} ${r.day} · ${esc(monthNameYear(r.month))}</b>
+        <div style="margin:var(--sp-1) 0 var(--sp-2)">${EN()?`${r.n} not billed yet`:`ยังไม่ออกบิล <b>${r.n} คน</b>`}<br><small>${late?(EN()?'Was due':'เลยกำหนดชำระ'):(EN()?'Due':'ครบกำหนดชำระ')} ${esc(fullDate(r.dueDate))}</small></div>
+        <button class="btn sm block" onclick="this.closest('.modal').remove();A_billRound('${esc(r.month)}')">🧾 ${EN()?'Go to billing rounds':'ไปหน้ารอบบิล'}</button></div>`; }).join('')}
+      <button class="btn outline block" style="margin-top:var(--sp-2)" onclick="this.closest('.modal').remove()">${EN()?'Later (reminds again tomorrow)':'ไว้ทีหลัง (เตือนอีกครั้งพรุ่งนี้)'}</button>
+      <button class="btn-ghost block" id="brMute" style="margin-top:var(--sp-2)">${EN()?'Stop reminding me about these':'ไม่ต้องเตือนรอบนี้อีก'}</button>`);
+    m.querySelector('#brMute').onclick=()=>{ try{ rounds.forEach(r=>localStorage.setItem(_brKey(r),'1')); }catch(e){} m.remove(); }; };
 
   /* 📒 ค้างชำระจากเดือนก่อนๆ (ผอ. 16/12/26) — "อยากให้มีอีกส่วนหนึ่งที่แสดงถึงยอดค้างชำระในเดือนต่างๆ ย้อนหลัง
    * … ถ้าไม่ได้เข้าไปดูเดือนย้อนหลังก็จะไม่ทราบเลย". The outstanding tile answers one month at a time, so an
