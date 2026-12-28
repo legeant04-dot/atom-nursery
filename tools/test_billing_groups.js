@@ -168,7 +168,7 @@ console.log('\n5) the screen, the tab and the gate');
   ok_('issuing a round goes through the same batch route as ออกบิล (เลือก)',
     /A_cycleIssueDo[\s\S]{0,900}api\('issueBillsFor',\{studentIds:ids,month:bg\.month\}\)/.test(app));
   ok_('...and only the children who really got a bill are notified',
-    /const billed=\(r\.students\|\|\[\]\)\.map\(x=>x\.studentId\);\n\s+if\(notify&&billed\.length\)\{ try\{ await api\('notifyBills'/.test(app));
+    /const billed=\(r\.students\|\|\[\]\)\.map\(x=>x\.studentId\);\n\s+let told=false;[^\n]*\n\s+if\(tellParents&&billed\.length\)\{ try\{ await api\('notifyBills'/.test(app));
   ok_('...with the same skipped report both buttons use', /A_skippedModal\(r\.skipped, bg\.month\)/.test(app));
   // the roster + everyone's bill state is admin-only, the same class of answer as prepaidStudents
   ok_('the route is admin-only on the server', /billingGroups: 1,/.test(codeGs));

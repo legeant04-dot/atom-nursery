@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.552'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.553'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -14932,7 +14932,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     el.innerHTML=`<span class="pill ok">${all.length-locked} ${EN()?'can be issued':'ยังไม่ออกบิล'}</span>
       <span class="pill" style="background:var(--surface-2)">${locked} ${EN()?'locked':'ออกบิลแล้ว / ชำระล่วงหน้า'}</span>${(n=>n?`
       <span class="pill" style="background:var(--surface-2)">⏸️ ${n} ${EN()?'on leave':'ลาชั่วคราว'}</span>`:'')(document.querySelectorAll('.icAway').length)}`; };
-  window.A_issueCombinedDo=async(btn)=>{ const m=btn.closest('.modal'); const ids=[...m.querySelectorAll('.icStu:checked')].map(c=>c.value); const month=m.querySelector('#icMonth').value; const notify=m.querySelector('#icNotify').checked;
+  window.A_issueCombinedDo=async(btn)=>{ const m=btn.closest('.modal'); const ids=[...m.querySelectorAll('.icStu:checked')].map(c=>c.value); const month=m.querySelector('#icMonth').value; const tellParents=m.querySelector('#icNotify').checked;   // not `notify`: that name hid window.notify() and the result message threw (2026-12-27)
     if(!ids.length){ toast(EN()?'Select at least one student':'เลือกนักเรียนอย่างน้อย 1 คน'); return; }
     if(icPast(month) && !confirm(EN()?`${monthNameYear(month)} is already over. Issue ${ids.length} bill(s) for it anyway?`
       :`งวด ${monthNameYear(month)} ผ่านมาแล้ว ยืนยันออกบิลย้อนหลัง ${ids.length} คน?`)) return;
@@ -14963,7 +14963,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
      * A child skipped for any reason (no package, prepaid, not started) has no new bill, and
      * "คุณมีบิลใหม่" for a bill that does not exist is worse than silence. */
     const billed=(r.students||[]).map(x=>x.studentId);
-    if(notify && billed.length){
+    if(tellParents && billed.length){
       toast(EN()?`Notifying ${billed.length} parent(s)…`:`กำลังแจ้งผู้ปกครอง ${billed.length} คน…`);
       try{ await api('notifyBills',{studentIds:billed,month});
         notify("ok",EN()?'Parents notified':'แจ้งผู้ปกครองแล้ว'); }
@@ -19235,27 +19235,35 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
   window.A_cycleIssuePausedDo=async(btn)=>{
     const bg=window._CYCLE, pg=bg&&bg.pausedGroup, m=btn.closest('.modal'); if(!pg) return;
     const ids=pg.students.filter(s=>!s.billed&&!s.prepaid&&!s.pausedMonth).map(s=>s.studentId);
-    const notify=m.querySelector('#cyNotifyP').checked;
+    const tellParents=m.querySelector('#cyNotifyP').checked;
     btn.disabled=true;
     try{ const r=await api('issueBillsFor',{studentIds:ids,month:bg.month});
       const billed=(r.students||[]).map(x=>x.studentId);
-      if(notify&&billed.length){ try{ await api('notifyBills',{studentIds:billed,month:bg.month}); }catch(e){} }
-      m.remove(); confirmSaved((EN()?'Issued ':'ออกบิลแล้ว ')+r.created+(EN()?' bills':' รายการ')+(notify&&billed.length?(EN()?' · parents notified':' · แจ้งผู้ปกครองแล้ว'):''));
+      let told=false;   // claimed on screen only when the send really went through
+      if(tellParents&&billed.length){ try{ await api('notifyBills',{studentIds:billed,month:bg.month}); told=true; }catch(e){} }
+      m.remove(); confirmSaved((EN()?'Issued ':'ออกบิลแล้ว ')+r.created+(EN()?' bills':' รายการ')+(told?(EN()?' · parents notified':' · แจ้งผู้ปกครองแล้ว'):''));
       GO('finance');
+      // after GO: a real navigation clears the alert bar
+      if(tellParents&&billed.length&&!told) notify("warn",EN()?'⚠️ Bills issued, but notifying parents failed — tell them another way'
+        :'⚠️ ออกบิลแล้ว แต่แจ้งผู้ปกครองไม่สำเร็จ — กรุณาแจ้งทางอื่น');
       if((r.skipped||[]).length) setTimeout(()=>A_skippedModal(r.skipped, bg.month), 600); }
     catch(e){ err(e); btn.disabled=false; } };
   window.A_cycleIssueDo=async(day,btn)=>{
     const bg=window._CYCLE, m=btn.closest('.modal');
     const g=(bg.groups||[]).find(x=>Number(x.day)===Number(day)); if(!g) return;
     const ids=g.students.filter(s=>!s.billed&&!s.prepaid).map(s=>s.studentId);
-    const notify=m.querySelector('#cyNotify').checked;
+    const tellParents=m.querySelector('#cyNotify').checked;
     btn.disabled=true;
     try{ const r=await api('issueBillsFor',{studentIds:ids,month:bg.month});
       // only the children who actually got a bill are told about one — same rule as A_issueCombinedDo
       const billed=(r.students||[]).map(x=>x.studentId);
-      if(notify&&billed.length){ try{ await api('notifyBills',{studentIds:billed,month:bg.month}); }catch(e){} }
-      m.remove(); confirmSaved((EN()?'Issued ':'ออกบิลแล้ว ')+r.created+(EN()?' bills':' รายการ')+(notify&&billed.length?(EN()?' · parents notified':' · แจ้งผู้ปกครองแล้ว'):''));
+      let told=false;   // claimed on screen only when the send really went through
+      if(tellParents&&billed.length){ try{ await api('notifyBills',{studentIds:billed,month:bg.month}); told=true; }catch(e){} }
+      m.remove(); confirmSaved((EN()?'Issued ':'ออกบิลแล้ว ')+r.created+(EN()?' bills':' รายการ')+(told?(EN()?' · parents notified':' · แจ้งผู้ปกครองแล้ว'):''));
       GO('finance');
+      // after GO: a real navigation clears the alert bar
+      if(tellParents&&billed.length&&!told) notify("warn",EN()?'⚠️ Bills issued, but notifying parents failed — tell them another way'
+        :'⚠️ ออกบิลแล้ว แต่แจ้งผู้ปกครองไม่สำเร็จ — กรุณาแจ้งทางอื่น');
       if((r.skipped||[]).length) setTimeout(()=>A_skippedModal(r.skipped, bg.month), 600); }
     catch(e){ err(e); btn.disabled=false; } };
 
