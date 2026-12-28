@@ -199,7 +199,7 @@ console.log('\n4) the screens say it');
    * is not there is worse than silence. */
   ok_('only the children actually billed are notified', /const billed=\(r\.students\|\|\[\]\)\.map\(x=>x\.studentId\);/.test(app));
   ok_('...and nothing is sent when nothing was issued',
-    /if\(notify && billed\.length\)\{[\s\S]{0,300}api\('notifyBills',\{studentIds:billed,month\}\)/.test(app));
+    /if\(tellParents && billed\.length\)\{[\s\S]{0,300}api\('notifyBills',\{studentIds:billed,month\}\)/.test(app));
   /* 🔴 REORDERED 2026-09-30 after the ผอ. reported "ระบบไม่ปิดหน้าต่างหลังจาก process เสร็จแล้ว".
    * The bills were written and the dialog stayed open for the whole notify round — one LINE push per
    * family, one execution at a time — so a finished job looked like a hung one, and refreshing is
