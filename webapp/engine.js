@@ -4112,6 +4112,10 @@ function createAtomAPI(M, GROWTH_STD) {
         if(d.slice(0,7)===month) leaveOn[l.StudentID+'|'+d]={type:String(l.Type||''), reason:l.Reason||''}; });
       // 'ลาป่วย' vs anything else the school records; an unlabelled leave counts as ลากิจ
       const isSick = t => /ป่วย|sick/i.test(String(t||''));
+      /* "ยังไม่ได้รับแจ้งจากผู้ปกครอง" (stored as ขาด) IS AN ABSENCE (ผู้พัฒนา 2026-12-29). It is filed in the
+       * leave sheet, so it used to count as somebody having told us — and it reset the run, which hid the
+       * very child this report exists to find: the one nobody has explained. */
+      const isUntold = t => leaveTypeTH_(t)==='ขาด';
 
       // month, not today: a child who finished on the 15th still has a September to report on
       const rows = enrolledStudents(month).map(s=>{
@@ -4151,7 +4155,7 @@ function createAtomAPI(M, GROWTH_STD) {
           if(ds===today && !inOn[s.StudentID+'|'+ds] && !leaveOn[s.StudentID+'|'+ds]) return;
           if(inOn[s.StudentID+'|'+ds]) { present++; run=0; return; }
           const lv=leaveOn[s.StudentID+'|'+ds];
-          if(lv){ if(isSick(lv.type)) sick++; else personal++; run=0; return; }
+          if(lv && !isUntold(lv.type)){ if(isSick(lv.type)) sick++; else personal++; run=0; return; }
           absent++; run++; if(run>worstRun){ worstRun=run; } lastAbsent=ds;
         });
         const g=(M.growthRecords||[]).filter(r=>r.StudentID===s.StudentID)

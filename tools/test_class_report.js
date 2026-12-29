@@ -64,6 +64,24 @@ console.log('\n1) The report exists, grouped by class');
   eq('a public holiday is not a school day', H.studentMonthReport({ month: '2026-08', staffId: 'ADM' }).schoolDays, 20);
 }
 
+console.log('\n2a) "ยังไม่ได้รับแจ้ง" (ขาด) is an absence, not a leave (2026-12-29)');
+{
+  const all = []; for (let d = 3; d <= 31; d++) all.push('2026-08-' + String(d).padStart(2, '0'));
+  const away = ['2026-08-10', '2026-08-11', '2026-08-12'];
+  const run = (types, extraIn) => find(boot({ staff: [ADMIN], students: [kid('เอ', 'Nursery 1')],
+    checkinStudent: all.filter(d => away.indexOf(d) < 0).concat(extraIn || []).map(d => IN('เอ', d)),
+    studentLeaves: away.map((d, i) => ({ LeaveID: 'L' + i, StudentID: 'เอ', Date: d, Type: types[i], Reason: '' })) })
+    .studentMonthReport({ month: '2026-08', staffId: 'ADM' }), 'เอ');
+  let s = run(['ขาด', 'ขาด', 'Absent']);
+  eq('three untold days are three absences in a row', [s.absent, s.maxConsecutive, s.personal, s.sick], [3, 3, 0, 0]);
+  s = run(['ขาด', 'ลากิจ', 'ขาด']);
+  eq('a day we WERE told about still breaks the run', [s.absent, s.maxConsecutive, s.personal], [2, 1, 1]);
+  s = run(['นัดแพทย์', 'ลาพักร้อน', 'อื่นๆ']);
+  eq('every other reason stays "told"', [s.absent, s.personal, s.sick], [0, 3, 0]);
+  s = run(['ขาด', 'ขาด', 'ขาด'], ['2026-08-11']);
+  eq('a child who did come in is present, whatever was filed', [s.absent, s.maxConsecutive], [2, 1]);
+}
+
 console.log('\n2) Present / absent / sick / personal');
 {
   const H = boot({
