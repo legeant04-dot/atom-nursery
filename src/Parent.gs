@@ -195,6 +195,19 @@ function fileLeaveRun_(sheet, student, dates, fields) {
            leaveId: made.length ? made[0].leaveId : existing[skipped[0]] };
 }
 
+/** A child's day away in the school's words. The stored value is unchanged; same table as STD_LV (app.js). */
+var STD_LEAVE_LABEL_ = {
+  'ลาป่วย': 'น้องไม่สบาย', 'นัดแพทย์': 'น้องมีนัดคุณหมอ / ฉีดวัคซีน',
+  'ลาพักร้อน': 'น้องไปเที่ยว / ต่างจังหวัดกับครอบครัว', 'ลากิจ': 'ครอบครัวมีธุระ',
+  'อื่นๆ': 'น้องขอหยุดอยู่บ้าน', 'ขาด': 'ยังไม่ได้รับแจ้งจากผู้ปกครอง'
+};
+function stdLeaveLabel_(v) {
+  return STD_LEAVE_LABEL_[leaveTypeTH_(v)] || String(v == null ? '' : v).trim();
+}
+function stdLeaveDesc_(type, reason) {
+  return [stdLeaveLabel_(type), String(reason || '').trim()].filter(function (x) { return x; }).join(' — ');
+}
+
 /** payload: { parentId|lineUid, studentId, date, dateTo?, reason, type? } */
 function handleStudentAbsence(payload) {
   payload = payload || {};
@@ -229,7 +242,7 @@ function handleStudentAbsence(payload) {
     return { leaveId: run.leaveId, studentId: student.StudentID, teacherNotified: false,
              duplicate: true, days: 0, skipped: run.skipped };
   }
-  var desc = (payload.type || '') + ((payload.type && payload.reason) ? ' — ' : '') + (payload.reason || '');
+  var desc = stdLeaveDesc_(payload.type, payload.reason);
   var notified = notifyStudentTeacher_(student, '🏠 แจ้งลา: ' + student.Name + ' วันที่ ' +
     leaveSpanLabel_(run.made.map(function (x) { return x.date; })) +
     '\n' + (desc || '-') + '\n' + (byOffice ? '(บันทึกโดยทางโรงเรียน)' : '(โดยผู้ปกครอง ' + parent.Name + ')'),
@@ -269,8 +282,12 @@ function handleTeacherStudentLeave(payload) {
              duplicate: true, days: 0, skipped: run.skipped };
   }
   // notify every parent linked to this student — once for the whole run, not once per day
-  var msg = '🏠 คุณครูแจ้งลาให้ ' + student.Name + ' วันที่ ' +
-    leaveSpanLabel_(run.made.map(function (x) { return x.date; })) + '\nเหตุผล: ' + (payload.reason || '-');
+  var span = leaveSpanLabel_(run.made.map(function (x) { return x.date; }));
+  /* NOBODY TOLD US is a question to the family, not a leave filed for them. */
+  var msg = String(payload.type || '') === 'ขาด'
+    ? '🏠 ' + student.Name + ' หยุดเรียนวันที่ ' + span + ' และคุณครูยังไม่ได้รับแจ้งลา\n' +
+      (payload.reason ? String(payload.reason) + '\n' : '') + 'น้องสบายดีไหมคะ หากสะดวกรบกวนแจ้งคุณครูด้วยนะคะ'
+    : '🏠 คุณครูแจ้งลาให้ ' + student.Name + ' วันที่ ' + span + '\n' + (stdLeaveDesc_(payload.type, payload.reason) || '-');
   var sent = notifyStudentParents_(student, msg, 'parent.leave');
   logAudit(staff.StaffID, 'TEACHER_STUDENT_LEAVE', 'LEAVE_REQUEST_STD',
     run.leaveId + ' ' + run.from + (run.from === run.to ? '' : '–' + run.to));
@@ -552,7 +569,7 @@ function handleParentEditLeave(p) {
     var stu = findObject_(sheet_(getMainSpreadsheet_(), 'STUDENTS'),
       function (s) { return String(s.StudentID) === String(p.studentId); }) || {};
     notifyStudentTeacher_(stu, '✏️ แก้ไขใบลา: ' + (stu.Name || p.studentId) + ' → วันที่ ' + (patch.Date || otNormDate_(f.row.Date)) +
-      '\n' + ((p.type || f.row.Type || '') + ((p.reason || f.row.Reason) ? ' — ' + (p.reason != null ? p.reason : f.row.Reason) : '') || '-') +
+      '\n' + (stdLeaveDesc_(p.type || f.row.Type, p.reason != null ? p.reason : f.row.Reason) || '-') +
       '\n(โดยผู้ปกครอง ' + parent.Name + ')', { topic: 'staff.leave' });
   } catch (e) {}
   logAudit(parent.ParentID, 'PARENT_LEAVE_EDIT', 'LEAVE_REQUEST_STD', String(p.leaveId));

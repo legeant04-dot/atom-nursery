@@ -791,6 +791,11 @@ function createAtomAPI(M, GROWTH_STD) {
    * home screen and the check-in guard — a leave that one screen honours and another does not is
    * worse than no leave at all.
    */
+  /** A child's day away in the school's words (stored value → label). Same table as STD_LV in app.js. */
+  const STD_LV_TH_={ 'ลาป่วย': 'น้องไม่สบาย', 'นัดแพทย์': 'น้องมีนัดคุณหมอ / ฉีดวัคซีน',
+    'ลาพักร้อน': 'น้องไปเที่ยว / ต่างจังหวัดกับครอบครัว', 'ลากิจ': 'ครอบครัวมีธุระ',
+    'อื่นๆ': 'น้องขอหยุดอยู่บ้าน', 'ขาด': 'ยังไม่ได้รับแจ้งจากผู้ปกครอง' };
+  const stdLvTH_ = v => STD_LV_TH_[leaveTypeTH_(v)] || String(v||'').trim();
   function studentLeaveToday_(sid, onDate){
     const d=ymd(onDate||todayLocal());
     const lv=(M.studentLeaves||[]).find(l=>String(l.StudentID)===String(sid)&&ymd(l.Date)===d)||null;
@@ -2750,7 +2755,7 @@ function createAtomAPI(M, GROWTH_STD) {
       // told us they are away today → the leave IS the record. The GAS route has refused this for a
       // while (ON_LEAVE); the engine did not, so mock and live disagreed about the same tap.
       { const _lv=studentLeaveToday_(p.studentId);
-        if(_lv.onLeave) fail('ON_LEAVE','นักเรียนแจ้งลาวันนี้แล้ว ('+_lv.leaveType+(_lv.leaveReason?' · '+_lv.leaveReason:'')+') — หากมาจริงให้ยกเลิกใบลาก่อน'); }
+        if(_lv.onLeave) fail('ON_LEAVE','วันนี้แจ้งหยุดเรียนไว้แล้ว ('+stdLvTH_(_lv.leaveType)+(_lv.leaveReason?' · '+_lv.leaveReason:'')+') — หากมาจริงให้ยกเลิกการแจ้งหยุดก่อน'); }
       // a Big Cleaning day is a working day for STAFF, not for children — and a holiday is open to
       // the children who were named for it (assertStudentDayOpen_)
       assertStudentDayOpen_(p.studentId);
@@ -2783,7 +2788,7 @@ function createAtomAPI(M, GROWTH_STD) {
       // the leave and quietly make the attendance figures wrong, so refuse and say why.
       { const d=ymd(p.date||todayLocal());
         const lv=(M.studentLeaves||[]).find(l=>l.StudentID===p.studentId&&ymd(l.Date)===d);
-        if(lv) fail('ON_LEAVE','นักเรียนแจ้งลาวันนี้แล้ว ('+(lv.Type||'ลา')+(lv.Reason?' · '+lv.Reason:'')+') — หากมาจริงให้ยกเลิกใบลาก่อน'); }
+        if(lv) fail('ON_LEAVE','วันนี้แจ้งหยุดเรียนไว้แล้ว ('+(stdLvTH_(lv.Type)||'หยุดเรียน')+(lv.Reason?' · '+lv.Reason:'')+') — หากมาจริงให้ยกเลิกการแจ้งหยุดก่อน'); }
       // the teacher must record the ACTUAL drop-off / pick-up time (a child picked up at 12:57 must NOT
       // read 17:26 and wrongly trigger OT). Accept an override HH:mm; blank → now.
       const t=/^\d{1,2}:\d{2}$/.test(String(p.time||'').trim()) ? String(p.time).trim() : timeLocal();
@@ -7807,7 +7812,7 @@ function createAtomAPI(M, GROWTH_STD) {
       const byStu={};
       const add=(sid,date,reason)=>{ if(!sid)return; const d=ymd(date); if(!d)return; const b=byStu[sid]=byStu[sid]||{dates:{},reasons:{}}; b.dates[d]=1; if(reason)(b.reasons[d]=b.reasons[d]||{})[String(reason)]=1; };
       (M.absenceLog||[]).forEach(a=>add(a.StudentID,a.Date,a.Reason));
-      (M.studentLeaves||[]).forEach(l=>add(l.StudentID,l.Date,l.Reason||l.Type));
+      (M.studentLeaves||[]).forEach(l=>add(l.StudentID,l.Date,l.Reason||stdLvTH_(l.Type)));
       const lastIn=sid=>{ const ins=(M.studentCheckins||[]).filter(c=>c.StudentID===sid&&c.InTime).map(c=>ymd(c.Date)).sort(); return ins.length?ins[ins.length-1]:''; };
       const me=p.staffId?staffById(p.staffId):null;
       const whole=!me || adminLike_(me) || me.PositionLevel==='Leader' || headTeacher_(me);

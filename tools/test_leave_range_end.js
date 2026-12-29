@@ -411,7 +411,7 @@ console.log('\n9) the columns exist, and the screens reach them');
   // a run reads as one line
   ok_('runs are folded into one row on the parent’s list', /function groupLeaveRuns_\(/.test(app));
   ok_('...and the cancel confirmation names all the days it will take',
-    /ยกเลิกการแจ้งลาทั้ง \$\{n\} วัน/.test(app));
+    /ยกเลิกการแจ้งหยุดทั้ง \$\{n\} วัน/.test(app));
 
   // the admin's form
   ok_('the student form has the end-of-study block', /id="stf_EndDate"/.test(app) && /id="stf_EndReason"/.test(app));

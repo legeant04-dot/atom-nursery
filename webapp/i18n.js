@@ -48,7 +48,7 @@
     'title.analytics':['📈 วิเคราะห์ DSPM รายชั้นเรียน','📈 DSPM analytics by class'], 'title.manage':['🗂️ จัดการข้อมูล & สิทธิ','🗂️ Manage data & permissions'],
     'p.greeting':['สวัสดีค่ะ ','Hello, '], 't.greeting':['สวัสดีค่ะ ','Hello, '],
     // sections / labels
-    'lbl.announcements':['📢 ประกาศจากโรงเรียน','📢 School announcements'], 'lbl.absence':['🏠 แจ้งลาบุตรหลาน','🏠 Report child absence'], 'lbl.addAbsence':['+ แจ้งลา','+ Report'],
+    'lbl.announcements':['📢 ประกาศจากโรงเรียน','📢 School announcements'], 'lbl.absence':['🏠 แจ้งน้องหยุดเรียน','🏠 Tell us your child is away'], 'lbl.addAbsence':['+ แจ้งลา','+ Report'],
     'lbl.todayJournal':['📒 บันทึกของ {name} วันนี้','📒 {name}\'s journal today'], 'lbl.history':['ย้อนหลัง','History'], 'lbl.view':['ดู','View'],
     'lbl.selectChild':['เลือกบุตรหลาน','Select child'], 'lbl.confirmAtSchool':['✅ ยืนยันที่โรงเรียน (จำลองในรัศมี)','✅ Confirm at school (within radius)'], 'lbl.testOutside':['🧪 ทดสอบนอกรัศมี','🧪 Test outside radius'],
     'lbl.dropIn':['ส่งเข้าเรียน (IN)','Drop off (IN)'], 'lbl.pickOut':['รับกลับ (OUT)','Pick up (OUT)'], 'lbl.ciHistory':['🗓️ ประวัติการรับ-ส่ง','🗓️ Pick-up history'], 'lbl.seeCalendar':['ดูในปฏิทิน →','See calendar →'],
@@ -80,7 +80,7 @@
     's.pending_leader':['รอหัวหน้างาน','Pending leader'], 's.pending_admin':['รอผู้บังคับบัญชา','Pending admin'], 's.approved':['อนุมัติแล้ว','Approved'], 's.rejected':['ไม่อนุมัติ','Rejected'],
     'dom.GM':['การเคลื่อนไหว','Gross Motor'], 'dom.FM':['กล้ามเนื้อมัดเล็ก','Fine Motor'], 'dom.RL':['เข้าใจภาษา','Receptive Lang.'], 'dom.EL':['ใช้ภาษา','Expressive Lang.'], 'dom.PS':['ช่วยเหลือตัวเอง','Personal/Social'],
     'dspm.manageTitle':['เกณฑ์พัฒนาการ (DSPM)','DSPM criteria'], 'dspm.add':['เพิ่มเกณฑ์','Add item'], 'dspm.item':['ข้อ','Item'],
-    'slv.title':['การลาของนักเรียน','Student leaves'], 'dedup.title':['ล้างข้อมูลซ้ำ','Cleanse duplicates'],
+    'slv.title':['การหยุดเรียนของนักเรียน','Student days away'], 'dedup.title':['ล้างข้อมูลซ้ำ','Cleanse duplicates'],
     'chat.lineMsg':['การพูดคุยทั้งหมดทำผ่าน LINE OA ของโรงเรียน เพื่อให้คุณครูจัดการที่เดียว ไม่ตกหล่น','All conversations go through the school LINE OA so staff manage everything in one place.'],
     'chat.openLine':['เปิดแชท LINE OA','Open LINE OA chat'], 'chat.lineNote':['เมื่อเชื่อมต่อจริง ปุ่มนี้จะเปิดห้องแชท LINE OA ของโรงเรียนโดยตรง','When connected, this opens the school\'s LINE OA chat directly.'],
     'leaveType.sick':['ลาป่วย','Sick leave'], 'leaveType.personal':['ลากิจ','Personal leave'], 'leaveType.vacation':['ลาพักร้อน','Annual leave'],

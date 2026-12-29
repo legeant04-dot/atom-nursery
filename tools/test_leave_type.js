@@ -184,7 +184,8 @@ console.log('\n7) The dropdowns can no longer be corrupted by the translator');
   const dyn = app.match(/<option>\$\{EN\(\)\?[^}]*\}<\/option>/g) || [];
   eq('no language-dependent <option> text without a value either', dyn, []);
   ok_('the staff leave select is marked translate="no"', /id="lType" translate="no"/.test(app));
-  ok_('the student leave select is marked translate="no"', /id="tslType" translate="no"/.test(app));
+  // the student form is a picker since 2026-12-29: the value lives in a hidden input inside a translate="no" box
+  ok_('the student leave choice is marked translate="no"', /class="slvp" translate="no"><input type="hidden"/.test(app) && /stdLvPicker\('tslType'/.test(app));
   ok_('the admin edit select is marked translate="no"', /id="elType" translate="no"/.test(app));
   ok_('admin can set a half day', /id="elHalf"/.test(app));
   // the values that reach the sheet

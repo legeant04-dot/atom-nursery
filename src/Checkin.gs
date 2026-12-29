@@ -701,8 +701,8 @@ function handleStaffStudentCheckin(p) {
       var lv = findObject_(lvSh, function (l) {
         return String(l.StudentID) === String(p.studentId) && ymdCell_(l.Date) === d0;
       });
-      if (lv) throw apiError_('ON_LEAVE', 'นักเรียนแจ้งลาวันนี้แล้ว (' + (lv.Type || 'ลา') +
-        (lv.Reason ? ' · ' + lv.Reason : '') + ') — หากมาจริงให้ยกเลิกใบลาก่อน');
+      if (lv) throw apiError_('ON_LEAVE', 'วันนี้แจ้งหยุดเรียนไว้แล้ว (' + (stdLeaveLabel_(lv.Type) || 'หยุดเรียน') +
+        (lv.Reason ? ' · ' + lv.Reason : '') + ') — หากมาจริงให้ยกเลิกการแจ้งหยุดก่อน');
     }
   } catch (e) { if (e && e.apiCode === 'ON_LEAVE') throw e; }
 
