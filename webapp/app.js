@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.554'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.555'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -2057,6 +2057,7 @@
      * shell is still on screen and this function stops here, so anything asked for below it is never
      * asked at all. The shell now carries the same container, so painting from here fills it. */
     if (CONFIG.MODE === 'gas') { googleReady(); GOOGLE_PAINT(); }
+    { const el = document.getElementById('rememberMe'); if (el && !rememberPick()) el.checked = false; }
     if(document.getElementById('bootSplash') && !EN()) return;
     app.innerHTML = `<div class="lgwrap"><img src="assets/logo.png" class="logo-lg" alt="logo"/>
       <div class="lgbrand">
@@ -2079,7 +2080,7 @@
              the signed credential back and their branding rules require it — so this hands over a
              container and GOOGLE_PAINT fills it, now full width so it lines up with the row above. */''}
         ${CONFIG.MODE==='gas'&&!inLineApp()?`<div data-gsi="signin"></div>`:''}
-        <label class="lgchk"><input type="checkbox" id="rememberMe" ${rememberMe()?'checked':''} onchange="REMEMBER_ME(this)"/> ${esc(t('login.remember'))}</label>
+        <label class="lgchk"><input type="checkbox" id="rememberMe" ${rememberPick()?'checked':''} onchange="REMEMBER_ME(this)"/> ${esc(t('login.remember'))}</label>
       </div>
       ${/* 📝 สมัครเรียน is NOT here any more (ผอ. 2026-11-10): sign in first; an account the school does
            not know yet is offered the application on accountStage. 🔴 keep the shell in index.html the same. */''}
@@ -2297,6 +2298,7 @@
      * what somebody does when they think nothing is happening. */
     if (_liffBusy) return;
     _liffBusy = true;
+    rememberFromCard();
     const st = 'atom' + Math.random().toString(36).slice(2) + Date.now().toString(36);
     try { sessionStorage.setItem(LINE_STATE, st); } catch (e) {}
     setLiffPending(false);            // this route does not come back through LIFF
@@ -2537,6 +2539,7 @@
   function GOOGLE_SIGNIN(credential){
     if (_liffBusy) return;      // same guard as the other two doors — see LINE_BROWSER_LOGIN
     _liffBusy = true;
+    rememberFromCard();
     signingInScreen();
     api('googleExchange', { credential })
       .then(u => {
@@ -2668,13 +2671,27 @@
    *
    * Default is ON, which is both what the box has always shown and the right default for a family's
    * own phone. Unticking is for a borrowed or shared one, and it does not weaken the session that is
-   * running — it only stops the NEXT open from reusing it (resumeSession needs atom_me). */
+   * running — it only stops the NEXT open from reusing it (resumeSession needs atom_me).
+   *
+   * 🔴 UNTICKING IS FOR ONE SIGN-IN, NOT FOR EVER (2026-12-29). The '0' used to stay on the phone
+   * until somebody noticed the box and ticked it again. One stray tap and a teacher was sent through
+   * LINE on every open: STF-003 went from no sign-ins in December to 14 in one day, holding a good
+   * 90-day session the whole time. So the card starts ticked each time the app is opened, and the
+   * sign-in tap records what the box SHOWS (rememberFromCard) — which also clears an old '0'.
+   * An untick survives a failed attempt and a trip to LINE (sessionStorage), so a retry on a borrowed
+   * phone never quietly remembers it. */
   const REMEMBER_KEY = 'atom_remember';
   const rememberMe = () => { try { return localStorage.getItem(REMEMBER_KEY) !== '0'; } catch (e) { return true; } };
-  window.REMEMBER_ME = el => { try {
+  const REMEMBER_PICK = 'atom_remember_pick';
+  const rememberPick = () => { try { return sessionStorage.getItem(REMEMBER_PICK) !== '0'; } catch (e) { return true; } };
+  window.REMEMBER_ME = el => {
+    try { sessionStorage.setItem(REMEMBER_PICK, el && el.checked ? '1' : '0'); } catch (e) {}
+    try {
     localStorage.setItem(REMEMBER_KEY, el && el.checked ? '1' : '0');
     if (el && !el.checked) localStorage.removeItem('atom_me');   // and forget the one already on disk
   } catch (e) {} };
+  /** Every door calls this BEFORE signingInScreen() replaces the card. No card, no change. */
+  const rememberFromCard = () => { const el = document.getElementById('rememberMe'); if (el) REMEMBER_ME(el); };
 
   /* THE OTHER HALF OF STAYING SIGNED IN.
    *
@@ -2942,6 +2959,7 @@
   window.LIFF_LOGIN = () => {
     if (CONFIG.MODE === 'gas' && CONFIG.LIFF_ID) {
       if (_liffBusy) return;                       // a second tap while the first is still working
+      rememberFromCard();
       /* THIS DEVICE HAS ALREADY SHOWN THAT THE HAND-OFF DOES NOT COMPLETE HERE, so do not spend the
        * parent's third attempt proving it again — go straight to the route that works. Everyone
        * else is untouched: the hand-off is one tap and no LINE password, and it works for almost
@@ -3181,7 +3199,11 @@
     const s = __atomSessionInfo();
     if (!s || !s.role || s.role === 'guest' || !s.linkedId) return false;
     let me = null; try { me = JSON.parse(localStorage.getItem('atom_me') || 'null'); } catch (e) {}
-    if (!me || me.role !== s.role || String(me.linkedId) !== String(s.linkedId)) return false;
+    if (!me || me.role !== s.role || String(me.linkedId) !== String(s.linkedId)) {
+      // a good session we are not allowed to reopen: say why, or "it asks me every time" is a guess
+      try { window.__atomPerfMark && __atomPerfMark('boot', 'noResume:' + (me ? 'otherProfile' : rememberMe() ? 'noProfile' : 'notRemembered'), 0); } catch (e) {}
+      return false;
+    }
     PENDING_LINE_UID = s.uid || me.uid || '';
     LOGIN_REAL(s.role, s.linkedId, me.displayName, me.pictureUrl);
     applyLangNow();
