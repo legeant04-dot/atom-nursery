@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.555'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.556'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -4093,8 +4093,66 @@
     const d=new Date(s+'T00:00:00'); if(isNaN(d)) return '';
     const dd=d.getDate(), mo=d.getMonth(), y=d.getFullYear();
     return EN()?`${dd} ${EN_MON_SHORT[mo]} ${y}`:`${dd} ${TH_MON_SHORT[mo]} ${y+543}`; }
+  /* 🧒 WHY A CHILD IS NOT AT SCHOOL IS NOT AN EMPLOYEE'S LEAVE (ผอ./ผู้พัฒนา 2026-12-29).
+   *
+   * ลากิจ / ลาพักร้อน are words for people with an entitlement to use up; a child has none. Only the
+   * WORDS changed: the stored value is the same as before, so every old row, the class report and the
+   * sheet read on unchanged. One value is new — นัดแพทย์ — because a booked vaccine used to be filed
+   * as ลาป่วย and count as illness.
+   *
+   * 🔴 STUDENTS ONLY. Staff leave keeps tLeaveType() and its quota. The same table, for LINE and the
+   * refusals, is stdLeaveLabel_ (src/Parent.gs) and stdLvTH_ (engine.js); a test holds the three together. */
+  const STD_LV = {
+    'ลาป่วย':   { ic:'🤒', th:'น้องไม่สบาย', en:'Not feeling well', sth:'ไม่สบาย', sen:'Unwell',
+      care:'ขอให้น้องหายไวๆ นะคะ คุณครูเป็นห่วงค่ะ', careEN:'We hope your little one feels better soon.',
+      ph:'เช่น มีไข้ตั้งแต่เมื่อคืน', phEN:'e.g. fever since last night' },
+    'นัดแพทย์': { ic:'🏥', th:'น้องมีนัดคุณหมอ / ฉีดวัคซีน', en:'Doctor appointment / vaccine', sth:'นัดคุณหมอ', sen:'Doctor',
+      care:'รับทราบค่ะ ขอให้น้องสุขภาพแข็งแรงนะคะ', careEN:'Noted — we wish your little one good health.',
+      ph:'เช่น ฉีดวัคซีนตามนัด', phEN:'e.g. scheduled vaccine' },
+    'ลาพักร้อน': { ic:'🚗', th:'น้องไปเที่ยว / ต่างจังหวัดกับครอบครัว', en:'Family trip / out of town', sth:'ไปเที่ยว/ตจว.', sen:'Family trip',
+      care:'ขอให้เดินทางปลอดภัย เที่ยวให้สนุกนะคะ', careEN:'Have a safe and happy trip.',
+      ph:'เช่น ไปเยี่ยมคุณยายที่เชียงใหม่', phEN:'e.g. visiting grandma' },
+    'ลากิจ':    { ic:'👨‍👩‍👧', th:'ครอบครัวมีธุระ', en:'Family matter', sth:'ครอบครัวมีธุระ', sen:'Family matter',
+      care:'รับทราบค่ะ แล้วพบกันนะคะ', careEN:'Noted — see you soon.',
+      ph:'เช่น ไปงานของครอบครัว', phEN:'e.g. a family event' },
+    'อื่นๆ':    { ic:'🏠', th:'น้องขอหยุดอยู่บ้าน', en:'Staying home', sth:'หยุดอยู่บ้าน', sen:'At home',
+      care:'รับทราบค่ะ คุณครูรอพบน้องนะคะ', careEN:'Noted — we look forward to seeing them.',
+      ph:'ไม่ต้องบอกเหตุผลก็ได้ค่ะ', phEN:'No reason needed' },
+    // the school's own entry: a day away that nobody told us about — never offered to a parent
+    'ขาด':      { ic:'❔', th:'ยังไม่ได้รับแจ้งจากผู้ปกครอง', en:'Not told by the family yet', sth:'ยังไม่ได้รับแจ้ง', sen:'Not told yet' }
+  };
+  const STD_LV_PARENT = ['ลาป่วย','นัดแพทย์','ลาพักร้อน','ลากิจ','อื่นๆ'];
+  const STD_LV_SCHOOL = STD_LV_PARENT.concat('ขาด');
+  const STD_SYM = [['ไข้','Fever'],['ไอ น้ำมูก','Cough, runny nose'],['ท้องเสีย อาเจียน','Upset stomach'],['ผื่น ตุ่ม','Rash, spots']];
+  const stdLvOf = v => STD_LV[String(leaveTypeTH(v)||'').trim()];
+  /** Full wording. An unknown old value is shown as it was typed, never hidden. */
+  const stdLvLabel = v => { const x=stdLvOf(v); return x ? (EN()?x.en:x.th) : String(v||'').trim(); };
+  /** For pills and calendar cells, where the full one does not fit. */
+  const stdLvShort = v => { const x=stdLvOf(v); return x ? (EN()?x.sen:x.sth) : (String(v||'').trim()||(EN()?'Away':'หยุดเรียน')); };
+  const stdLvIcon = v => (stdLvOf(v)||{}).ic || '🏠';
+  /* THE PICKER. Nothing is chosen for them: the old list opened on ลาป่วย, and 284 of the 452 sick
+   * days on file carry no word about being ill. The hidden input holds the stored (Thai) value, so an
+   * English screen can never write a translated one. Symptoms are optional and go in front of the
+   * free text in Reason — no new column. */
+  const stdLvPicker = (id, types, cur, reasonId, opt) => { const c=String(leaveTypeTH(cur||'')||'').trim(), sym=!(opt&&opt.noSym);
+    // right under the choice they belong to — below all five they sat off the bottom of a phone
+    const symBox=sym?`<div class="slvp-sym" ${c==='ลาป่วย'?'':'hidden'}><small class="muted">${EN()?'Any of these? (optional)':'มีอาการเหล่านี้ไหมคะ (ไม่บังคับ)'}</small><div class="slvp-syms">${
+        STD_SYM.map(([th,en])=>`<button type="button" class="slv-chip" aria-pressed="false" data-s="${esc(th)}" onclick="SLVP_sym(this)">${esc(EN()?en:th)}</button>`).join('')}</div></div>`:'';
+    return `<div class="slvp" translate="no"><input type="hidden" id="${id}" value="${esc(c)}"/>
+      ${types.map(v=>`<button type="button" class="slvp-b${v===c?' on':''}" aria-pressed="${v===c}" data-v="${esc(v)}" onclick="SLVP_pick(this,'${reasonId}')"><span class="i">${STD_LV[v].ic}</span><span>${esc(stdLvLabel(v))}</span></button>${v==='ลาป่วย'?symBox:''}`).join('')}</div>`; };
+  window.SLVP_pick = (b, reasonId) => { const box=b.closest('.slvp'), v=b.dataset.v;
+    box.querySelector('input').value=v;
+    box.querySelectorAll('.slvp-b').forEach(x=>{ const on=x===b; x.classList.toggle('on',on); x.setAttribute('aria-pressed',on); });
+    const s=box.querySelector('.slvp-sym'); if(s) s.hidden = v!=='ลาป่วย';
+    const r=document.getElementById(reasonId), d=STD_LV[v]; if(r) r.placeholder=(EN()?d.phEN:d.ph)||''; };
+  window.SLVP_sym = b => { const on=!b.classList.contains('on'); b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); };
+  /** Reason as it is filed: the symptoms tapped (only while "ไม่สบาย" is the choice), then the note. */
+  const stdLvReason = (m, id, reasonId) => { const box=m.querySelector('#'+id).closest('.slvp'), note=String((m.querySelector('#'+reasonId)||{}).value||'').trim();
+    const sy=m.querySelector('#'+id).value==='ลาป่วย' ? [...box.querySelectorAll('.slvp-sym .on')].map(x=>x.dataset.s) : [];
+    return [sy.join(', '), note].filter(Boolean).join(' · '); };
+  const stdLvNeed = () => toast(EN()?'Please choose one of the options':'กรุณาเลือกว่าน้องหยุดเพราะอะไรคะ');
   // student leave label: "ประเภท — เหตุผล" (type first, reason appended when present)
-  const stdLeaveDesc = l => { const ty=(l&&l.Type||'').trim(), rs=(l&&l.Reason||'').trim(); return ty&&rs ? ty+' — '+rs : (ty||rs||'-'); };
+  const stdLeaveDesc = l => { const ty=stdLvLabel(l&&l.Type), rs=(l&&l.Reason||'').trim(); return ty&&rs ? ty+' — '+rs : (ty||rs||'-'); };
   function waitCard(date){ return `<div class="card" style="text-align:center;color:var(--warn-ink);background:var(--warn-bg);border-color:var(--warn-line)">⏳ รอคุณครูส่งข้อมูลของวันที่ ${ddmmyyyy(date)}</div>`; }
   /**
    * NO JOURNAL TODAY — and WHY not, which is the part that was missing.
@@ -4181,8 +4239,8 @@
       <br><small class="muted">${EN()?`${kid.offDaysEN||''} — no school for this child.`:`ไม่มาเรียนทุก${esc(kid.offDays||'')}`}
       <br>${EN()?'No journal on a day the child is not due in, and it is not counted as an absence.':'วันที่ไม่ได้มาเรียนตามที่ตกลงไว้ จะไม่มีสมุดบันทึก และไม่นับเป็นวันขาด'}</small></div>`;
     if(kid.onLeave) return `<div class="card" style="text-align:center;background:var(--warn-bg);border-color:var(--warn-line)">
-      <b style="color:var(--warn)">🏖️ ${EN()?'On leave today':'ลาวันนี้'}</b>
-      <br><small class="muted">${esc(kid.leaveType||'')}${kid.leaveReason?' · '+esc(kid.leaveReason):''}${kid.leaveType||kid.leaveReason?'<br>':''}${EN()?'No journal for a day the child was not in.':'วันที่ไม่ได้มาเรียนจะไม่มีสมุดบันทึก'}</small></div>`;
+      <b style="color:var(--warn)">${stdLvIcon(kid.leaveType)} ${EN()?'Away today':'วันนี้น้องหยุดเรียน'}</b>
+      <br><small class="muted">${esc(stdLvLabel(kid.leaveType))}${kid.leaveReason?' · '+esc(kid.leaveReason):''}${kid.leaveType||kid.leaveReason?'<br>':''}${EN()?'No journal for a day the child was not in.':'วันที่ไม่ได้มาเรียนจะไม่มีสมุดบันทึก'}</small></div>`;
     return waitCard(date); }
   function annRow(a){ const ti=EN()?(a.TitleEN||a.Title):(a.Title||a.TitleEN); const co=EN()?(a.ContentEN||a.Content):(a.Content||a.ContentEN);
     return `<div class="list-item"><div><b>${esc(ti)}</b><br><small class="muted">${esc(co)}</small>${a.Image?`<br><img class="ann-thumb" src="${esc(a.Image)}" alt=""/>`:''}</div><small class="muted">${esc(a.Date)}</small></div>`; }
@@ -4249,7 +4307,7 @@
     const iso=c.y+'-'+String(c.mo+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
     const rows=[]
       .concat(ev.map(e=>`<div class="list-item"><span>${e.type==='bigclean'?BC_ICON:'🏖️'} <b>${esc(EN()?(e.titleEN||e.title):e.title)}</b></span></div>`))
-      .concat(lv.map(l=>`<div class="list-item"><span>🏠 <b>${esc(l.Type||(EN()?'Leave':'ลา'))}</b>${l.Reason?` <small class="muted">· ${esc(l.Reason)}</small>`:''}</span></div>`))
+      .concat(lv.map(l=>`<div class="list-item"><span>${stdLvIcon(l.Type)} <b>${esc(stdLvLabel(l.Type)||(EN()?'Away':'หยุดเรียน'))}</b>${l.Reason?` <small class="muted">· ${esc(l.Reason)}</small>`:''}</span></div>`))
       .concat(io?[`<div class="list-item"><span>↓ ${EN()?'In':'เข้า'} <b>${esc(io.InTime||'-')}</b></span><span>↑ ${EN()?'Out':'ออก'} <b style="${c.lateOut(io.OutTime)?'color:var(--bad)':''}">${esc(io.OutTime||'-')}</b></span></div>`]:[]);
     modal(`<h3>📅 ${esc(fullDate(iso))}</h3>${rows.join('')||`<p class="muted">${EN()?'Nothing recorded for this day':'ไม่มีรายการในวันนี้'}</p>`}
       <button class="btn outline block" style="margin-top:var(--sp-3)" onclick="this.closest('.modal').remove()">${esc(t('c.close')||'ปิด')}</button>`); };
@@ -4275,9 +4333,9 @@
         const outRed=io&&lateOut(io.OutTime); const outHtml=io?`<span style="${outRed?'color:var(--bad-2);font-weight:800':''}">${esc(io.OutTime||'-')}</span>`:'';
         // leave day keeps its orange; otherwise weekend/holiday/Big-Cleaning → light red / cleaning tint
         const bg = lv?'background:var(--warn-bg);border-color:var(--warn-line);':calOffBg(y,mo,d,isHol,isBC);
-        cells+=`<div class="d ${ev?'ho':''} ${lv?'ev':''} ${today}" style="${bg}"${(ev||lv||io)?` onclick="CAL_day(${d})"`:''}>${d}${ev?`<span class="dot" style="color:${isBC&&!isHol?'var(--teal)':'var(--bad)'}">${isBC&&!isHol?BC_ICON:'🏖️'} <span class="dl">${esc(EN()?(ev[0].titleEN||ev[0].title):ev[0].title)}</span></span>`:''}${lv?`<span class="dot" style="color:var(--warn)">🏠 <span class="dl">${esc(lv[0].Type||lv[0].Reason||(EN()?'leave':'ลา'))}</span></span>`:''}${io?`<span class="io">${esc(io.InTime||'-')}<br>${outHtml}</span>`:''}</div>`; }
+        cells+=`<div class="d ${ev?'ho':''} ${lv?'ev':''} ${today}" style="${bg}"${(ev||lv||io)?` onclick="CAL_day(${d})"`:''}>${d}${ev?`<span class="dot" style="color:${isBC&&!isHol?'var(--teal)':'var(--bad)'}">${isBC&&!isHol?BC_ICON:'🏖️'} <span class="dl">${esc(EN()?(ev[0].titleEN||ev[0].title):ev[0].title)}</span></span>`:''}${lv?`<span class="dot" style="color:var(--warn)">${stdLvIcon(lv[0].Type)} <span class="dl">${esc(stdLvShort(lv[0].Type))}</span></span>`:''}${io?`<span class="io">${esc(io.InTime||'-')}<br>${outHtml}</span>`:''}</div>`; }
       window._CALDAY={ y, mo, ev:evByDay, io:ioByDay, lv:lvByDay, lateOut };   // what CAL_day() shows for a tapped day
-      return `${calNavHeader(y,mo)}<div class="cal">${cells}</div><small class="muted">${EN()?'↓in ↑out · 🏖️ holiday · 🏠 child on leave':'↓เข้า ↑ออก · 🏖️ วันหยุด · 🏠 ลา'}</small><small class="muted nu-only" style="margin-top:var(--sp-1)">${EN()?'Tap a marked day for details':'แตะวันที่มีเครื่องหมายเพื่อดูรายละเอียด'}</small>`; };
+      return `${calNavHeader(y,mo)}<div class="cal">${cells}</div><small class="muted">${EN()?'↓in ↑out · 🏖️ holiday · 🏠 child away':'↓เข้า ↑ออก · 🏖️ วันหยุด · 🏠 น้องหยุดเรียน'}</small><small class="muted nu-only" style="margin-top:var(--sp-1)">${EN()?'Tap a marked day for details':'แตะวันที่มีเครื่องหมายเพื่อดูรายละเอียด'}</small>`; };
     window._CALRENDER=render;
     return `<div class="card"><div id="calWrap">${render()}</div></div>`; }
 
@@ -4522,9 +4580,9 @@
         // — offering drop-off / pick-up would only produce a refusal (ON_LEAVE). This is PER CHILD:
         // a sibling who did go to school keeps their buttons on the very same screen.
         ? `<div class="card" style="background:var(--warn-bg);border-color:var(--warn-line);margin-top:var(--sp-3);padding:var(--sp-3);text-align:center">
-             <b style="color:var(--warn)">🏖️ ${EN()?'On leave today':'ลาวันนี้'}</b>
-             <br><small class="muted">${esc(k.leaveType||(EN()?'leave':'ลา'))}${k.leaveReason?' · '+esc(k.leaveReason):''}</small>
-             <br><small class="muted">${EN()?'Nothing to record today. Cancel the leave first if they do come in.':'วันนี้ไม่ต้องบันทึกส่ง-รับ · หากมาจริงกรุณายกเลิกใบลาก่อน'}</small></div>`
+             <b style="color:var(--warn)">${stdLvIcon(k.leaveType)} ${EN()?'Away today':'วันนี้น้องหยุดเรียน'}</b>
+             <br><small class="muted">${esc(stdLvLabel(k.leaveType))}${k.leaveReason?' · '+esc(k.leaveReason):''}</small>
+             <br><small class="muted">${EN()?'Nothing to record today. Cancel it first if they do come in.':'วันนี้ไม่ต้องบันทึกส่ง-รับ · หากน้องมาเรียน กรุณายกเลิกการแจ้งหยุดก่อนนะคะ'}</small></div>`
         : k.notStarted
         /* THE FIRST DAY HAS NOT COME YET. The record is created weeks ahead so the deposit and the
          * first month can be billed — and the family was shown a live drop-off button for a nursery
@@ -4634,11 +4692,11 @@
            The count is on the summary line so folding it does not also hide THAT there are any, and
            the "+ แจ้งลา" button stays outside the fold — it is the reason most people look here. */''}
       <div class="card"><div class="spread" style="gap:var(--sp-2)">
-          <h3 style="margin:0;flex:1;min-width:0">🏠 ${EN()?'Report your child absent':'แจ้งลาบุตรหลาน'}</h3>
-          <button class="btn sm outline" style="flex:0 0 auto" onclick="P_absence()">+ ${EN()?'Report':'แจ้งลา'}</button></div>
+          <h3 style="margin:0;flex:1;min-width:0">🏠 ${EN()?'Tell us your child is away':'แจ้งน้องหยุดเรียน'}</h3>
+          <button class="btn sm outline" style="flex:0 0 auto" onclick="P_absence()">+ ${EN()?'Tell us':'แจ้งหยุด'}</button></div>
         <div style="margin-top:var(--sp-2)">${slNowHtml}</div>
         ${slPast.length?`<details style="margin-top:var(--sp-2)">
-          <summary style="cursor:pointer;font-size:var(--fs-1);color:var(--muted)">${EN()?'Leave history':'ประวัติการลา'} <b style="color:var(--ink)">${slPast.length}</b></summary>
+          <summary style="cursor:pointer;font-size:var(--fs-1);color:var(--muted)">${EN()?'History':'ประวัติการหยุดเรียน'} <b style="color:var(--ink)">${slPast.length}</b></summary>
           <div style="margin-top:var(--sp-1)">${slHtml}</div></details>`:''}</div>
       <div id="svCard"></div>
 <!-- the food-menu card was here. Removed on the owner's call: the day's meals are already on the
@@ -4769,20 +4827,17 @@
     if(btn)btn.disabled=true;
     try{ await api('saveStudentSelf',{studentId,data}); confirmSaved(t('c.saved')); }catch(e){err(e);}finally{ if(btn)btn.disabled=false; } };
   window.P_absence = async () => { const kids=await api('parentChildren',parentScope());
-    // the option VALUES stay Thai — that is what the sheet stores and what studentAbsence expects;
-    // only the labels switch language (tLeaveType covers the three standard types).
-    const types=['ลาป่วย','ลากิจ','ลาพักร้อน','อื่นๆ'];
-    const m=modal(`<h3>🏠 ${EN()?'Report your child absent':'แจ้งลาบุตรหลาน'}</h3>
+    const m=modal(`<h3>🏠 ${EN()?'Tell us your child is away':'แจ้งน้องหยุดเรียน'}</h3>
       <label class="field"><span>${EN()?'Child':'บุตรหลาน'}</span><select id="aKid">${kids.map(k=>`<option value="${k.StudentID}">${esc(dispNick(k))}</option>`).join('')}</select></label>
       ${/* TWO DATES, NOT ONE (v390). Asked 2026-09-21: "พานักเรียนไปต่างจังหวัด 3 วัน 21/09/26-23/09/26".
            Filing the same form once per day was the only way, and the day somebody forgot became an
            unexplained absence with a teacher ringing the family to ask where the child was. */''}
-      <label class="field"><span>${EN()?'From':'วันที่เริ่มลา'}</span><input type="date" id="aDate" value="${todayStr()}" oninput="P_absSpan()"/></label>
-      <label class="field"><span>${EN()?'To (same day if only one)':'ถึงวันที่ (ลาวันเดียวใส่วันเดิม)'}</span><input type="date" id="aDateTo" value="${todayStr()}" oninput="this.dataset.touched=1;P_absSpan()"/></label>
+      <label class="field"><span>${EN()?'From':'หยุดตั้งแต่วันที่'}</span><input type="date" id="aDate" value="${todayStr()}" oninput="P_absSpan()"/></label>
+      <label class="field"><span>${EN()?'To (same day if only one)':'ถึงวันที่ (หยุดวันเดียวใส่วันเดิม)'}</span><input type="date" id="aDateTo" value="${todayStr()}" oninput="this.dataset.touched=1;P_absSpan()"/></label>
       <div id="aSpan" class="muted" style="font-size:var(--fs-1);margin:-4px 0 var(--sp-3)"></div>
-      <label class="field"><span>${EN()?'Leave type':'ประเภทการลา'}</span><select id="aType">${types.map(x=>`<option value="${esc(x)}">${esc(x==='อื่นๆ'?(EN()?'Other':'อื่นๆ'):tLeaveType(x))}</option>`).join('')}</select></label>
-      <label class="field"><span>${EN()?'Reason (optional)':'สาเหตุ (ถ้ามี)'}</span><textarea id="aReason" placeholder="${EN()?'e.g. fever / family matter':'เช่น เป็นไข้ / มีธุระครอบครัว'}"></textarea></label>
-      <button class="btn block" onclick="P_absenceDo(this)">${EN()?'Send':'ส่งแจ้งลา'}</button>`);
+      <div class="field"><span id="aAsk"></span>${stdLvPicker('aType',STD_LV_PARENT,'','aReason')}</div>
+      <label class="field"><span>${EN()?'Anything to tell the teacher? (optional)':'อยากบอกอะไรคุณครูเพิ่มไหมคะ (ไม่บังคับ)'}</span><textarea id="aReason"></textarea></label>
+      <button class="btn block" onclick="P_absenceDo(this)">${EN()?'Tell the teacher':'แจ้งคุณครู'}</button>`);
     P_absSpan();
   };
   /* THE END DATE FOLLOWS THE START, until the family touches it. Almost every leave is one day, and
@@ -4794,18 +4849,21 @@
     if(!a||!b||!out)return;
     if(!b.dataset.touched || b.value<a.value) b.value=a.value;
     b.min=a.value;
+    // "วันนี้…" only when it is about today — a trip filed for next week is not how they are today
+    { const q=m.querySelector('#aAsk'); if(q) q.textContent = a.value===todayStr() ? (EN()?'How is your little one today?':'วันนี้น้องเป็นอย่างไรบ้างคะ') : (EN()?'Why will they be away?':'น้องหยุดเรียนเพราะอะไรคะ'); }
     const n=Math.round((new Date(b.value+'T00:00:00')-new Date(a.value+'T00:00:00'))/86400000)+1;
     /* WHAT IS NOT PROMISED HERE. The server skips weekends and the school's own holidays, and this
      * screen does not hold the school's holiday list — so it states the SPAN and says closed days
      * are skipped, rather than printing a day count that could disagree with what actually gets
      * filed. The toast after sending reports the real number. */
     out.textContent = !(n>0) ? '' : n===1
-      ? (EN()?'One day':'ลา 1 วัน')
+      ? (EN()?'One day':'หยุด 1 วัน')
       : (EN()?`${n} days — school holidays and weekends in between are skipped automatically`
              :`รวม ${n} วัน — วันหยุดโรงเรียนและเสาร์-อาทิตย์ที่คั่นอยู่ ระบบข้ามให้อัตโนมัติ`);
   };
   window.P_absenceDo = async (btn) => { const m=btn.closest('.modal');
-    const from=m.querySelector('#aDate').value, to=m.querySelector('#aDateTo').value;
+    const from=m.querySelector('#aDate').value, to=m.querySelector('#aDateTo').value, ty=m.querySelector('#aType').value;
+    if(!ty){ stdLvNeed(); return; }
     btn.disabled=true;
     try{
       /* 🔴 parentScope() — WHOSE CHILD THIS IS, said out loud.
@@ -4820,14 +4878,17 @@
        * The same shape of bug as staffAttendanceMonth in v419, found the same way: on the screen.
        */
       const r=await api('studentAbsence',Object.assign({studentId:m.querySelector('#aKid').value,date:from,dateTo:to,
-        type:m.querySelector('#aType').value,reason:m.querySelector('#aReason').value},parentScope()));
+        type:ty,reason:stdLvReason(m,'aType','aReason')},parentScope()));
       m.remove();
       // the real number of days filed, not the number asked for — they differ whenever a weekend, a
       // school holiday, or a day already filed sat inside the range
       const n=Number(r&&r.days)||0;
-      notify("ok",n>1 ? (EN()?`Absence reported for ${n} days (${r.from} – ${r.to}) — the teacher has been notified`
-                       :`แจ้งลาแล้ว ${n} วัน (${r.from} – ${r.to}) — ครูได้รับทราบ`)
-                : (EN()?'Absence reported — the teacher has been notified':'แจ้งลาแล้ว — ครูได้รับทราบ'));
+      const care=EN()?STD_LV[ty].careEN:STD_LV[ty].care;
+      // every day in the range was already on file — nothing new was sent, so do not say it was
+      if(r&&r.duplicate) notify("ok",EN()?'You had already told us about this day':'วันนี้แจ้งไว้แล้วค่ะ');
+      else notify("ok",n>1 ? (EN()?`The teacher has been told — ${n} days (${ddmmyyyy(r.from)} – ${ddmmyyyy(r.to)})`
+                       :`แจ้งคุณครูแล้วค่ะ ${n} วัน (${ddmmyyyy(r.from)} – ${ddmmyyyy(r.to)})`)
+                : (EN()?'The teacher has been told':'แจ้งคุณครูแล้วค่ะ'), care);
       GO('home');
     }catch(e){ err(e); btn.disabled=false; } };
 
@@ -4912,16 +4973,13 @@
   }
   window.P_leaveEdit = async (leaveId, studentId)=>{
     const l=(window._P_LEAVES||[]).find(x=>String(x.LeaveID)===String(leaveId)); if(!l){ GO('home'); return; }
-    const types=['ลาป่วย','ลากิจ','ลาพักร้อน','อื่นๆ'];
-    const cur=String(l.Type||'').trim();
-    modal(`<h3>${ic('edit')} ${EN()?'Edit leave':'แก้ไขการแจ้งลา'}</h3>
+    modal(`<h3>${ic('edit')} ${EN()?'Edit':'แก้ไขการแจ้งหยุด'}</h3>
       ${l._kid?`<p class="muted" style="font-size:var(--fs-1);margin:0 var(--sp-0) var(--sp-2)">${esc(dispNick(l._kid))}</p>`:''}
       ${/* min=today, so the picker itself refuses the past rather than letting it be chosen and then
            refused — the server checks it again either way (LEAVE_PAST). */''}
-      <label class="field"><span>${EN()?'Date':'วันที่ลา'}</span><input type="date" id="eDate" min="${todayStr()}" value="${esc(String(l.Date||'').slice(0,10))}"/></label>
-      <label class="field"><span>${EN()?'Leave type':'ประเภทการลา'}</span><select id="eType">${
-        types.concat(types.indexOf(cur)<0&&cur?[cur]:[]).map(x=>`<option value="${esc(x)}" ${cur===x?'selected':''}>${esc(x==='อื่นๆ'?(EN()?'Other':'อื่นๆ'):tLeaveType(x))}</option>`).join('')}</select></label>
-      <label class="field"><span>${EN()?'Reason (optional)':'สาเหตุ (ถ้ามี)'}</span><textarea id="eReason">${esc(l.Reason||'')}</textarea></label>
+      <label class="field"><span>${EN()?'Date':'วันที่หยุด'}</span><input type="date" id="eDate" min="${todayStr()}" value="${esc(String(l.Date||'').slice(0,10))}"/></label>
+      <div class="field"><span>${EN()?'Why are they away?':'น้องหยุดเรียนเพราะอะไรคะ'}</span>${stdLvPicker('eType',STD_LV_PARENT,l.Type,'eReason',{noSym:1})}</div>
+      <label class="field"><span>${EN()?'Anything to tell the teacher? (optional)':'อยากบอกอะไรคุณครูเพิ่มไหมคะ (ไม่บังคับ)'}</span><textarea id="eReason">${esc(l.Reason||'')}</textarea></label>
       <button class="btn block" onclick="P_leaveEditDo(this,'${esc(leaveId)}','${esc(studentId)}')">${esc(t('c.save'))}</button>
       <button class="btn outline block" style="margin-top:var(--sp-2)" onclick="this.closest('.modal').remove()">${esc(t('c.close'))}</button>`);
   };
@@ -4929,7 +4987,7 @@
     try{ await api('parentEditLeave',Object.assign({leaveId,studentId,
         date:m.querySelector('#eDate').value, type:m.querySelector('#eType').value,
         reason:m.querySelector('#eReason').value.trim()}, parentScope()));
-      m.remove(); confirmSaved(EN()?'Leave updated — the teacher has been told':'แก้ไขการแจ้งลาแล้ว — แจ้งคุณครูให้ทราบแล้ว'); GO('home');
+      m.remove(); confirmSaved(EN()?'Leave updated — the teacher has been told':'แก้ไขแล้ว — แจ้งคุณครูให้ทราบแล้วค่ะ'); GO('home');
     }catch(e){ err(e); btn.disabled=false; } };
   window.P_leaveCancel = async (leaveId, studentId, btn)=>{
     /* A confirm, because it deletes. The wording names the CONSEQUENCE — the child is expected at
@@ -4941,16 +4999,16 @@
     const n=Number(row&&row._days)||1;
     if(!confirm(n>1
         ? (EN()?`Cancel all ${n} days of this leave (${row._from} – ${row._to})? Your child will be expected at school as usual.`
-               :`ยกเลิกการแจ้งลาทั้ง ${n} วัน (${row._from} – ${row._to})? บุตรหลานจะมาเรียนตามปกติ และระบบจะแจ้งคุณครูให้ทราบ`)
+               :`ยกเลิกการแจ้งหยุดทั้ง ${n} วัน (${row._from} – ${row._to})? บุตรหลานจะมาเรียนตามปกติ และระบบจะแจ้งคุณครูให้ทราบ`)
         : (EN()?'Cancel this leave? Your child will be expected at school as usual.'
-               :'ยกเลิกการแจ้งลานี้? บุตรหลานจะมาเรียนตามปกติ และระบบจะแจ้งคุณครูให้ทราบ'))) return;
+               :'ยกเลิกการแจ้งหยุดนี้? บุตรหลานจะมาเรียนตามปกติ และระบบจะแจ้งคุณครูให้ทราบ'))) return;
     if(btn)btn.disabled=true;
     try{ const r=await api('parentCancelLeave',Object.assign({leaveId,studentId},parentScope()));
       // the number the server actually removed — days already past are kept, so it can be fewer
       const c=Number(r&&r.cancelled)||1;
       confirmSaved(c>1
-        ? (EN()?`${c} days cancelled — the teacher has been told`:`ยกเลิกการแจ้งลาแล้ว ${c} วัน — แจ้งคุณครูให้ทราบแล้ว`)
-        : (EN()?'Leave cancelled — the teacher has been told':'ยกเลิกการแจ้งลาแล้ว — แจ้งคุณครูให้ทราบแล้ว')); GO('home');
+        ? (EN()?`${c} days cancelled — the teacher has been told`:`ยกเลิกการแจ้งหยุดแล้ว ${c} วัน — แจ้งคุณครูให้ทราบแล้ว`)
+        : (EN()?'Leave cancelled — the teacher has been told':'ยกเลิกการแจ้งหยุดแล้ว — แจ้งคุณครูให้ทราบแล้ว')); GO('home');
     }catch(e){ err(e); if(btn)btn.disabled=false; } };
 
   // shared withdrawal reason picker (4 standard reasons; "other" reveals a long-text box)
@@ -7169,7 +7227,7 @@
     const close="this.closest('.modal').remove();";
     modal(`<h3>👶 ${esc(dispNick(s)||sid)} ${nmSub(s)?`<small class="muted" style="font-size:var(--fs-1)">${esc(nmSub(s))}</small>`:''}</h3>
       <button class="btn block" onclick="${close}STU_profile('${esc(sid)}')">${ic('clipboard')} ${EN()?'Student record':'ประวัตินักเรียน'}</button>
-      <button class="btn outline block" style="margin-top:var(--sp-2)" onclick="${close}T_studentLeave('${esc(sid)}','${esc(dispNick(s)||sid)}')">🏖️ ${EN()?'File leave for this student':'แจ้งลาให้นักเรียน'}</button>
+      <button class="btn outline block" style="margin-top:var(--sp-2)" onclick="${close}T_studentLeave('${esc(sid)}','${esc(dispNick(s)||sid)}')">🏖️ ${EN()?'Record a day away':'แจ้งลาให้นักเรียน'}</button>
       <button class="btn outline block" style="margin-top:var(--sp-2)" onclick="${close}EDIT_ATT('${esc(sid)}')">🕑 ${EN()?'Correct check-in / pick-up':'แก้ไขเวลารับ-ส่ง'}</button>
       <button class="btn outline block" style="margin-top:var(--sp-2)" onclick="${close}T_journalHistory('${esc(sid)}')">${ic('calendar')} ${EN()?'Past daily reports':'ดูบันทึกย้อนหลัง'}</button>
       <button class="btn outline block" style="margin-top:var(--sp-3)" onclick="${close}">${esc(t('c.close'))}</button>`); };
@@ -7238,7 +7296,7 @@
     app.innerHTML=`<h2 class="page cls-title">👶 ${esc(cl.class.ClassName)}</h2>${headCount}${classSwitcher(cl)}
       ${T_classDateBar(onDay)}${onDay?'':offCard}${onDay?(T_lateOK(onDay)?T_sendBar(cl,jdone,onDay):''):T_sendBar(cl,jdone)}`+cl.students.map(s=>{
       const attTag = s.onLeave
-        ? `<small class="pill warn" style="margin-left:var(--sp-1)">🏖️ ${esc(s.leaveType||(EN()?'on leave':'ลา'))}${s.leaveReason?' · '+esc(s.leaveReason):''}</small>`
+        ? `<small class="pill warn" style="margin-left:var(--sp-1)">${stdLvIcon(s.leaveType)} ${esc(stdLvShort(s.leaveType))}${s.leaveReason?' · '+esc(s.leaveReason):''}</small>`
         /* A CHECK-IN WITH NO TIME IS STILL A CHECK-IN. This used to print nothing at all unless
            inTime had a value, which is how อิงใจ came to look like a child nobody had checked in
            (2026-09-01) — she was on the dashboard as อยู่ที่โรงเรียน the whole time. Say so, and say
@@ -7419,19 +7477,15 @@
   };
 
   // Teacher files a leave for a student → notifies the linked parents; shows in that student's parent calendar
-  window.T_studentLeave=(sid,name)=>{ modal(`<h3>🏖️ ${EN()?'File student leave':'แจ้งลานักเรียน'} — ${esc(name)}</h3>
-    <!-- same trap as #lType: the value is what reaches the sheet, so it stays Thai in both languages -->
-    <label class="field"><span>${EN()?'Type':'ประเภท'}</span><select id="tslType" translate="no">
-      <option value="ลาป่วย">${EN()?'Sick leave (ลาป่วย)':'ลาป่วย'}</option>
-      <option value="ลากิจ">${EN()?'Personal leave (ลากิจ)':'ลากิจ'}</option>
-      <option value="ขาด">${EN()?'Absent (ขาด)':'ขาด'}</option></select></label>
+  window.T_studentLeave=(sid,name)=>{ modal(`<h3>🏠 ${EN()?'Record a day away':'บันทึกน้องหยุดเรียน'} — ${esc(name)}</h3>
+    <div class="field"><span>${EN()?'Why are they away?':'น้องหยุดเรียนเพราะอะไร'}</span>${stdLvPicker('tslType',STD_LV_SCHOOL,'','tslReason')}</div>
     ${/* The same range a parent gets (v390). A teacher told on Monday that a child is away all week
          had to file this form five times, and the day that got missed became an unexplained absence
          with somebody ringing the family to ask where the child was. */''}
-    <label class="field"><span>${EN()?'From':'วันที่เริ่มลา'}</span><input type="date" id="tslDate" value="${todayStr()}" oninput="T_tslSpan()"/></label>
-    <label class="field"><span>${EN()?'To (same day if only one)':'ถึงวันที่ (ลาวันเดียวใส่วันเดิม)'}</span><input type="date" id="tslDateTo" value="${todayStr()}" oninput="this.dataset.touched=1;T_tslSpan()"/></label>
+    <label class="field"><span>${EN()?'From':'หยุดตั้งแต่วันที่'}</span><input type="date" id="tslDate" value="${todayStr()}" oninput="T_tslSpan()"/></label>
+    <label class="field"><span>${EN()?'To (same day if only one)':'ถึงวันที่ (หยุดวันเดียวใส่วันเดิม)'}</span><input type="date" id="tslDateTo" value="${todayStr()}" oninput="this.dataset.touched=1;T_tslSpan()"/></label>
     <div id="tslSpan" class="muted" style="font-size:var(--fs-1);margin:-4px 0 var(--sp-3)"></div>
-    <label class="field"><span>${EN()?'Reason':'เหตุผล'}</span><textarea id="tslReason" placeholder="${EN()?'reason…':'เหตุผล...'}"></textarea></label>
+    <label class="field"><span>${EN()?'Details (optional)':'รายละเอียด (ไม่บังคับ)'}</span><textarea id="tslReason"></textarea></label>
     <button class="btn block" onclick="T_studentLeaveDo('${sid}',this)">${EN()?'Notify parents':'แจ้งผู้ปกครอง'}</button>`); T_tslSpan(); };
   // same rule as P_absSpan: the end follows the start until a teacher sets it, and the day count is
   // not predicted here because this screen does not hold the school's holiday list
@@ -7445,7 +7499,8 @@
       : (EN()?`${n} days — closed days in between are skipped automatically`
              :`รวม ${n} วัน — วันหยุดที่คั่นอยู่ ระบบข้ามให้อัตโนมัติ`); };
   window.T_studentLeaveDo=async(sid,btn)=>{ const m=btn.closest('.modal'); const g=x=>{const e=m.querySelector('#'+x);return e?e.value:'';};
-    btn.disabled=true; try{ const r=await api('teacherStudentLeave',{staffId:USER.staffId,studentId:sid,date:g('tslDate'),dateTo:g('tslDateTo'),type:g('tslType'),reason:g('tslReason')}); m.remove();
+    if(!g('tslType')){ stdLvNeed(); return; }
+    btn.disabled=true; try{ const r=await api('teacherStudentLeave',{staffId:USER.staffId,studentId:sid,date:g('tslDate'),dateTo:g('tslDateTo'),type:g('tslType'),reason:stdLvReason(m,'tslType','tslReason')}); m.remove();
       const n=Number(r&&r.days)||0;   // what was actually filed, after holidays and days already filed
       confirmSaved(n>1 ? (EN()?`Leave filed for ${n} days (${r.from} – ${r.to}) — parents notified`
                               :`แจ้งลาแล้ว ${n} วัน (${r.from} – ${r.to}) — แจ้งผู้ปกครอง`)
@@ -10085,11 +10140,11 @@
     const cls=(d.classes||[]).map(c=>`
       <div class="card" style="padding:var(--sp-2)">
         <div class="spread"><b>🏫 ${esc(c.className)}</b><span class="muted" style="font-size:var(--fs-1)">${c.count} ${EN()?'children':'คน'}</span></div>
-        <div class="muted" style="font-size:var(--fs-1);margin:var(--sp-0) 0 var(--sp-2)">${EN()?'present':'มาเรียน'} ${c.present} · ${EN()?'absent':'ขาด'} ${c.absent} · ${EN()?'sick':'ลาป่วย'} ${c.sick} · ${EN()?'personal':'ลากิจ'} ${c.personal}
+        <div class="muted" style="font-size:var(--fs-1);margin:var(--sp-0) 0 var(--sp-2)">${EN()?'present':'มาเรียน'} ${c.present} · ${EN()?'absent':'ขาด'} ${c.absent} · ${EN()?'unwell':'ไม่สบาย'} ${c.sick} · ${EN()?'other days away':'หยุดเหตุอื่น'} ${c.personal}
           ${c.watch?` · <span style="color:var(--bad);font-weight:600">${EN()?'to follow up':'ต้องติดตาม'} ${c.watch}</span>`:''}</div>
         ${sortPeopleD(c.students).map(s=>`<div class="list-item" style="align-items:flex-start${s.paused?';opacity:.7':''}">
           <span style="flex:1"><b>${esc(dnick(s))}</b>${s.paused?` <span class="pill info" style="font-size:var(--fs-1)">${EN()?'on leave':'ลาชั่วคราว'}</span>`:''}${s.notStarted?` <span class="pill info" style="font-size:var(--fs-1)">${EN()?'starts':'เริ่ม'} ${esc(ddmmyyyy(s.startDate))}</span>`:''}
-            <br><small class="muted">${EN()?'present':'มา'} ${s.present} · ${EN()?'absent':'ขาด'} ${s.absent} · ${EN()?'sick':'ป่วย'} ${s.sick} · ${EN()?'personal':'กิจ'} ${s.personal}${
+            <br><small class="muted">${EN()?'present':'มา'} ${s.present} · ${EN()?'absent':'ขาด'} ${s.absent} · ${EN()?'unwell':'ไม่สบาย'} ${s.sick} · ${EN()?'other':'เหตุอื่น'} ${s.personal}${
               /* A SHORT MONTH MUST READ AS A LATE START, NOT AS A GOOD RECORD. Once the days before
                  a child's first day stopped counting as absences, "มา 2 · ขาด 0" and "มา 18 · ขาด 0"
                  look identical — so the row says how many days this child was actually due in. */
@@ -10106,7 +10161,7 @@
       <div class="kpigrid" style="margin-bottom:var(--sp-2)">
         <div class="kpi"><b>${T.students||0}</b><small>${EN()?'children':'นักเรียน'}</small></div>
         <div class="kpi"><b style="color:var(--ok)">${T.present||0}</b><small>${EN()?'days present':'วันมาเรียน'}</small></div>
-        <div class="kpi"><b style="color:var(--warn)">${(T.sick||0)+(T.personal||0)}</b><small>${EN()?'leave days':'วันลา'}</small></div>
+        <div class="kpi"><b style="color:var(--warn)">${(T.sick||0)+(T.personal||0)}</b><small>${EN()?'days away (on file)':'วันที่บันทึกหยุด'}</small></div>
         <div class="kpi"><b style="color:${T.watch?'var(--bad)':'var(--ink)'}">${T.watch||0}</b><small>${EN()?'to follow up':'ต้องติดตาม'}</small></div></div>
       <p class="muted" style="font-size:var(--fs-1)">${EN()?`${d.schoolDays} school days this month. "To follow up" = absent 3 days or more in a row. Weekends, holidays, days before a child's first day, and days on temporary leave are not absences.`:`เดือนนี้มีวันเรียน ${d.schoolDays} วัน · "ต้องติดตาม" = ขาดติดต่อกัน 3 วันขึ้นไป · เสาร์-อาทิตย์ วันหยุด วันก่อนถึงวันเริ่มเรียน และวันที่ลาชั่วคราว ไม่นับเป็นขาด`}</p>
       <div style="max-height:50vh;overflow:auto">${cls||`${empty('none')}`}</div>
@@ -10121,11 +10176,11 @@
       title:'สรุปนักเรียนรายชั้นเรียน', subtitle:monthNameYear(d.month)+' · วันเรียน '+(d.schoolDays||0)+' วัน',
       filename:'สรุปนักเรียน_'+String(d.month||''),
       stats:[{n:T.students||0,label:'นักเรียน'},{n:T.present||0,label:'วันมาเรียน'},{n:T.absent||0,label:'วันขาด'},
-             {n:T.sick||0,label:'ลาป่วย'},{n:T.personal||0,label:'ลากิจ'},{n:T.watch||0,label:'ต้องติดตาม'}],
+             {n:T.sick||0,label:'ไม่สบาย'},{n:T.personal||0,label:'หยุดเหตุอื่น'},{n:T.watch||0,label:'ต้องติดตาม'}],
       note:'"ต้องติดตาม" = ขาดติดต่อกัน 3 วันขึ้นไป · เสาร์-อาทิตย์ วันหยุด วันก่อนถึงวันเริ่มเรียน และวันที่ลาชั่วคราว ไม่นับเป็นขาด',
       columns:[{key:'name',label:'ชื่อ',width:2.6,bold:true},{key:'present',label:'มา',width:0.8,align:'right'},
-        {key:'absent',label:'ขาด',width:0.8,align:'right'},{key:'sick',label:'ป่วย',width:0.8,align:'right'},
-        {key:'personal',label:'กิจ',width:0.8,align:'right'},{key:'run',label:'ขาดต่อเนื่อง',width:1.2,align:'right'},
+        {key:'absent',label:'ขาด',width:0.8,align:'right'},{key:'sick',label:'ไม่สบาย',width:0.8,align:'right'},
+        {key:'personal',label:'เหตุอื่น',width:0.8,align:'right'},{key:'run',label:'ขาดต่อเนื่อง',width:1.2,align:'right'},
         {key:'wh',label:'น้ำหนัก/ส่วนสูง',width:1.6,align:'right'},{key:'dspm',label:'DSPM',width:1,align:'right'}],
       groups:(d.classes||[]).map(c=>({
         title:c.className+'  ('+c.count+' คน · มา '+c.present+' · ขาด '+c.absent+(c.watch?' · ต้องติดตาม '+c.watch:'')+')',
@@ -10339,7 +10394,7 @@
                    ['cap',EN()?'Leaving / left / on leave':'สิ้นสุดการเรียน & ลาชั่วคราว','A_studentStatus()'],
                    // moved here from จัดการ (ผอ. 2026-12-17) — it is looked at and corrected day to day
                    ['calendar',t('slv.title'),'A_studentLeaves()']])}
-        <p class="muted" style="font-size:var(--fs-1)">${EN()?'Absences by day and class. Tap a day to see who is absent per class (history included).':'การลาแยกรายวันและชั้นเรียน · แตะวันเพื่อดูว่านักเรียนคนไหนขาดในแต่ละชั้น (ดูย้อนหลังได้)'}</p>
+        <p class="muted" style="font-size:var(--fs-1)">${EN()?'Absences by day and class. Tap a day to see who is absent per class (history included).':'การหยุดเรียนแยกรายวันและชั้นเรียน · แตะวันเพื่อดูว่านักเรียนคนไหนหยุดในแต่ละชั้น (ดูย้อนหลังได้)'}</p>
         <div class="card"><div id="calWrap">${studentLeaveCalRender()}</div></div>
         <div id="bdayCard">${birthdayCard(window._SALERTS)}</div>
         <div id="dspmDueCard">${dspmDueCard(window._SALERTS)}</div>`;
@@ -10403,10 +10458,10 @@
       cells+=`<div class="d ${n?'ev':''} ${today}" style="min-height:52px;${bg}" ${n?`onclick="A_slvDay('${ds}')"`:''}>${dd}${calStack([
         holByDay[dd]?calNote('cl-hol','🏖️ '+esc(holByDay[dd]),holByDay[dd]):'',
         bcByDay[dd]&&!holByDay[dd]?calNote('cl-bc',BC_ICON):'',
-        n?calNote('cl-ab',`${EN()?'absent':'ขาด'} ${n}`)+calNote('cl-sub',`${nCls} ${EN()?'class':'ชั้น'}`):'',
+        n?calNote('cl-ab',`${EN()?'away':'หยุด'} ${n}`)+calNote('cl-sub',`${nCls} ${EN()?'class':'ชั้น'}`):'',
         bdayNote(bd),
         otwByDay[dd]?calNote('cl-bc',`🌧️ ${EN()?'no OT':'งด OT'}`,(EN()?'No OT charged':'งดคำนวณ OT')+(otwByDay[dd].reason?' — '+otwByDay[dd].reason:'')):''])}</div>`; }
-    return `${calNavHeader(y,mo)}<div class="cal">${cells}</div><small class="muted">${EN()?`Orange = absences · weekend/holiday red · ${BC_ICON} meeting · 🎂 birthday · 🌧️ no OT charged`:`สีส้ม = มีนักเรียนลา · เสาร์-อาทิตย์/วันหยุดแดง · ${BC_ICON} ประชุม · 🎂 วันเกิด · 🌧️ งดคำนวณ OT`}</small>`;
+    return `${calNavHeader(y,mo)}<div class="cal">${cells}</div><small class="muted">${EN()?`Orange = absences · weekend/holiday red · ${BC_ICON} meeting · 🎂 birthday · 🌧️ no OT charged`:`สีส้ม = มีนักเรียนหยุดเรียน · เสาร์-อาทิตย์/วันหยุดแดง · ${BC_ICON} ประชุม · 🎂 วันเกิด · 🌧️ งดคำนวณ OT`}</small>`;
   }
   /**
    * Birthdays this month. The school wants to know BEFORE the day, which is why this is a month at
@@ -10561,10 +10616,10 @@
   window.A_slvDay=(ds)=>{ const items=(window._SLV_ALL||[]).filter(l=>ymd(l.Date)===ds);
     const byClass={}; items.forEach(l=>{ const c=l.class||(EN()?'(no class)':'(ไม่ระบุชั้น)'); (byClass[c]=byClass[c]||[]).push(l); });
     const classes=Object.keys(byClass).sort();
-    modal(`<h3>${ic('calendar')} ${EN()?'Absent on':'ขาดเรียนวันที่'} ${esc(ddmmyyyy(ds))}</h3>
+    modal(`<h3>${ic('calendar')} ${EN()?'Away on':'นักเรียนที่หยุดเรียนวันที่'} ${esc(ddmmyyyy(ds))}</h3>
       <p class="muted" style="font-size:var(--fs-1)">${EN()?'Total':'รวม'} <b>${items.length}</b> ${EN()?'across':'ใน'} ${classes.length} ${EN()?'class(es)':'ชั้นเรียน'}</p>
-      <div style="max-height:60vh;overflow:auto">${classes.length?classes.map(c=>`<div class="card" style="padding:var(--sp-2)"><div class="spread"><b>🏫 ${esc(c)}</b><span class="pill bad">${byClass[c].length} ${EN()?'absent':'ขาด'}</span></div>
-        ${byClass[c].map(l=>`<div class="list-item"><span>${esc((EN()?(l.nickEN||l.nick||l.nameEN):(l.nick||l.name))||l.StudentID)} ${l.Type?`<span class="pill info" style="font-size:var(--fs-1)">${esc(l.Type)}</span>`:''}</span><small class="muted">${esc(l.Reason||'')}</small></div>`).join('')}</div>`).join(''):`<div class="card muted">${EN()?'None':'ไม่มี'}</div>`}</div>
+      <div style="max-height:60vh;overflow:auto">${classes.length?classes.map(c=>`<div class="card" style="padding:var(--sp-2)"><div class="spread"><b>🏫 ${esc(c)}</b><span class="pill warn">${EN()?'away':'หยุด'} ${byClass[c].length}</span></div>
+        ${byClass[c].map(l=>`<div class="list-item"><span>${esc((EN()?(l.nickEN||l.nick||l.nameEN):(l.nick||l.name))||l.StudentID)} ${l.Type?`<span class="pill info" style="font-size:var(--fs-1)">${stdLvIcon(l.Type)} ${esc(stdLvShort(l.Type))}</span>`:''}</span><small class="muted">${esc(l.Reason||'')}</small></div>`).join('')}</div>`).join(''):`<div class="card muted">${EN()?'None':'ไม่มี'}</div>`}</div>
       <button class="btn outline block" style="margin-top:var(--sp-2)" onclick="this.closest('.modal').remove()">${esc(t('c.close'))}</button>`);
   };
   window.A_editLeave=async(id)=>{ const l=(await api('allLeaves')).find(x=>x.LeaveID===id); if(!l){toast(t('c.noItems'));return;}
@@ -11871,10 +11926,10 @@
    *   · tap → nickname, days, times, a breakdown by type, and the history
    *   · a day before today is locked (🔒), and the SERVER refuses it too (src/Parent.gs stdLeaveLocked_)
    * Counting: one row = one day; a multi-day leave shares a GroupID = one "ครั้ง". */
-  const SLV_TYPES = ['ลาป่วย','ลากิจ','ลาพักร้อน','ขาด','อื่นๆ'];
-  const SLV_COL = { 'ลาป่วย':'var(--bad)', 'ลากิจ':'var(--blue)', 'ลาพักร้อน':'var(--teal)', 'ขาด':'var(--warn)', 'อื่นๆ':'var(--ink-3)' };
+  const SLV_TYPES = STD_LV_SCHOOL;
+  const SLV_COL = { 'ลาป่วย':'var(--bad)', 'นัดแพทย์':'var(--pink-d)', 'ลากิจ':'var(--blue)', 'ลาพักร้อน':'var(--teal)', 'ขาด':'var(--warn)', 'อื่นๆ':'var(--ink-3)' };
   const slvType = l => { const s=leaveTypeTH(String((l&&l.Type)||'').trim()); return SLV_TYPES.indexOf(s)>=0 ? s : 'อื่นๆ'; };
-  const slvTypeLbl = s => s==='อื่นๆ' ? (EN()?'Other':'อื่นๆ') : s==='ขาด' ? (EN()?'Absent':'ขาด') : tLeaveType(s);
+  const slvTypeLbl = stdLvShort;
   const SLV_ST = { q:'', per:'year', cls:'', open:'' };
   const slvFrom3m = today => { const x=new Date(today); x.setMonth(x.getMonth()-3); return x.getFullYear()+'-'+p2(x.getMonth()+1)+'-'+p2(x.getDate()); };
   const slvInPer = (d, today) => SLV_ST.per==='all' ? true : SLV_ST.per==='month' ? d.slice(0,7)===today.slice(0,7)
@@ -11905,8 +11960,8 @@
     app.innerHTML=`<button class="btn sm outline backbtn" onclick="A_lvMain('student')">${t('c.back')}</button>
       <h2 class="page">🏠 ${esc(t('slv.title'))}</h2>
       <div class="slv-kpi">
-        <div class="card slv-k"><small class="muted">${EN()?'Away today':'วันนี้ลา'}</small><b>${todayKids}</b><small class="muted">${EN()?'children':'คน'}</small></div>
-        <div class="card slv-k"><small class="muted">${EN()?'Booked ahead':'ลาล่วงหน้า'}</small><b>${ahead}</b><small class="muted">${EN()?'days':'วัน'}</small></div>
+        <div class="card slv-k"><small class="muted">${EN()?'Away today':'วันนี้หยุด'}</small><b>${todayKids}</b><small class="muted">${EN()?'children':'คน'}</small></div>
+        <div class="card slv-k"><small class="muted">${EN()?'Booked ahead':'แจ้งล่วงหน้า'}</small><b>${ahead}</b><small class="muted">${EN()?'days':'วัน'}</small></div>
       </div>
       <div class="card slv-ctl">
         <input type="search" id="slvQ" class="slv-q" value="${esc(SLV_ST.q)}" autocomplete="off"
@@ -11963,7 +12018,7 @@
       <div class="slv-dh"><div><b class="slv-big">${esc(k.nick)}</b><div class="muted">${esc(EN()?(k.nameEN||k.name):k.name)} · ${esc(k.cls)}</div></div>
         <div class="slv-tot"><b>${k.days}</b> ${EN()?'days':'วัน'}<br><b>${k.times}</b> ${EN()?'times':'ครั้ง'}</div></div>
       <div class="slv-types">${types}</div>
-      <h4 class="slv-ht">${EN()?'History':'ประวัติการลา'}</h4>${hist}</div>`; }
+      <h4 class="slv-ht">${EN()?'History':'ประวัติการหยุดเรียน'}</h4>${hist}</div>`; }
   window.SLV_q = v => { SLV_ST.q=String(v||''); SLV_list(); };
   window.SLV_per = k => { SLV_ST.per=k; SLV_shell(); };
   window.SLV_cls = c => { SLV_ST.cls=c; SLV_shell(); };
@@ -11974,7 +12029,7 @@
     modal(`<h3>${ic('edit')} ${esc(t('slv.title'))}</h3>
       <div class="muted" style="font-size:var(--fs-1);margin-bottom:var(--sp-2)">${esc(l.nick||l.name||l.StudentID)}</div>
       <label class="field"><span>${EN()?'Date':'วันที่'}</span><input type="date" id="slvDate" min="${todayStr()}" value="${esc(ymd(l.Date))}"/></label>
-      <label class="field"><span>${EN()?'Type':'ประเภทการลา'}</span><select id="slvType">${SLV_TYPES.map(ty=>`<option value="${esc(ty)}"${ty===cur?' selected':''}>${esc(slvTypeLbl(ty))}</option>`).join('')}</select></label>
+      <label class="field"><span>${EN()?'Why are they away?':'น้องหยุดเรียนเพราะอะไร'}</span><select id="slvType" translate="no">${SLV_TYPES.map(ty=>`<option value="${esc(ty)}"${ty===cur?' selected':''}>${esc(stdLvLabel(ty))}</option>`).join('')}</select></label>
       <label class="field"><span>${esc(t('c.reason'))}</span><input id="slvReason" value="${esc(l.Reason||'')}"/></label>
       <button class="btn block" onclick="A_slvSave('${esc(leaveId)}',this)">${esc(t('c.save'))}</button>`); };
   window.A_slvSave = async (leaveId,btn)=>{ const m=btn.closest('.modal'); const g=id=>{const e=m.querySelector('#'+id);return e?e.value:'';};
@@ -19749,7 +19804,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     const dn=r=>EN()?(r.nickEN||r.nameEN||r.nick||r.name||r.studentId):(r.nick||r.name||r.studentId);
     const pill=r=>r.status==='DONE'?`<span class="pill ok">✅ ${EN()?'complete':'ครบ'}</span>`
       :r.status==='OPEN'?`<span class="pill wait">⏳ ${EN()?'not picked up':'ยังไม่ลงเวลากลับ'}</span>`
-      :r.status==='LEAVE'?`<span class="pill info">📩 ${esc(r.leaveType||(EN()?'on leave':'ลา'))}</span>`
+      :r.status==='LEAVE'?`<span class="pill info">📩 ${esc(stdLvShort(r.leaveType))}</span>`
       :`<span class="pill bad">➖ ${EN()?'no times':'ยังไม่ลงเวลา'}</span>`;
     // an Observer may look at the day but not change it — the server refuses anyway, so showing the
     // buttons would only be an invitation to an error message

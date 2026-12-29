@@ -107,7 +107,7 @@ console.log('\n=== 2. two children, one away ===');
   eq('…and the reason', away.leaveReason, 'เป็นไข้');
   eq('the sibling who went to school is NOT flagged', here.onLeave, false);
   ok_('the server refuses a check-in for the one on leave',
-    /ON_LEAVE|แจ้งลาวันนี้แล้ว/.test(grab(() => H.parentCheckin({ studentId: 'STD-1', type: 'IN', lat: 0, lng: 0, parentId: 'PAR-1' })) || ''));
+    /ON_LEAVE|วันนี้แจ้งหยุดเรียนไว้แล้ว/.test(grab(() => H.parentCheckin({ studentId: 'STD-1', type: 'IN', lat: 0, lng: 0, parentId: 'PAR-1' })) || ''));
   ok_('…and still allows the sibling',
     !/ON_LEAVE/.test(grab(() => H.parentCheckin({ studentId: 'STD-2', type: 'IN', lat: 0, lng: 0, parentId: 'PAR-1' })) || ''));
   ok_('a leave on ANOTHER day does not close today',
@@ -118,7 +118,7 @@ ok_('one answer to "is this child away", shared by every screen', /function stud
 ok_('…used by the class list', /const lv=studentLeaveToday_\(sid\);/.test(eng));
 ok_('…and by the parent’s children', /studentLeaveToday_\(s\.StudentID\), s\)/.test(eng));
 ok_('the parent’s card shows the leave instead of the buttons', /: k\.onLeave/.test(app) && /ลาวันนี้/.test(app));
-ok_('…saying what to do if the child does turn up', app.indexOf('หากมาจริงกรุณายกเลิกใบลาก่อน') > 0);
+ok_('…saying what to do if the child does turn up', app.indexOf('หากน้องมาเรียน กรุณายกเลิกการแจ้งหยุดก่อน') > 0);
 
 console.log('\n=== 3. the printed menu has dinner ===');
 ok_('dinner is a column', /\['dinner', 'เย็น', '\(เฉพาะ Nursery 1\)'\]/.test(card));

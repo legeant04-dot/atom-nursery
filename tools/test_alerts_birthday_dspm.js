@@ -228,7 +228,7 @@ console.log('\n=== 6. nothing else moved ===');
   ok_('dspmStatus still answers for one child', !!H.dspmStatus({ studentId: 'S1' }).items);
   eq('…with the band’s items', H.dspmStatus({ studentId: 'S1' }).items.length, 2);
 }
-ok_('the leave calendar still shows absences', /EN\(\)\?'absent':'ขาด'\} \$\{n\}/.test(app));
+ok_('the leave calendar still shows absences', /EN\(\)\?'away':'หยุด'\} \$\{n\}/.test(app));
 
 console.log('\n' + (fail ? '❌ ' : '✅ ') + pass + ' passed, ' + fail + ' failed\n');
 process.exit(fail ? 1 : 0);

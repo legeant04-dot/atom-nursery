@@ -237,7 +237,7 @@ console.log('\n7) every child’s leave, not just the eldest’s');
    * days already past fold away, as the record. */
   ok_('current leave is split from history by its LAST day', /const slNow  = slRows\.filter\(l=>String\(l\._to\|\|l\.Date\|\|''\)\.slice\(0,10\) >= _today\)/.test(app));
   ok_('...shown open, outside any fold', /<div style="margin-top:var\(--sp-2\)">\$\{slNowHtml\}<\/div>/.test(app));
-  ok_('only the past folds, with its count on the summary line', /slPast\.length\?`<details/.test(app) && /'ประวัติการลา'\} <b style="color:var\(--ink\)">\$\{slPast\.length\}<\/b>/.test(app));
+  ok_('only the past folds, with its count on the summary line', /slPast\.length\?`<details/.test(app) && /'ประวัติการหยุดเรียน'\} <b style="color:var\(--ink\)">\$\{slPast\.length\}<\/b>/.test(app));
   ok_('today\'s and tomorrow\'s rows are named in words', /EN\(\)\?'today':'วันนี้'/.test(app) && /EN\(\)\?'tomorrow':'พรุ่งนี้'/.test(app));
   ok_('...and the "+ แจ้งลา" button stays outside the fold', /<button class="btn sm outline" style="flex:0 0 auto" onclick="P_absence\(\)">/.test(app));
 }
