@@ -1342,6 +1342,8 @@ function createAtomAPI(M, GROWTH_STD) {
       const _pi=prepayInfo_(p.studentId, month)||{};
       return refuse('PREPAID_MONTH','นักเรียนคนนี้ชำระค่าเทอมล่วงหน้าแล้ว'+(_pi.months?' '+_pi.months+' เดือน':'')+
         (_pi.index?' (เดือนที่ '+_pi.index+'/'+(_pi.months||_pi.covered.length)+')':'')+' — ไม่ต้องออกบิลซ้ำ'); }
+    if(!custom && billWaivedOn_(s.StudentID, month))
+      return refuse('BILL_WAIVED','เดือนนี้ได้รับการยกเว้นค่าเทอม — ถ้าต้องการออกบิล ให้ยกเลิกการยกเว้นก่อน');
     // custom amount → respect as-is; default → (plan price − the student's monthly discount),
     // then the mid-month rule for the month they actually start (see tuitionForMonth_)
     const pr=tuitionForMonth_(s, month, Math.max(0, planPrice-disc));
@@ -1349,6 +1351,30 @@ function createAtomAPI(M, GROWTH_STD) {
     const prNote=(p.amount==null && pr.prorated) ? ` (เริ่มเรียน ${enrolDate_(s)} · ${prorateLabel_(pr)})` : '';
     const label=p.label||('ค่าเทอม '+((plan&&plan.labelTH)||'')+prNote); const items=p.items||[[label,amount]];
     return { amount, label, items, prorated:!!(p.amount==null && pr.prorated), planPrice, discount:disc }; }
+
+  /* 🎁 ยกเว้นบิล — a month the school chose not to charge a child's TUITION for (ผอ. 2026-12-29).
+   *
+   * Leaving the child unbilled looked the same as forgetting them: the to-do card counted them until the
+   * month ended, and the next bulk run billed them. A row here says it was decided, by whom and why.
+   * TUITION ONLY: OT, food and extra charges are rows of their own and are still collected.
+   * { id, studentId, from:'YYYY-MM', to:'YYYY-MM' | '' (until withdrawn), reason, note, by, at }
+   * Kept in SCHOOL_CONFIG.BillWaivers; written by handleSetBillWaiver (src/Staff.gs), same rules as below.
+   * reason and note are the ADMIN's: a family is told the month only (parentChildren.tuitionWaived). */
+  function billWaivers_(){ let v=cfg.BillWaivers;
+    if(typeof v==='string' && v.trim()){ try{ v=JSON.parse(v); }catch(e){ v=null; } }
+    return Array.isArray(v) ? v.filter(w=>w && w.studentId && /^\d{4}-\d{2}$/.test(String(w.from||''))) : []; }
+  function billWaivedOn_(studentId, month){ const mm=ym(month);
+    return billWaivers_().find(w=>String(w.studentId)===String(studentId) && mm>=w.from && (!w.to || mm<=w.to)) || null; }
+  const byName_ = id => { const s=staffById(id)||{}; return s.Nickname||s.NameTH||id||''; };
+  const waiverView_ = w => w ? {id:w.id, from:w.from, to:w.to||'', reason:w.reason||'', note:w.note||'', at:w.at||'',
+    by:byName_(w.by)} : null;
+  /* what the month's tuition would have been — what the school gave up, never money received */
+  const waivedAmount_ = (s, month) => { const pp=studentPlan(s).price||0;
+    return tuitionForMonth_(s, month, Math.max(0, pp-studentDiscount_(s,pp))).amount; };
+  /* 📝 the admin's own reminder on a person's salary, one config row per month: { staffId: {note,by,at} } */
+  function payNotesOf_(month){ let v=cfg['PayNotes_'+ym(month)];
+    if(typeof v==='string' && v.trim()){ try{ v=JSON.parse(v); }catch(e){ v=null; } }
+    return (v && typeof v==='object' && !Array.isArray(v)) ? v : {}; }
 
   function billTuition_(b){ if(!b) return 0;
     let items=b.Items;
@@ -2615,6 +2641,9 @@ function createAtomAPI(M, GROWTH_STD) {
      */
     parentChildren: p => visibleStudents(p).map(s=>Object.assign({ageMonth:ageMonths(s.DOB),
       paused:studentPaused_(s), pauseFrom:ymd(s.PauseFrom||''), pauseTo:ymd(s.PauseTo||''), pauseReason:s.PauseReason||'',
+      // 🎁 this month's tuition is waived: the fact only — the reason and the note stay with the admin
+      tuitionWaived:!prepayInfo_(s.StudentID, todayLocal().slice(0,7)) && !!billWaivedOn_(s.StudentID, todayLocal().slice(0,7))
+        && !(M.payments||[]).some(b=>String(b.StudentID)===String(s.StudentID) && ym(b.Month)===todayLocal().slice(0,7)),
       // ...and a child whose first day has not come yet: the card says the DATE instead of offering a
       // drop-off button the server would refuse (see assertStudentDayOpen_)
       notStarted:studentNotStarted_(s), startDate:ymd(s.EnrollDate||''),
@@ -3259,6 +3288,44 @@ function createAtomAPI(M, GROWTH_STD) {
         refuse: q.refuse ? {code:q.refuse[0], message:q.refuse[1]} : null,
         existing: b ? {billingId:b.BillingID, amount:Number(b.Amount||0), status:b.Status||''} : null,
         charges: ch }; },
+    /* 🎁 ยกเว้นบิล. src/Staff.gs shadows the two writes on live (SCHOOL_CONFIG is written there); the rules
+     * are the same and tools/test_bill_waiver.js holds the two to each other. A month that already has a
+     * bill is refused, never overridden: a bill is taken back by deleting it, where its slips are checked. */
+    billWaivers: p => ({ list: billWaivers_().filter(w=>!p||!p.studentId||String(w.studentId)===String(p.studentId)).map(w=>Object.assign({studentId:w.studentId}, waiverView_(w))) }),
+    setBillWaiver: p => { if(!adminLike_(staffById(p&&p.staffId))) fail('NO_PERMISSION','เฉพาะแอดมิน');
+      const s=studentById(p.studentId); if(!s) fail('NOT_FOUND','ไม่พบนักเรียน');
+      const okM=v=>/^\d{4}-(0[1-9]|1[0-2])$/.test(v), from=String(p.from||''), to=String(p.to||'');
+      if(!okM(from) || (to && !okM(to))) fail('BAD_INPUT','ต้องระบุเดือนที่ยกเว้น');
+      if(to && to<from) fail('BAD_RANGE','เดือนสิ้นสุดต้องไม่ก่อนเดือนเริ่มต้น');
+      const reason=String(p.reason||'').trim().slice(0,100), note=String(p.note||'').trim().slice(0,300);
+      if(!reason) fail('BAD_INPUT','ต้องระบุเหตุผลที่ยกเว้น');
+      const list=billWaivers_(), sid=String(p.studentId);
+      if(list.some(w=>String(w.studentId)===sid && (!to||w.from<=to) && (!w.to||w.to>=from))) fail('ALREADY_WAIVED','ช่วงเดือนนี้มีการยกเว้นอยู่แล้ว');
+      const billed=(M.payments||[]).filter(b=>String(b.StudentID)===sid).map(b=>ym(b.Month)).filter(m=>m>=from && (!to||m<=to)).sort();
+      if(billed.length) fail('BILL_EXISTS','มีบิลของเดือน '+billed.join(', ')+' อยู่แล้ว — ลบบิลก่อน หรือเลือกช่วงที่ไม่รวมเดือนนั้น');
+      const w={id:'BW-'+sid+'-'+from, studentId:sid, from, to, reason, note, by:String(p.staffId||''), at:stampLocal()};
+      cfg.BillWaivers=list.concat([w]); logAct('setBillWaiver', w.id, from+' → '+(to||'…')+' '+reason, actorOf(p));
+      return { ok:true, waiver:w }; },
+    /* withdrawn FROM a month: the months before it stay waived, because they were */
+    removeBillWaiver: p => { if(!adminLike_(staffById(p&&p.staffId))) fail('NO_PERMISSION','เฉพาะแอดมิน');
+      const list=billWaivers_(), w=list.find(x=>String(x.id)===String(p.id)); if(!w) fail('NOT_FOUND','ไม่พบรายการยกเว้น');
+      const m=String(p.month||w.from); if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) fail('BAD_INPUT','เดือนไม่ถูกต้อง');
+      const [Y,Mo]=m.split('-').map(Number), prev=Mo===1?(Y-1)+'-12':Y+'-'+String(Mo-1).padStart(2,'0');
+      cfg.BillWaivers = m>w.from ? list.map(x=>x===w?Object.assign({},w,{to:(w.to&&w.to<prev)?w.to:prev}):x) : list.filter(x=>x!==w);
+      logAct('removeBillWaiver', w.id, 'ตั้งแต่ '+m, actorOf(p)); return { ok:true }; },
+    /* 📝 หมายเหตุเงินเดือน (ครูต้อม 2026-12-29) — the admin's reminder, never on the slip and never sent to the
+     * teacher: it is not a PAYROLL column, because getPayslip hands that whole row to her phone. */
+    getPayNote: p => { if(!adminLike_(staffById(p&&p.staffId))) fail('NO_PERMISSION','เฉพาะแอดมิน');
+      const m=ym(p.month||todayLocal().slice(0,7)), [Y,Mo]=m.split('-').map(Number);
+      const prev=Mo===1?(Y-1)+'-12':Y+'-'+String(Mo-1).padStart(2,'0'), id=String(p.targetId||'');
+      const a=payNotesOf_(m)[id]||{}, b=payNotesOf_(prev)[id]||{};
+      return { month:m, note:a.note||'', at:a.at||'', by:byName_(a.by), prevMonth:prev, prevNote:b.note||'' }; },
+    savePayNote: p => { if(!adminLike_(staffById(p&&p.staffId))) fail('NO_PERMISSION','เฉพาะแอดมิน');
+      const id=String(p.targetId||''), m=String(p.month||''); if(!(staffById(id)||{}).StaffID) fail('NOT_FOUND','ไม่พบพนักงาน');
+      if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) fail('BAD_INPUT','เดือนไม่ถูกต้อง');
+      const all=Object.assign({}, payNotesOf_(m)), note=String(p.note||'').trim().slice(0,500);
+      if(note) all[id]={note, by:String(p.staffId||''), at:stampLocal()}; else delete all[id];
+      cfg['PayNotes_'+m]=all; return { ok:true, note }; },
     // Admin: issue this month's bill for SEVERAL selected students at once (each = tuition − discount).
     // The parent then sees each child's bill and can pay them combined (one slip) or separately.
     issueBillsFor: p => { const month=p.month||todayLocal().slice(0,7); const ids=Array.isArray(p.studentIds)?p.studentIds.filter(Boolean):[];
@@ -3322,7 +3389,7 @@ function createAtomAPI(M, GROWTH_STD) {
      * Every row a bulk run creates is stamped with `BillRun`, so the undo can name exactly the rows
      * that run made. A bill issued by hand carries none and is out of reach of an undo for ever.
      */
-    generateMonthlyBills: p => { const month=p.month||todayLocal().slice(0,7); let created=0; const noPlan=[], notYet=[], prorated=[], paused=[], prepaid=[];
+    generateMonthlyBills: p => { const month=p.month||todayLocal().slice(0,7); let created=0; const noPlan=[], notYet=[], prorated=[], paused=[], prepaid=[], waived=[];
       const preview=!!p.preview;
       const runId = preview ? '' : ('BR-'+month+'-'+stampLocal().replace(/[^0-9]/g,''));
       const willBill=[], ending=[];
@@ -3342,6 +3409,8 @@ function createAtomAPI(M, GROWTH_STD) {
         { const pi=prepayInfo_(s.StudentID, month);
           if(pi){ prepaid.push({studentId:s.StudentID, name:s.NameTH||s.Name||'', nick:s.Nickname||'',
             months:pi.months, index:pi.index, left:pi.left, from:pi.from, to:pi.to}); return; } }
+        { const w=billWaivedOn_(s.StudentID, month);
+          if(w){ waived.push(Object.assign({studentId:s.StudentID, name:s.NameTH||s.Name||'', nick:s.Nickname||''}, {reason:w.reason||''})); return; } }
         const plan=studentPlan(s);
         const price=plan.price||0;
         // a child with no package gets NO bill rather than a phantom 0-baht one — reported back so the
@@ -3370,7 +3439,7 @@ function createAtomAPI(M, GROWTH_STD) {
        * "bills were issued" — harder to find rather than easier. */
       if(!preview && created) logAct('generateMonthlyBills', runId, created+' ใบ เดือน '+month+(days?' กลุ่มวันที่ '+days.join(','):'')+' รวม ฿'+
         willBill.reduce((a,x)=>a+Number(x.amount||0),0), actorOf(p));
-      return {month,days,created,noPlan,notYet,prorated,paused,prepaid,ending,willBill,preview,runId}; },
+      return {month,days,created,noPlan,notYet,prorated,paused,prepaid,waived,ending,willBill,preview,runId}; },
     /* ---- THE LAST BULK RUN, AND UNDOING IT ------------------------------------------------------
      * Asked 2026-09-30: "ผมออกบิลของเดือน September ตอน 14:48 ไปอีกครั้ง ไม่แน่ใจว่ามีผลอะไรไหม ...
      * หากดำเนินการผิดพลาดจะต้องเรียกการออกบิลทั้งหมดย้อนกลับได้".
@@ -5570,6 +5639,7 @@ function createAtomAPI(M, GROWTH_STD) {
            * card listed her under "นักเรียนลาชั่วคราว". Two screens, two answers (2026-09-02). */
           paused:studentPaused_(s), pauseFrom:ymd(s.PauseFrom||''), pauseTo:ymd(s.PauseTo||''),
           pauseScheduled: !studentPaused_(s) && !!ymd(s.PauseFrom||'') && todayLocal() < ymd(s.PauseFrom),
+          waived:!b && !prepay && !!billWaivedOn_(s.StudentID, month),
           status:b?b.Status:'NO_BILL',slipAmount:b?b.SlipAmount||0:0, slipOn, paidOn}; })
         // children currently attending first, those on temporary leave at the bottom
         .sort((a,b2)=>(a.paused?1:0)-(b2.paused?1:0));
@@ -5642,7 +5712,9 @@ function createAtomAPI(M, GROWTH_STD) {
         collectedTuition, collectedCharges, collectedOT, collectedAll, chargesOutstanding, otOutstanding,
         expense:salaryExpense, net:income-salaryExpense,
         prepaidStudents:students.filter(s=>s.prepaid).length,
-        studentsPaid:students.filter(s=>s.paid).length, studentsTotal:students.length,
+        /* a waived month is not a family who has yet to pay, so it is not in "ชำระแล้ว X จาก Y" */
+        studentsPaid:students.filter(s=>s.paid).length, studentsTotal:students.filter(s=>!s.waived).length,
+        studentsWaived:students.filter(s=>s.waived).length,
         staffPaid:staff.filter(s=>s.computed).length, staffTotal:staff.length}; },
 
     /* ═══ 💰 รายได้ย้อนหลัง (Phase C · ผอ. 2026-10-21) ═════════════════════════════════════════
@@ -6156,6 +6228,7 @@ function createAtomAPI(M, GROWTH_STD) {
         /* what issueBill WOULD put on this child's bill, or why it would refuse — the same function, so the
          * summary shown before confirming cannot add up to something the run does not do (ผอ. 2026-12-28) */
         const q=b?null:issueQuote_(s, month, {studentId:s.StudentID});
+        const wv=(b||pi)?null:billWaivedOn_(s.StudentID, month);
         (by[billingDayOf(s)]||(by[billingDayOf(s)]=[])).push({
           day:billingDayOf(s), quote:q&&!q.refuse?Number(q.amount)||0:null, quoteWhy:q&&q.refuse?q.refuse[1]:'',
           studentId:s.StudentID, nick:s.Nickname||'', nickEN:s.NicknameEN||'',
@@ -6166,6 +6239,7 @@ function createAtomAPI(M, GROWTH_STD) {
           billed:!!b, status:b?(b.Status||''):'',
           amount:b?Number(b.TotalDue!=null?b.TotalDue:b.Amount)||0:0,
           prepaid:!!pi, prepay:pi||null,
+          waived:!!wv, waiver:waiverView_(wv), waivedAmount:wv?waivedAmount_(s, month):0,
           /* 🔴 สองคำนี้ไม่เหมือนกัน และความต่างคือ "ออกบิลได้หรือไม่ได้"
            *   paused       = วันนี้ลาอยู่        — ยังออกบิลได้ ถ้าลาไม่ตลอดเดือน
            *   pausedMonth  = ลาตลอดทั้งเดือนนี้  — issueBill ปฏิเสธด้วย STUDENT_PAUSED
@@ -6197,7 +6271,7 @@ function createAtomAPI(M, GROWTH_STD) {
           /* what pressing the button would actually issue.
            * 🔴 notStarted ถูกหักออกด้วย — issueBill ปฏิเสธคนที่ยังไม่ถึงวันเริ่มเรียน
            * (NOT_ENROLLED_YET) เหมือนกัน · ของเดิมนับรวม ทำให้ตัวเลขบนปุ่มเกินจริงอีกทาง */
-          pending:list.filter(x=>!x.billed&&!x.prepaid&&!x.notStarted).length,
+          pending:list.filter(x=>!x.billed&&!x.prepaid&&!x.waived&&!x.notStarted).length,
           dueDate:list.length?list[0].dueDate:'', students:list};
       }).filter(g=>g.count>0);
       // กลุ่มที่แยกออกมา — เรียงตามชื่อเล่น เพราะกลุ่มนี้อ่านเป็น "รายชื่อ" ไม่ใช่ "รอบ"
@@ -6207,7 +6281,7 @@ function createAtomAPI(M, GROWTH_STD) {
         billed:pausedList.filter(x=>x.billed).length,
         prepaid:pausedList.filter(x=>x.prepaid).length,
         // ออกบิลได้จริง = ลาไม่ตลอดเดือน และยังไม่มีบิล/ไม่ได้ชำระล่วงหน้า
-        pending:pausedList.filter(x=>!x.billed&&!x.prepaid&&!x.pausedMonth).length,
+        pending:pausedList.filter(x=>!x.billed&&!x.prepaid&&!x.waived&&!x.pausedMonth).length,
         // ...และคนที่ลาตลอดเดือน ซึ่งปุ่มจะไม่แตะเลย
         blocked:pausedList.filter(x=>x.pausedMonth).length,
         students:pausedList } : null;

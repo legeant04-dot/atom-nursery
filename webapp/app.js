@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.557'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.558'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -5714,7 +5714,8 @@
       ${charges.map(c=>{ const paid=c.Status==='PAID',partial=c.Status==='PARTIAL'; const sl=slipsOf('charge',c.ChargeID); const pend=sl.some(s=>s.Status==='SUBMITTED'); return `<div style="border-bottom:1px solid var(--surface-3);padding:var(--sp-1) 0"><div class="list-item"><span>${esc(c.Label)} <small class="muted">${esc(monthNameYear(c.Month))}</small></span>
         <span><b>${baht(c.Amount)}</b> ${paid?`<span class="pill ok">${esc(t('s.paid'))}</span>`:partial?`<span class="pill wait">${EN()?'partial':'บางส่วน'}</span>`:pend?verifyPill:''} ${paid?'':`<button class="btn sm" onclick="P_pay('charge','${c.ChargeID}',${c.Outstanding!=null?c.Outstanding:c.Amount})">${pend||partial?'📎':'💳'} ${esc(t('lbl.pay'))}</button>`}</span></div>${slipHistoryHTML(sl)}</div>`; }).join('')}</div>`:'';
     const kidHead = window._PAY_KIDS.length>1 ? `<div class="card" style="background:var(--surface-2);padding:var(--sp-2)"><b>👶 ${esc(dispNick(kid))}</b> <small class="muted">${esc(nm(kid))} · ${esc(kid.Class||'')}</small></div>` : '';
-    return `${kidHead}${preHtml}${chHtml}${otHtml}${ps.map(b=>{
+    const waiveHtml=kid.tuitionWaived?`<div class="card" style="background:var(--ok-bg);border-color:var(--ok-line)"><b style="color:var(--ok)">🎁 ${EN()?'This month’s tuition has been waived':'เดือนนี้ได้รับการยกเว้นค่าเทอม'}</b><br><small class="muted">${esc(monthNameYear(monthStr()))}</small></div>`:'';
+    return `${kidHead}${waiveHtml}${preHtml}${chHtml}${otHtml}${ps.map(b=>{
       const paid=b.Status==='PAID',partial=b.Status==='PARTIAL'; const due=b.TotalDue!=null?b.TotalDue:b.Amount;
       // A month covered by an advance payment carries a PrepaidTuition credit. VerifiedStatus==='PREPAID'
       // is the older marker and is no longer written (advance payment covers tuition only), so relying on
@@ -10715,6 +10716,11 @@
         ? 'Choose a member of staff to start.'
         : 'เลือกพนักงานเพื่อเริ่มทำเงินเดือน'}</p></div>
       <div id="payForm" hidden>
+      ${/* 📝 ครูต้อม 2026-12-29: "ขอช่องหมายเหตุไว้สักช่อง เผื่อเอาไว้รีมาร์คข้อความเตือนความจำ" */''}
+      <div class="card" style="padding:var(--sp-2);background:var(--surface-2)"><label class="field" style="margin:0"><span>📝 ${EN()?'Note — admin only, never on the slip':'หมายเหตุ (เห็นเฉพาะแอดมิน ไม่ขึ้นบนสลิป)'}</span>
+          <textarea id="pNote" rows="2" maxlength="500" oninput="A_payNoteState()" placeholder="${EN()?'a reminder for this person, this month':'ข้อความเตือนความจำของคุณครูคนนี้ เดือนนี้'}"></textarea></label>
+        <div class="spread" style="margin-top:var(--sp-1)"><small class="muted" id="pNoteState"></small><button class="btn sm outline" onclick="A_payNoteSave()">${ic('save')} ${EN()?'Save note':'บันทึกหมายเหตุ'}</button></div>
+        <div id="pNotePrev"></div></div>
       <label class="field"><span>${esc(t('pay.payType'))}</span><select id="pType" onchange="A_payTypeToggle()"><option value="monthly">${esc(t('pay.monthly'))}</option><option value="daily">${esc(t('pay.dailyType'))}</option></select></label>
       <div class="grid2" id="pMonthlyBox"><label class="field"><span>${esc(t('pay.baseSalary'))}</span><input id="pBase" type="number"/></label></div>
       <div class="grid2" id="pDailyBox" hidden><label class="field"><span>${esc(t('pay.dailyRate'))}</span><input id="pDaily" type="number" value="0"/></label>
@@ -10774,7 +10780,24 @@
    *
    * So the form is now CLEARED FIRST, every time, and then filled. Blank is an honest starting
    * state; the previous person's numbers are not. */
+  /* The note is held with WHOSE and WHICH month it was typed for: changing the person saves a half-typed one to the
+   * person it was written about, never to the next one on the list. A failed read leaves the box locked — an empty
+   * box saved over a note nobody saw is how a reminder disappears. */
+  let _PNOTE=null;
+  const pNoteDirty=()=>{ const e=$('#pNote'); return !!(e && _PNOTE && _PNOTE.el===e && e.value.trim()!==_PNOTE.orig); };
+  window.A_payNoteState=()=>{ const el=$('#pNoteState'); if(!el) return;
+    el.textContent = pNoteDirty() ? (EN()?'not saved yet':'ยังไม่ได้บันทึก') : (_PNOTE&&_PNOTE.orig) ? (EN()?'saved':'บันทึกแล้ว')+(_PNOTE.by?' · '+_PNOTE.by:'') : ''; };
+  window.A_payNoteSave=async(quiet)=>{ if(!_PNOTE || _PNOTE.el!==$('#pNote')) return; const n=_PNOTE, note=$('#pNote').value.trim();
+    if(note===n.orig){ if(!quiet) toast(EN()?'Nothing changed':'ไม่มีการเปลี่ยนแปลง'); return; }
+    try{ await api('savePayNote',{targetId:n.sid,month:n.month,note,staffId:USER.staffId}); n.orig=note; n.by=''; if(_PNOTE===n) A_payNoteState();
+      confirmSaved(EN()?'Note saved':'บันทึกหมายเหตุแล้ว'); }catch(e){ err(e); } };
+  function payNoteFill(r, sid, month){ const e=$('#pNote'); if(!e) return;
+    if(!r){ e.disabled=true; setHTML('#pNoteState', EN()?'could not read the note':'อ่านหมายเหตุไม่สำเร็จ — เลือกพนักงานใหม่อีกครั้ง'); return; }
+    e.disabled=false; e.value=r.note||''; _PNOTE={el:e,sid,month,orig:(r.note||'').trim(),by:r.by||''}; A_payNoteState();
+    setHTML('#pNotePrev', r.prevNote?`<small class="muted" style="display:block;margin-top:var(--sp-2);white-space:pre-wrap">↩️ ${esc(monthNameYear(r.prevMonth))}: ${esc(r.prevNote)}</small>`:''); }
   function payFormReset(){
+    if(pNoteDirty()) A_payNoteSave(true);
+    _PNOTE=null; { const e=$('#pNote'); if(e){ e.value=''; e.disabled=true; } } setHTML('#pNoteState',''); setHTML('#pNotePrev','');
     const set=(id,v)=>{ const e=$(id); if(e) e.value=v; };
     const tick=(id,v)=>{ const e=$(id); if(e) e.checked=v; };
     set('#pBase',0); set('#pType','monthly'); set('#pDaily',0); set('#pDays',0);
@@ -10829,6 +10852,7 @@
     // four awaits — a tick of its own, and therefore a whole extra round trip. It depends on nothing
     // above it. Six calls, one request.
     const p_leave = api('staffLeaveSummary',{staffId:sid,month:mth}).catch(()=>null);
+    api('getPayNote',{targetId:sid,month:mth,staffId:USER.staffId}).catch(()=>null).then(r=>{ if(!stale()) payNoteFill(r,sid,mth); });
     const pc=await p_pc; if(stale())return;
     try{ const rt=await p_rate; if(stale())return; if(rt) window._RATED=rt; }catch(e){}
     // this used to read MOCK.staff, which holds SEED rows (and is empty since the mockdata split), so
@@ -11275,6 +11299,7 @@
     }).catch(()=>{});
     await p_cfg; await p_base;
     const r=await api('computePayroll',Object.assign({},p,{preview:!commit}));
+    if(commit && pNoteDirty()) A_payNoteSave(true);
     const savedBadge = commit
       ? `<span class="pill ok">💾 ${EN()?'saved':'บันทึกแล้ว'}</span>`
       : `<span class="pill wait">🧮 ${EN()?'preview — not saved yet':'ตัวอย่าง · ยังไม่บันทึก'}</span>`;
@@ -14897,7 +14922,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
    * billed; a child on leave for part of the month is shown but left for the admin to decide, as on รอบบิล. */
   let IC_DAY=0;   // 0 = every round
   const icDayBar = () => { const n={}; Object.values(window._IC_BY||{}).forEach(s=>{ if(!s.day) return;
-      n[s.day]=(n[s.day]||0)+(s.billed||s.prepaid||s.pausedMonth||s.notStarted?0:1); });
+      n[s.day]=(n[s.day]||0)+(s.billed||s.prepaid||s.waived||s.pausedMonth||s.notStarted?0:1); });
     const days=Object.keys(n).map(Number).sort((a,b)=>a-b); if(days.length<2) return '';
     const b=(d,label)=>`<button type="button" class="${IC_DAY===d?'active':''}" onclick="A_icDay(${d})">${label}</button>`;
     return `<small class="muted" style="display:block;margin-top:var(--sp-2)">${EN()?'Billing round (left to bill)':'เลือกกลุ่มรอบบิล (จำนวนที่รอออกบิล)'}</small>
@@ -14988,6 +15013,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
           (st.amount?esc(baht(st.amount)):'') );
       }
       else if(pi) note = tag('ok', `💰 ${EN()?'prepaid':'ชำระล่วงหน้า'} (${pi.index}/${pi.months})<br><span class="muted" style="font-weight:400">${EN()?'left':'เหลืออีก'} ${Math.max(0,(pi.left||1)-1)} ${EN()?'mo':'เดือน'}</span>`);
+      else if(st&&st.waived) note = chip('surface-2','line','ink', `🎁 ${EN()?'WAIVED':'ยกเว้นบิล'}`, esc((st.waiver||{}).reason||''));
       else if(end && end < mStart)
         note = chip('bad-bg','bad','bad', `🚫 ${EN()?'ALREADY LEFT':'สิ้นสุดแล้ว'}`, esc(fullDate(end)));
       else if(end && end <= mEnd)
@@ -15009,7 +15035,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
       const round = !st ? '' : (st.own
         ? `<small style="display:block;font-size:var(--fs-1);color:var(--bad);font-weight:600" title="${EN()?'A billing day agreed for this family — not the school default':'วันครบกำหนดที่ตกลงเฉพาะครอบครัวนี้ ไม่ใช่ค่าเริ่มต้นของโรงเรียน'}">🗓️ ${EN()?'billing round':'รอบบิล'} ${esc(fullDate(st.dueDate))}</small>`
         : `<small class="muted" style="display:block;font-size:var(--fs-1)">🗓️ ${EN()?'billing round':'รอบบิล'} ${esc(fullDate(st.dueDate))}</small>`);
-      const lock = billed || !!pi;
+      const lock = billed || !!pi || !!(st&&st.waived);
       /* THE WAY OUT OF THE LOCK, on the row that is locked. Shown only for a billed row: a prepaid
        * one is not something to cancel, it is something that was paid. */
       const door = billed ? `<button type="button" class="btn sm outline" style="flex:0 0 auto" onclick="event.preventDefault();this.closest('.modal').remove();A_finStudent('${esc(s.StudentID)}')">${EN()?'Open / cancel':'เปิด / ยกเลิกบิล'}</button>` : '';
@@ -15053,7 +15079,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     const all=[...document.querySelectorAll('.icStu')];
     const locked=all.filter(c=>c.disabled).length;
     el.innerHTML=`<span class="pill ok">${all.length-locked} ${EN()?'can be issued':'ยังไม่ออกบิล'}</span>
-      <span class="pill" style="background:var(--surface-2)">${locked} ${EN()?'locked':'ออกบิลแล้ว / ชำระล่วงหน้า'}</span>${(n=>n?`
+      <span class="pill" style="background:var(--surface-2)">${locked} ${EN()?'locked':'ออกบิลแล้ว / ชำระล่วงหน้า / ยกเว้น'}</span>${(n=>n?`
       <span class="pill" style="background:var(--surface-2)">⏸️ ${n} ${EN()?'on leave':'ลาชั่วคราว'}</span>`:'')(document.querySelectorAll('.icAway').length)}`; };
   window.A_issueCombinedDo=async(btn)=>{ const m=btn.closest('.modal'); const ids=[...m.querySelectorAll('.icStu:checked')].map(c=>c.value); const month=m.querySelector('#icMonth').value; const tellParents=m.querySelector('#icNotify').checked;   // not `notify`: that name hid window.notify() and the result message threw (2026-12-27)
     if(!ids.length){ toast(EN()?'Select at least one student':'เลือกนักเรียนอย่างน้อย 1 คน'); return; }
@@ -15162,7 +15188,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     if(day && String(r.days||'')!==String(day)){ btn.disabled=false; notify('warn',EN()?'The server is being updated — nothing was issued. Try again in a few minutes.':'ระบบกำลังอัปเดต ยังไม่ได้ออกบิล กรุณาลองใหม่ในอีกสักครู่'); return; }
     const byDay={}; (r.willBill||[]).forEach(x=>{ if(!x.day) return; const g=byDay[x.day]=byDay[x.day]||{n:0,sum:0}; g.n++; g.sum+=Number(x.amount||0); });
     const dayKeys=Object.keys(byDay).map(Number).sort((a,b)=>a-b);
-    const np=r.noPlan||[], pre=r.prepaid||[], notYet=r.notYet||[], paused=r.paused||[], ending=r.ending||[], will=r.willBill||[];
+    const np=r.noPlan||[], pre=r.prepaid||[], notYet=r.notYet||[], paused=r.paused||[], waived=r.waived||[], ending=r.ending||[], will=r.willBill||[];
     const total=will.reduce((a,x)=>a+Number(x.amount||0),0);
     const li=(x,extra)=>`<div class="list-item"><span><b>${esc(x.nick||x.name||x.studentId)}</b>${x.nick&&x.name?` <small class="muted">${esc(x.name)}</small>`:''}${extra?extra(x):''}</span></div>`;
     const grp=(bg,line,icon,title,list,extra)=>list.length?`<div class="card" style="padding:var(--sp-2);background:var(--${bg});border-color:var(--${line})">
@@ -15196,6 +15222,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
         x=>x.from?`<br><small class="muted">${esc(fullDate(x.from))}${x.to?' – '+esc(fullDate(x.to)):''}</small>`:'')}
       ${grp('surface-2','line','📅',EN()?'First day not reached — will NOT be billed':'ยังไม่ถึงวันเริ่มเรียน — จะไม่ได้รับบิล',notYet,
         x=>x.enrolDate?`<br><small class="muted">${EN()?'starts':'เริ่ม'} ${esc(fullDate(x.enrolDate))}</small>`:'')}
+      ${grp('surface-2','line','🎁',EN()?'Tuition waived — will NOT be billed':'ยกเว้นบิล — จะไม่ได้รับบิล',waived, x=>x.reason?`<br><small class="muted">${esc(x.reason)}</small>`:'')}
       ${pre.length?prepaidSkipCard(pre):''}
       <div class="row" style="gap:var(--sp-2);margin-top:var(--sp-3)">
         ${/* ย้อนกลับ FIRST and on the left — the way out should never be the harder one to reach on
@@ -15217,7 +15244,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
      * time, by name and by position in their prepayment, so the run can be reconciled at a glance
      * instead of being trusted.
      */
-    const np=r.noPlan||[], pre=r.prepaid||[], notYet=r.notYet||[], paused=r.paused||[];
+    const np=r.noPlan||[], pre=r.prepaid||[], notYet=r.notYet||[], paused=r.paused||[], waived=r.waived||[];
     const plain=(title,list,extra)=>list.length?`<div class="card" style="padding:var(--sp-2)"><b style="font-size:var(--fs-1)">${title} (${list.length})</b>
       ${list.map(x=>`<div class="list-item"><span><b>${esc(x.nick||x.name||x.studentId)}</b>${x.nick&&x.name?` <small class="muted">${esc(x.name)}</small>`:''}${extra?extra(x):''}</span></div>`).join('')}</div>`:'';
     /* THE WAY BACK IS OFFERED HERE, not only from a menu. The minute after the bills go out is when
@@ -15232,12 +15259,13 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
       <button class="btn sm pink block" onclick="this.closest('.modal').remove();A_billUndo()">↩️ ${EN()?'Undo this run':'ย้อนกลับรอบนี้'}</button></div>`:'';
     setTimeout(()=>modal(`<h3>ℹ️ ${EN()?'After issuing':'สรุปหลังออกบิล'} <small class="muted" style="font-weight:400">${esc(monthNameYear(r.month||''))}</small></h3>
       ${undoCard}
-      ${(np.length||pre.length||notYet.length||paused.length)?`<p class="muted" style="font-size:var(--fs-1);margin:var(--sp-2) var(--sp-0) var(--sp-1)"><b>${EN()?'Not billed this run':'ไม่ได้ออกบิลในรอบนี้'}</b> (${np.length+pre.length+notYet.length+paused.length})</p>`:''}
+      ${(np.length||pre.length||notYet.length||paused.length||waived.length)?`<p class="muted" style="font-size:var(--fs-1);margin:var(--sp-2) var(--sp-0) var(--sp-1)"><b>${EN()?'Not billed this run':'ไม่ได้ออกบิลในรอบนี้'}</b> (${np.length+pre.length+notYet.length+paused.length+waived.length})</p>`:''}
       ${pre.length?prepaidSkipCard(pre):''}
       ${np.length?`<div class="card" style="padding:var(--sp-2);background:var(--warn-bg);border-color:var(--warn-line)"><b style="font-size:var(--fs-1)">⚠️ ${EN()?'No package yet':'ยังไม่ได้เลือกแพ็กเกจ'} (${np.length})</b>
         <small class="muted" style="display:block;margin:var(--sp-0) 0 var(--sp-2)">${EN()?'Set a package in the student record, then generate again.':'ตั้งแพ็กเกจในข้อมูลนักเรียน แล้วกดออกบิลอีกครั้ง'}</small>
         ${np.map(x=>`<div class="list-item"><span><b>${esc(x.nick||x.name||x.studentId)}</b>${x.nick&&x.name?` <small class="muted">${esc(x.name)}</small>`:''}</span><button class="btn sm outline" onclick="this.closest('.modal').remove();A_studentForm('${esc(x.studentId)}')">${ic('edit')} ${EN()?'Set package':'ตั้งแพ็กเกจ'}</button></div>`).join('')}</div>`:''}
       ${plain('📅 '+(EN()?'First day not reached':'ยังไม่ถึงวันเริ่มเรียน'), notYet, x=>x.enrolDate?`<br><small class="muted">${EN()?'starts':'เริ่ม'} ${esc(x.enrolDate)}</small>`:'')}
+      ${plain('🎁 '+(EN()?'Tuition waived':'ยกเว้นบิล'), waived, x=>x.reason?`<br><small class="muted">${esc(x.reason)}</small>`:'')}
       ${plain('⏳ '+(EN()?'On temporary leave all month':'ลาชั่วคราวตลอดเดือน'), paused, x=>x.from?`<br><small class="muted">${esc(x.from)}${x.to?' – '+esc(x.to):''}</small>`:'')}
       <button class="btn outline block" style="margin-top:var(--sp-2)" onclick="this.closest('.modal').remove()">${esc(t('c.close'))}</button>`), 600); };
 
@@ -19064,6 +19092,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
       : (s.paid || s.prepaid) && stillOwed>0 ? 'other'
       : s.paid ? 'paid'
       : s.partial ? 'partial'
+      : s.waived ? (stillOwed>0 ? 'waivedOther' : 'waived')
       : s.status==='NO_BILL' && stillOwed>0 ? 'owed'
       : s.status==='NO_BILL' ? 'nobill'
       : 'owed';
@@ -19075,6 +19104,8 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
         ? `<span class="pill wait">${EN()?'tuition paid · other charges due':'ค่าเทอมครบ · ยังค้างอื่นๆ'}</span>`
       : st==='paid' ? `<span class="pill ok">${esc(t('s.paid'))}</span>`
       : st==='partial' ? `<span class="pill wait">${EN()?'partial':'บางส่วน'} ${baht(s.collected)}</span>`
+      : st==='waived' ? `<span class="pill info">🎁 ${EN()?'tuition waived':'ยกเว้นค่าเทอม'}</span>`
+      : st==='waivedOther' ? `<span class="pill wait">🎁 ${EN()?'tuition waived · other charges due':'ยกเว้นค่าเทอม · ยังค้างอื่นๆ'}</span>`
       : st==='nobill' ? `<span class="pill info">${esc(t('fin.noBill'))}</span>`
       : `<span class="pill bad">${esc(t('s.unpaid'))}</span>`;
     // what the waiting is FOR, and what is still genuinely owed on top of it — one line each, so
@@ -19109,10 +19140,12 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
       return +m[3]+' '+(EN()?EN_MON_SHORT:TH_MON_SHORT)[+m[2]-1]; };
     const NU={ wait:['wait',EN()?'Slip to check':'รอตรวจสลิป'], prepaid:['ok',EN()?'Paid in advance':'ชำระล่วงหน้าแล้ว'],
       other:['wait',EN()?'Tuition paid · other due':'ค่าเทอมครบ · ยังค้างอื่นๆ'], paid:['ok',EN()?'Paid in full':'ชำระครบแล้ว'],
-      partial:['wait',EN()?'Part paid':'ชำระบางส่วน'], owed:['bad',EN()?'Unpaid':'ค้างชำระ'], nobill:['info',EN()?'No bill yet':'ยังไม่ออกบิล'] }[st];
+      partial:['wait',EN()?'Part paid':'ชำระบางส่วน'], owed:['bad',EN()?'Unpaid':'ค้างชำระ'], nobill:['info',EN()?'No bill yet':'ยังไม่ออกบิล'],
+      waived:['info',EN()?'Tuition waived':'ยกเว้นค่าเทอม'], waivedOther:['wait',EN()?'Tuition waived · other due':'ยกเว้นค่าเทอม · ยังค้างอื่นๆ'] }[st];
     const nuSub = st==='wait' ? [(EN()?'slip sent':'แนบสลิปแล้ว')+(s.slipOn?' '+finDay(s.slipOn):''), baht(pending), stillOwed>0?(EN()?'still due ':'ยังค้าง ')+baht(stillOwed):'']
       : st==='prepaid' ? [prepaySpan(s.prepay)]
-      : st==='other' ? [(EN()?'other charges due ':'ค้างอื่นๆ (ไม่ใช่ค่าเทอม) ')+baht(othReal)]
+      : st==='waived' ? [planLabel(s.plan)]
+      : st==='other' || st==='waivedOther' ? [(EN()?'other charges due ':'ค้างอื่นๆ (ไม่ใช่ค่าเทอม) ')+baht(othReal)]
       : st==='paid' ? [baht(s.collected||tuiOpen+othOpen), (EN()?'confirmed':'ยืนยันแล้ว')+(s.paidOn?' '+finDay(s.paidOn):'')]
       : st==='partial' ? [(EN()?'received ':'รับแล้ว ')+baht(s.collected), (EN()?'due ':'คงค้าง ')+baht(stillOwed)]
       : st==='nobill' ? [planLabel(s.plan)]
@@ -19280,12 +19313,13 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
   window._CYCLE=null;
   function cycleChip(s){
     // the state marks are the reason a name is or is not in the button's count, said on the name itself
-    const mark = s.prepaid ? '💰' : s.billed ? '✅' : s.notStarted ? '🕗' : s.paused ? '⏸️' : '';
+    const mark = s.prepaid ? '💰' : s.waived ? '🎁' : s.billed ? '✅' : s.notStarted ? '🕗' : s.paused ? '⏸️' : '';
     const tip = s.prepaid ? (EN()?'paid in advance':'ชำระล่วงหน้าแล้ว')
+      : s.waived ? (EN()?'tuition waived':'ยกเว้นค่าเทอม')
       : s.billed ? (EN()?'billed ':'ออกบิลแล้ว ')+baht(s.amount)
       : s.notStarted ? (EN()?'has not started yet':'ยังไม่เริ่มเรียน')
       : s.paused ? (EN()?'paused':'พักการเรียน') : (EN()?'waiting for a bill':'รอออกบิล');
-    return `<span class="pill ${s.billed?'ok':s.prepaid?'info':'wait'}" style="margin:var(--sp-0) var(--sp-1) 0 0;font-weight:600"
+    return `<span class="pill ${s.billed?'ok':s.prepaid||s.waived?'info':'wait'}" style="margin:var(--sp-0) var(--sp-1) 0 0;font-weight:600"
       title="${esc(dn(s)+' · '+(s.className||'')+' · '+tip)}">${mark?mark+' ':''}${esc(dnick(s))}</span>`;
   }
   function A_cycleTabHTML(bg, month){
@@ -19306,13 +19340,62 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
         <div class="muted" style="font-size:var(--fs-1);margin-top:var(--sp-0)">${EN()?'Due':'ครบกำหนด'} ${esc(ddmmyyyy(g.dueDate))}${
           g.isDefault&&g.ownCount?` · ${EN()?'set by hand':'ระบุเอง'} ${g.ownCount}`:''}</div>
         <div style="font-size:var(--fs-1);margin-top:var(--sp-1)">✅ ${EN()?'billed':'ออกบิลแล้ว'} ${g.billed}${
-          g.prepaid?` · 💰 ${EN()?'prepaid':'ชำระล่วงหน้า'} ${g.prepaid}`:''} · <b style="color:${g.pending?'var(--warn)':'var(--ok)'}">${EN()?'to bill':'รอออกบิล'} ${g.pending}</b></div>
+          g.prepaid?` · 💰 ${EN()?'prepaid':'ชำระล่วงหน้า'} ${g.prepaid}`:''}${(n=>n?` · 🎁 ${EN()?'waived':'ยกเว้นบิล'} ${n}`:'')(g.students.filter(s=>s.waived).length)} · <b style="color:${g.pending?'var(--warn)':'var(--ok)'}">${EN()?'to bill':'รอออกบิล'} ${g.pending}</b></div>
         <div style="margin:var(--sp-2) 0 var(--sp-0)">${g.students.map(cycleChip).join('')}</div>
         <button class="btn sm block ${canIssue?'':'outline'}" style="margin-top:var(--sp-2)${canIssue?'':';opacity:.5'}"${canIssue?` onclick="A_cycleIssue(${g.day},this)"`:' disabled'}>🧾 ${
           canIssue ? (EN()?`Issue bills for this round (${g.pending})`:`ออกบิลกลุ่มนี้ (${g.pending} คน)`)
-                   : (EN()?'Everyone here is billed':'ออกบิลครบทุกคนแล้ว')}</button></div>`;
-    }).join('') + A_cyclePausedHTML(bg);
+                   : (EN()?'Everyone here is billed':'ออกบิลครบทุกคนแล้ว')}</button>${canIssue?`
+        <button class="btn sm outline block" style="margin-top:var(--sp-2)" onclick="A_waivePick(${g.day})">🎁 ${EN()?'Waive a child’s tuition':'ยกเว้นบิลรายคน'}</button>`:''}</div>`;
+    }).join('') + A_cyclePausedHTML(bg) + A_waivedHTML(bg);
   }
+  /* ===== 🎁 ยกเว้นบิล (ผอ. 2026-12-29) ===========================================================
+   * "ครูต้อมยกเว้นค่าเทอมให้นักเรียน โดยไม่ได้ออกบิล จะปิดงานอย่างไร" — an unbilled child looked the same as a
+   * forgotten one, so the to-do card kept counting them. Waiving is a decision with a reason and a name on it
+   * (engine billWaivers_). Tuition only; the family sees that the month is waived, never why. */
+  const waiveSpan = w => `${monthNameYear(w.from)}${w.to===w.from?'':w.to?' – '+monthNameYear(w.to):(EN()?' onwards, until withdrawn':' เป็นต้นไป จนกว่าจะยกเลิก')}`;
+  const waiveInfo = w => `<small class="muted" style="display:block">${esc(w.reason)}${w.note?' · '+esc(w.note):''}</small>
+    <small class="muted" style="display:block">📅 ${esc(waiveSpan(w))}${w.by?` · ${EN()?'by':'โดย'} ${esc(w.by)}`:''}</small>`;
+  function A_waivedHTML(bg){
+    const list=(bg.groups||[]).flatMap(g=>g.students).concat(((bg.pausedGroup||{}).students)||[]).filter(s=>s.waived); if(!list.length) return '';
+    return `<div class="card" style="padding:var(--sp-3)"><div class="spread"><b style="font-size:var(--fs-2)">🎁 ${EN()?'Tuition waived':'ยกเว้นบิล'}</b><b style="font-size:var(--fs-2)">${list.length} ${EN()?'students':'คน'}</b></div>
+      <small class="muted">${EN()?'Tuition not charged this month':'ค่าเทอมที่ยกเว้นเดือนนี้'} ${baht(list.reduce((a,s)=>a+Number(s.waivedAmount||0),0))} · ${EN()?'not counted as income or as owed':'ไม่นับเป็นรายรับและไม่นับเป็นยอดค้าง'}</small>
+      ${list.map(s=>`<div class="list-item" style="flex-wrap:wrap;gap:var(--sp-2)"><span style="flex:1 1 180px;min-width:0"><b>${esc(dnick(s))}</b> <small class="muted">${esc(s.className||'')} · ${baht(s.waivedAmount)}</small>${waiveInfo(s.waiver)}</span>
+        <button class="btn sm outline" style="flex:0 0 auto" onclick="A_unwaive('${esc(s.waiver.id)}','${esc(bg.month)}',this)">${EN()?'Withdraw':'ยกเลิกการยกเว้น'}</button></div>`).join('')}</div>`; }
+  window.A_waivePick=day=>{ const bg=window._CYCLE, g=((bg&&bg.groups)||[]).find(x=>Number(x.day)===Number(day)); if(!g) return;
+    const list=g.students.filter(s=>!s.billed&&!s.prepaid&&!s.waived&&!s.notStarted);
+    if(list.length===1){ A_waiveForm(list[0].studentId, dnick(list[0]), bg.month); return; }
+    modal(`<h3>🎁 ${EN()?'Whose tuition is waived?':'ยกเว้นบิลให้ใคร'}</h3>
+      <p class="muted" style="font-size:var(--fs-1)">${esc(monthNameYear(bg.month))} · ${EN()?'children not billed yet':'เฉพาะคนที่ยังไม่ออกบิล'}</p>
+      <div style="max-height:52vh;overflow:auto">${list.map(s=>`<div class="list-item"><span><b>${esc(dnick(s))}</b> <small class="muted">${esc(dn(s))} · ${esc(s.className||'')}</small></span>
+        <button class="btn sm outline" data-n="${esc(dnick(s))}" onclick="this.closest('.modal').remove();A_waiveForm('${esc(s.studentId)}',this.dataset.n,'${esc(bg.month)}')">${EN()?'Waive':'ยกเว้น'}</button></div>`).join('')}</div>
+      <button class="btn outline block" style="margin-top:var(--sp-2)" onclick="this.closest('.modal').remove()">${esc(t('c.close'))}</button>`); };
+  const WAIVE_WHY=[['บุตรหลานพนักงาน','Staff child'],['ช่วยเหลือครอบครัว','Family support'],['ตกลงพิเศษกับ ผอ.','Agreed with the director'],['อื่นๆ','Other']];
+  /* back = the child's finance card to reopen; without it the finance screen is redrawn */
+  window.A_waiveForm=(sid,name,month,back)=>{ const m=modal(`<h3>🎁 ${EN()?'Waive tuition':'ยกเว้นบิล'} — ${esc(name)}</h3>
+      <div class="card" style="padding:var(--sp-2);background:var(--blue-bg);border-color:var(--blue-line)"><small>${EN()?'Tuition only. OT, food and other charges are still collected.':'ยกเว้นเฉพาะค่าเทอม · OT ค่าอาหาร และค่าใช้จ่ายอื่นยังเก็บตามจริง'}</small></div>
+      <label class="field"><span>${EN()?'Reason (required)':'เหตุผล (ต้องเลือก)'}</span><select id="wvWhy"><option value="">— ${EN()?'choose':'เลือกเหตุผล'} —</option>${WAIVE_WHY.map(x=>`<option value="${x[0]}">${esc(EN()?x[1]:x[0])}</option>`).join('')}</select></label>
+      <label class="field"><span>${EN()?'Note (admin only)':'หมายเหตุ (เห็นเฉพาะแอดมิน)'}</span><input id="wvNote" maxlength="300" placeholder="${EN()?'optional':'ไม่ใส่ก็ได้'}"/></label>
+      <label class="field"><span>${EN()?'For':'ช่วงที่ยกเว้น'}</span><select id="wvSpan" onchange="this.closest('.modal').querySelector('#wvToBox').hidden=this.value!=='to'">
+        <option value="one">${EN()?'Only':'เฉพาะ'} ${esc(monthNameYear(month))}</option><option value="to">${EN()?'Until a month':'ถึงเดือนที่กำหนด'}</option><option value="open">${EN()?'Every month until withdrawn':'ทุกเดือน จนกว่าจะยกเลิก'}</option></select></label>
+      <label class="field" id="wvToBox" hidden><span>${EN()?'Last month waived':'ยกเว้นถึงเดือน (รวมเดือนนี้ด้วย)'}</span><input type="month" id="wvTo" min="${esc(month)}" value="${esc(month)}"/></label>
+      <p class="muted" style="font-size:var(--fs-1)">${EN()?'The family sees that this month’s tuition is waived — not the reason or the note.':'ผู้ปกครองจะเห็นว่า “เดือนนี้ได้รับการยกเว้นค่าเทอม” แต่ไม่เห็นเหตุผลและหมายเหตุ'}</p>
+      <div class="row" style="gap:var(--sp-2)"><button class="btn outline" style="flex:1" onclick="this.closest('.modal').remove()">← ${EN()?'Back':'ย้อนกลับ'}</button><button class="btn" id="wvGo" style="flex:1">🎁 ${EN()?'Waive':'ยืนยันยกเว้น'}</button></div>`);
+    const q=id=>m.querySelector(id);
+    q('#wvGo').onclick=async()=>{ const reason=q('#wvWhy').value, note=q('#wvNote').value.trim(), span=q('#wvSpan').value;
+      if(!reason){ toast(EN()?'Choose a reason':'กรุณาเลือกเหตุผล'); return; }
+      if(reason==='อื่นๆ' && !note){ toast(EN()?'Write the reason in the note':'เลือก “อื่นๆ” กรุณาระบุในหมายเหตุ'); return; }
+      const to=span==='one'?month:span==='open'?'':q('#wvTo').value;
+      if(span==='to' && (!to || to<month)){ toast(EN()?'Check the last month':'กรุณาตรวจสอบเดือนสิ้นสุด'); return; }
+      const b=q('#wvGo'); b.disabled=true;
+      try{ await api('setBillWaiver',{studentId:sid,from:month,to,reason,note,staffId:USER.staffId});
+        m.remove(); confirmSaved(EN()?'Tuition waived':'ยกเว้นค่าเทอมแล้ว'); if(back) _finReopen(sid); else GO('finance'); }
+      catch(e){ err(e); b.disabled=false; } }; };
+  window.A_unwaive=async(id,month,btn,sid)=>{
+    if(!confirm(EN()?`Withdraw the waiver from ${monthNameYear(month)} on? The child counts as not billed again. Earlier months stay waived.`
+      :`ยกเลิกการยกเว้นตั้งแต่ ${monthNameYear(month)} เป็นต้นไป? นักเรียนจะกลับมาอยู่ในรายการรอออกบิล · เดือนก่อนหน้ายังยกเว้นตามเดิม`)) return;
+    btn.disabled=true;
+    try{ await api('removeBillWaiver',{id,month,staffId:USER.staffId}); confirmSaved(EN()?'Waiver withdrawn':'ยกเลิกการยกเว้นแล้ว');
+      if(sid) _finReopen(sid); else GO('finance'); }catch(e){ err(e); btn.disabled=false; } };
   /**
    * นักเรียนที่ลาชั่วคราว — กลุ่มแยก ที่แอดมินตัดสินใจเอง (ผอ. 2026-10-30)
    *
@@ -19331,13 +19414,14 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     const canIssue = pg.pending > 0;
     const why = x => x.billed ? (EN()?'billed ':'ออกบิลแล้ว ')+baht(x.amount)
       : x.prepaid ? (EN()?'paid in advance':'ชำระล่วงหน้าแล้ว')
+      : x.waived ? (EN()?'tuition waived':'ยกเว้นค่าเทอมแล้ว')
       : x.pausedMonth ? (EN()?'away all month — cannot be billed':'ลาตลอดเดือน — ออกบิลไม่ได้')
       : (EN()?'away part of the month — can be billed':'ลาบางช่วง — ออกบิลได้');
     const row = x => `<div class="list-item" style="padding:var(--sp-2) 0">
       <span><b>${esc(dnick(x))}</b> <small class="muted">${esc(dn(x))}${x.className?' · '+esc(x.className):''}</small>
         <br><small style="color:${x.pausedMonth?'var(--ink-3)':'var(--warn)'}">${x.pausedMonth?'⏸️':'⚠️'} ${esc(why(x))}</small></span>
-      <span class="pill ${x.billed?'ok':x.prepaid?'info':x.pausedMonth?'info':'wait'}" style="flex:0 0 auto">${
-        x.billed?(EN()?'billed':'ออกบิลแล้ว'):x.prepaid?(EN()?'prepaid':'ล่วงหน้า'):x.pausedMonth?(EN()?'skipped':'ข้าม'):(EN()?'can bill':'ออกได้')}</span></div>`;
+      <span class="pill ${x.billed?'ok':x.prepaid||x.waived?'info':x.pausedMonth?'info':'wait'}" style="flex:0 0 auto">${
+        x.billed?(EN()?'billed':'ออกบิลแล้ว'):x.prepaid?(EN()?'prepaid':'ล่วงหน้า'):x.waived?(EN()?'waived':'ยกเว้น'):x.pausedMonth?(EN()?'skipped':'ข้าม'):(EN()?'can bill':'ออกได้')}</span></div>`;
     return `<div class="card" style="padding:var(--sp-3);background:var(--warn-bg);border-color:var(--warn-line)">
       <div class="spread"><b style="font-size:var(--fs-2);color:var(--warn)">⏸️ ${EN()?'On temporary leave':'นักเรียนที่ลาชั่วคราว'}</b>
         <b style="font-size:var(--fs-2)">${pg.count} ${EN()?'students':'คน'}</b></div>
@@ -19356,13 +19440,13 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
   window.A_cycleIssue=(day,btn)=>{
     const bg=window._CYCLE; if(!bg) return;
     const g=(bg.groups||[]).find(x=>Number(x.day)===Number(day)); if(!g) return;
-    const ids=g.students.filter(s=>!s.billed&&!s.prepaid).map(s=>s.studentId);
+    const ids=g.students.filter(s=>!s.billed&&!s.prepaid&&!s.waived).map(s=>s.studentId);
     if(!ids.length){ toast(EN()?'Nothing to issue':'ไม่มีรายการที่ต้องออกบิล'); return; }
     modal(`<h3>🧾 ${EN()?`Issue bills — day ${g.day}`:`ออกบิลกลุ่มวันที่ ${g.day}`}</h3>
       <p style="font-size:var(--fs-1)">${EN()?`${ids.length} bills for ${monthNameYear(bg.month)}, due ${ddmmyyyy(g.dueDate)}.`
         :`ออกบิล ${ids.length} รายการ ของเดือน ${esc(monthNameYear(bg.month))} · ครบกำหนด ${esc(ddmmyyyy(g.dueDate))}`}</p>
       <div style="max-height:32vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:var(--sp-2);margin:var(--sp-2) 0">${
-        g.students.filter(s=>!s.billed&&!s.prepaid).map(s=>`<div class="list-item"><span><b>${esc(dnick(s))}</b> <small class="muted">${esc(dn(s))} · ${esc(s.className||'')}</small></span></div>`).join('')}</div>
+        g.students.filter(s=>!s.billed&&!s.prepaid&&!s.waived).map(s=>`<div class="list-item"><span><b>${esc(dnick(s))}</b> <small class="muted">${esc(dn(s))} · ${esc(s.className||'')}</small></span></div>`).join('')}</div>
       <label style="display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-1);margin:var(--sp-1) 0"><input type="checkbox" id="cyNotify" checked style="width:auto"/> ${EN()?'Notify parents':'แจ้งเตือนผู้ปกครอง'}</label>
       <button class="btn block" onclick="A_cycleIssueDo(${g.day},this)">🧾 ${EN()?'Issue bills':'ออกบิล'}</button>
       <button class="btn outline block" style="margin-top:var(--sp-2)" onclick="this.closest('.modal').remove()">${esc(t('c.close'))}</button>`); };
@@ -19376,7 +19460,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
    */
   window.A_cycleIssuePaused=(btn)=>{
     const bg=window._CYCLE, pg=bg&&bg.pausedGroup; if(!pg) return;
-    const pick=pg.students.filter(s=>!s.billed&&!s.prepaid&&!s.pausedMonth);
+    const pick=pg.students.filter(s=>!s.billed&&!s.prepaid&&!s.waived&&!s.pausedMonth);
     if(!pick.length){ toast(EN()?'Nothing to issue':'ไม่มีรายการที่ต้องออกบิล'); return; }
     modal(`<h3>🧾 ${EN()?'Issue bills — children on leave':'ออกบิลให้นักเรียนที่ลาชั่วคราว'}</h3>
       <p style="font-size:var(--fs-1)">${EN()?`${pick.length} bills for ${monthNameYear(bg.month)}.`
@@ -19393,7 +19477,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
       <button class="btn outline block" style="margin-top:var(--sp-2)" onclick="this.closest('.modal').remove()">${esc(t('c.close'))}</button>`); };
   window.A_cycleIssuePausedDo=async(btn)=>{
     const bg=window._CYCLE, pg=bg&&bg.pausedGroup, m=btn.closest('.modal'); if(!pg) return;
-    const ids=pg.students.filter(s=>!s.billed&&!s.prepaid&&!s.pausedMonth).map(s=>s.studentId);
+    const ids=pg.students.filter(s=>!s.billed&&!s.prepaid&&!s.waived&&!s.pausedMonth).map(s=>s.studentId);
     const tellParents=m.querySelector('#cyNotifyP').checked;
     btn.disabled=true;
     try{ const r=await api('issueBillsFor',{studentIds:ids,month:bg.month});
@@ -19410,7 +19494,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
   window.A_cycleIssueDo=async(day,btn)=>{
     const bg=window._CYCLE, m=btn.closest('.modal');
     const g=(bg.groups||[]).find(x=>Number(x.day)===Number(day)); if(!g) return;
-    const ids=g.students.filter(s=>!s.billed&&!s.prepaid).map(s=>s.studentId);
+    const ids=g.students.filter(s=>!s.billed&&!s.prepaid&&!s.waived).map(s=>s.studentId);
     const tellParents=m.querySelector('#cyNotify').checked;
     btn.disabled=true;
     try{ const r=await api('issueBillsFor',{studentIds:ids,month:bg.month});
@@ -19428,7 +19512,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
 
   // ---- Finance: per-student detail (bill + extra charges + OT) — view/add/edit/delete in one place ----
   window.A_finStudent=async(sid)=>{ const month=FIN_MONTH||monthStr(); window._FIN_SID=sid;
-    const [bills,charges,ot,allSlips,pre]=await Promise.all([api('payments',{studentId:sid}),api('studentCharges',{studentId:sid,month}),api('otDaily',{studentId:sid}),api('paymentSlips',{studentId:sid}),api('prepayments',{studentId:sid}).catch(()=>[])]);
+    const [wv,bills,charges,ot,allSlips,pre]=await Promise.all([api('billWaivers',{studentId:sid,staffId:USER.staffId}).catch(()=>({list:[]})),api('payments',{studentId:sid}),api('studentCharges',{studentId:sid,month}),api('otDaily',{studentId:sid}),api('paymentSlips',{studentId:sid}),api('prepayments',{studentId:sid}).catch(()=>[])]);
     // A_CACHE.students is only filled by the manage screen, so opening this from Finance left the
     // header showing the raw StudentID ("💰 STD-018 -"). Fetch the roster once if it isn't loaded.
     let s=(A_CACHE.students||[]).find(x=>x.StudentID===sid)||(MOCK.students||[]).find(x=>x.StudentID===sid);
@@ -19454,7 +19538,10 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     const _discAmt=Number(s.DiscountAmount||0);
     const _discBaht=_discAmt>0 ? (/%|percent/i.test(String(s.DiscountUnit||'')) ? Math.round(_planPrice*_discAmt/100) : _discAmt) : 0;
     const _isTuition=lbl=>/ค่าเทอม|tuition/i.test(String(lbl||''));
-    const billBox = bill
+    const _wv=((wv&&wv.list)||[]).find(w=>ym(month)>=w.from && (!w.to||ym(month)<=w.to));
+    const billBox = !bill && _wv ? `<div class="card" style="padding:var(--sp-2);background:var(--blue-bg);border-color:var(--blue-line);margin:var(--sp-1) 0"><b>🎁 ${EN()?'Tuition waived':'ยกเว้นค่าเทอม'}</b>${waiveInfo(_wv)}</div>
+        <button class="btn sm outline block" onclick="A_unwaive('${esc(_wv.id)}','${esc(ym(month))}',this,'${esc(sid)}')">${EN()?'Withdraw the waiver':'ยกเลิกการยกเว้น'}</button>`
+      : bill
       ? `<table style="width:100%;font-size:var(--fs-1);margin:var(--sp-1) 0">${(bill.Items||[]).map(it=>{
             // expand the single net tuition line into price − discount for the admin's eyes only
             if(_discBaht>0 && _isTuition(it[0]) && Number(it[1])>0 && Math.abs(_planPrice-_discBaht-Number(it[1]))<1)
@@ -19480,7 +19567,8 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
         <div class="row" style="margin-top:var(--sp-2)"><button class="btn sm pink" onclick="A_finDelBill('${esc(bill.BillingID)}','${sid}',this)">${ic('trash')} ${EN()?'Delete bill':'ลบบิล'}</button></div>`
       : `<p class="muted" style="font-size:var(--fs-1)">${EN()?'No bill issued for this month yet.':'ยังไม่ได้ออกบิลของเดือนนี้'}</p>
          <div class="grid2" style="align-items:end"><label class="field" style="margin:0"><span>${EN()?'Bill month':'เดือนที่จะออกบิล'}</span><input type="month" id="fbMonth" value="${esc(ym(month))}"/></label>
-           <button class="btn sm" onclick="A_finIssueBill('${sid}')">🧾 ${EN()?'Issue bill':'ออกบิล'}</button></div>`;
+           <button class="btn sm" onclick="A_finIssueBill('${sid}')">🧾 ${EN()?'Issue bill':'ออกบิล'}</button></div>
+         <button class="btn sm outline block" style="margin-top:var(--sp-2)" data-n="${esc(dispNick(s)||sid)}" onclick="A_waiveForm('${esc(sid)}',this.dataset.n,'${esc(ym(month))}',1)">🎁 ${EN()?'Waive':'ยกเว้นค่าเทอม'} ${esc(monthNameYear(ym(month)))}</button>`;
     // the child's standing discount is applied to tuition on every bill — show it so the admin can see
     // WHY the amount differs from the package price, instead of having to open the student record
     const _disc=Number(s.DiscountAmount||0);
@@ -19515,9 +19603,10 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
         <span class="acts"><button class="btn sm outline" onclick="A_editPrepay('${esc(pp.PrepayID)}','${esc(sid)}')" aria-label="${EN()?'Edit months':'แก้เดือนที่มีผล'}" title="${EN()?'Edit which months this covers':'แก้เดือนที่มีผล'}">${ic('calendar')}</button>${dup?`<button class="btn sm pink" onclick="A_delPrepay('${esc(pp.PrepayID)}','${esc(sid)}',this)" aria-label="${EN()?'Delete':'ลบ'}" title="${EN()?'Delete this empty entry':'ลบรายการที่ไม่มีสลิป'}">${ic('trash')}</button>`:''}</span>
         </div>${slipHistoryHTML(sl,true)}${out>0&&String(pp.Status)!=='PAID'?cashBox('prepay',pp.PrepayID,sid,out):''}</div>`; }).join('')
       :`<small class="muted">${EN()?'No advance payments':'ไม่มีรายการชำระล่วงหน้า'}</small>`}`;
+    window._FIN_OT=otM;
     const otBox = `${otM.length?otM.map(o=>{ const sl=slipsOf('ot',o.OTID);
-      return `<div style="border-bottom:1px solid var(--surface-3);padding:var(--sp-1) 0"><div class="list-item"><span>${esc(ymd(o.Date))} · ${esc(String(o.PickupTime||'').slice(0,5))} <b>${baht(o.Amount)}</b> ${statePill(sl, o.Status)}</span>
-        ${o.Status==='PAID'?'':`<span class="row">${o.Status==='CANCELLED'?`<button class="btn sm outline" onclick="A_finOt('${esc(o.OTID)}','restore','${sid}')" aria-label="${EN()?"Restore":"กู้คืน"}" title="${EN()?"Restore":"กู้คืน"}">${ic('restore')}</button>`:`<button class="btn sm pink" onclick="A_finOt('${esc(o.OTID)}','cancel','${sid}')" aria-label="${EN()?"Cancel":"ยกเลิก"}" title="${EN()?"Cancel":"ยกเลิก"}">${ic('block')}</button>`}</span>`}</div>${slipHistoryHTML(sl)}</div>`; }).join(''):`<small class="muted">${EN()?'No OT this month':'ไม่มี OT เดือนนี้'}</small>`}`;
+      return `<div style="border-bottom:1px solid var(--surface-3);padding:var(--sp-1) 0"><div class="list-item" style="flex-wrap:wrap;gap:var(--sp-2)"><span>${esc(ymd(o.Date))} · ${esc(String(o.PickupTime||'').slice(0,5))} <b>${baht(o.Amount)}</b> ${statePill(sl, o.Status)}${Number(o.Discount||0)>0?`<br><small class="muted">${EN()?'normally':'ยอดเต็ม'} ${baht(o.FullAmount)} · <span style="color:var(--warn)">${EN()?'discount':'ส่วนลด'} −${baht(o.Discount)}</span>${o.DiscountReason?' · '+esc(o.DiscountReason):''}</small>`:''}</span>
+        ${o.Status==='PAID'?'':`<span class="row" style="margin-left:auto;flex:0 0 auto;gap:var(--sp-1)">${o.Status==='CANCELLED'?`<button class="btn sm outline" onclick="A_finOt('${esc(o.OTID)}','restore','${sid}')" aria-label="${EN()?"Restore":"กู้คืน"}" title="${EN()?"Restore":"กู้คืน"}">${ic('restore')}</button>`:`<button class="btn sm outline" onclick="A_finOtDisc('${esc(o.OTID)}','${sid}')">🏷️ ${EN()?'Discount':'ให้ส่วนลด'}</button><button class="btn sm pink" onclick="A_finOt('${esc(o.OTID)}','cancel','${sid}')">${EN()?'Cancel OT':'ยกเลิก OT'}</button>`}</span>`}</div>${slipHistoryHTML(sl)}</div>`; }).join(''):`<small class="muted">${EN()?'No OT this month':'ไม่มี OT เดือนนี้'}</small>`}`;
     modal(`<h3>💰 ${esc(dispNick(s)||sid)} <small class="muted" style="font-size:var(--fs-1)">${nmSub(s)?esc(nmSub(s))+' · ':''}${esc(planLabel(s.Plan))}${s.Class?' · '+esc(s.Class):''}</small></h3>
       <p class="muted" style="font-size:var(--fs-1)">${EN()?'Month':'เดือน'} <b>${esc(month)}</b> — ${EN()?'change the month at the finance page':'เปลี่ยนเดือนได้ที่หน้าการเงิน'}</p>
       <div class="card" style="padding:var(--sp-2)"><b>🧾 ${EN()?'Monthly bill':'บิลรายเดือน'}</b>${discBox}${billBox}</div>
@@ -19614,7 +19703,25 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     try{ await api('issueBill',{studentId:sid,month}); _finReopen(sid,month); }catch(e){err(e);} };
   window.A_finDelBill=(billingId,sid,btn)=>{ if(!confirm(EN()?'Delete this bill?':'ลบบิลนี้?'))return;
     deleteWithUndo(EN()?'Bill deleted':'ลบบิลแล้ว', ()=>api('deleteBill',{billingId}).then(()=>_finReopen(sid)), null, null, btn); };
-  window.A_finOt=async(otId,kind,sid)=>{ try{ await api(kind==='cancel'?'adminCancelOT':'adminRestoreOT',{otId}); _finReopen(sid); }catch(e){err(e);} };
+  /* 🏷️ the discount lived only on ดำเนินการ → OT รับช้า; here there was a cancel button and nothing else
+   * (ครูต้อม 2026-12-29). Same field, same route, same arithmetic: type what the family should pay. */
+  window.A_finOtDisc=(otId,sid)=>{ const o=(window._FIN_OT||[]).find(x=>String(x.OTID)===String(otId)); if(!o) return;
+    const full=Number(o.FullAmount||o.Amount||0), now=Number(o.Amount||0);
+    const m=modal(`<h3>🏷️ ${EN()?'OT discount':'ส่วนลด OT'} <small class="muted" style="font-weight:400">${esc(ddmmyyyy(o.Date))} · ${esc(String(o.PickupTime||'').slice(0,5))}</small></h3>
+      <label class="field"><span>${EN()?'Parent pays (฿)':'ให้ผู้ปกครองจ่าย (฿)'}</span><input type="number" min="0" max="${full}" inputmode="decimal" id="ot_a_${esc(o.OTID)}" value="${now}" oninput="A_otPreview('${esc(o.OTID)}',${full})"/></label>
+      <div id="ot_p_${esc(o.OTID)}" style="font-size:var(--fs-1);margin:0 0 var(--sp-2)"></div>
+      <label class="field"><span>${EN()?'Reason for the discount (optional)':'เหตุผลที่ให้ส่วนลด (ถ้ามี)'}</span><input id="fodWhy" maxlength="200" value="${esc(o.DiscountReason||'')}" placeholder="${EN()?'e.g. heavy traffic, special case':'เช่น รถติดมาก / กรณีพิเศษ'}"/></label>
+      <small class="muted">${EN()?'0 = nothing to pay; the row is closed as settled.':'ใส่ 0 = ไม่ต้องจ่าย ระบบจะปิดรายการนี้ให้'}</small>
+      <div class="row" style="gap:var(--sp-2);margin-top:var(--sp-3)"><button class="btn outline" style="flex:1" onclick="this.closest('.modal').remove()">← ${EN()?'Back':'ย้อนกลับ'}</button><button class="btn" id="fodGo" style="flex:1">${ic('save')} ${esc(t('c.save'))}</button></div>`);
+    A_otPreview(o.OTID,full);
+    m.querySelector('#fodGo').onclick=async()=>{ const v=m.querySelector('input[type=number]').value.trim(), pay=Number(v), b=m.querySelector('#fodGo');
+      if(v===''||!(pay>=0)||pay>full){ toast(EN()?`Enter 0 – ${full}`:`กรุณาใส่ยอด 0 – ${full} บาท`); return; }
+      if(pay===now){ toast(EN()?'The amount has not changed':'ยังไม่ได้เปลี่ยนยอดที่ให้จ่าย'); return; }
+      b.disabled=true;
+      try{ await api('adminUpdateOT',{otId:o.OTID,staffId:USER.staffId,amount:pay,discountReason:m.querySelector('#fodWhy').value.trim()});
+        m.remove(); confirmSaved((EN()?'Parent pays ':'ให้ผู้ปกครองจ่าย ')+baht(pay)); _finReopen(sid); }catch(e){ err(e); b.disabled=false; } }; };
+  window.A_finOt=async(otId,kind,sid)=>{ if(kind==='cancel' && !confirm(EN()?'Cancel this OT charge? It will not be billed. It can be restored from the OT history.':'ยกเลิกค่า OT รายการนี้? จะไม่ถูกเรียกเก็บ · นำกลับมาได้ที่เมนู “ประวัติ OT”')) return;
+    try{ await api(kind==='cancel'?'adminCancelOT':'adminRestoreOT',{otId}); _finReopen(sid); }catch(e){err(e);} };
   /**
    * Correct an advance payment. Getting the START MONTH wrong is the common mistake — a transfer made
    * on 31 July belongs to August, not July — and it silently shortens the cover by a month. That is

@@ -218,7 +218,9 @@ console.log('\n2) 🔴 รายชื่อ shadow ที่เป็นกา�
   /* 144 → 145 (2026-12-24, ใบประกาศของครอบครัว): myCertificate — src/Birthday.gs adds the artwork from Drive,
    * which the engine cannot reach; the engine copy returns the same fields with empty assets.
    * tools/test_birthday_cert.js pins the live one. */
-  eq('จำนวน shadow ทั้งหมด', shadows.length, 145);
+  /* 145 → 148 (2026-12-29, ยกเว้นบิล · หมายเหตุเงินเดือน): setBillWaiver, removeBillWaiver, savePayNote —
+   * src/Staff.gs writes the SCHOOL_CONFIG row and the audit line. tools/test_bill_waiver.js pins them equal. */
+  eq('จำนวน shadow ทั้งหมด', shadows.length, 148);
   /* 17 → 16 (2026-11-16): checkStaffPassword left the read-only list on purpose — it now counts wrong
    * answers and locks after 5 (Password.gs pwLock*_, Script Properties), which the engine cannot do.
    * tools/test_pw_lock.js pins it. */

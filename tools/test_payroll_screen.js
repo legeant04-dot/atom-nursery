@@ -220,12 +220,18 @@ console.log('3) the stale form — measured, field by field');
   /* PAY_ADJ is a closure variable in app.js, and A_renderAdj reads it — so both live INSIDE the
    * generated function, exactly as they do in the real file. Handing in a renderer that closed over
    * a different array would have tested nothing. */
-  const run = new Function('$', 'setHTML', 'A_otDaysRender', 'A_payTypeToggle', 'window', 'getAdj', 'setAdj',
-    'let PAY_ADJ = getAdj();' +
+  /* the reminder note (2026-12-29): typed for one person and not saved when the admin moves on — it must be
+   * saved for THAT person before the box is emptied, and never carried to the next one */
+  el.pNote = { value: 'หักค่าชุด', disabled: false }; const noteCalls = [];
+  const run = new Function('$', 'setHTML', 'A_otDaysRender', 'A_payTypeToggle', 'window', 'getAdj', 'setAdj', 'noteCalls',
+    'let PAY_ADJ = getAdj(); let _PNOTE = {sid:"STF-A"};' +
+    'function pNoteDirty(){ return !!_PNOTE; } function A_payNoteSave(){ noteCalls.push([_PNOTE.sid, $("#pNote").value]); }' +
     'function A_renderAdj(){ $("#adjList").innerHTML = PAY_ADJ.map(a=>a.label).join(""); }' +
     src[0] + '\n payFormReset(); setAdj(PAY_ADJ);');
   run(sandbox.$, sandbox.setHTML, sandbox.A_otDaysRender, sandbox.A_payTypeToggle,
-      sandbox.window, () => PAY_ADJ, v => { PAY_ADJ = v; });
+      sandbox.window, () => PAY_ADJ, v => { PAY_ADJ = v; }, noteCalls);
+  eq('📝 an unsaved note is saved for the person it was typed for', JSON.stringify(noteCalls), JSON.stringify([['STF-A', 'หักค่าชุด']]));
+  eq('📝 ...then the box is emptied and closed until the next person loads', el.pNote.value + '|' + el.pNote.disabled, '|true');
 
   eq('ฐานเงินเดือน is cleared', Number(el.pBase.value), 0);
   eq('รูปแบบจ่าย goes back to รายเดือน', el.pType.value, 'monthly');

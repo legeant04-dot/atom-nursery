@@ -76,7 +76,7 @@ const LOCK_CACHE = process.env.LOCK_CACHE_OFF !== '1';
  * to Apps Script. Every PIN_MONEY action ported in routes.js, plus the admin's non-PIN steps that decide pay. */
 const MONEY_FAST_OFF = process.env.MONEY_FAST_OFF === '1';
 const MONEY_W4 = new Set(['recordCashPayment', 'payCombinedCash', 'confirmSlip', 'rejectSlip', 'rejectSlips', 'deleteSlip',
-  'deleteSlips', 'notifyBills', 'undoBillRun', 'deleteBill', 'savePrepayTiers', 'editPrepay', 'cancelPrepay',
+  'deleteSlips', 'notifyBills', 'undoBillRun', 'deleteBill', 'savePrepayTiers', 'editPrepay', 'cancelPrepay', 'setBillWaiver', 'removeBillWaiver', 'savePayNote',
   'prepayAudit', 'computePayroll', 'approvePayslip', 'adjustStaffPay', 'payAdjustHistory', 'markSalaryPaid',
   'recomputeContributions', 'payrollDuplicates', 'contributionReset', 'deletePayrollRow', 'confirmTimeRequest',
   'editStaffAttendance', 'adminAddOT', 'adminAddHolidayOT', 'adminEditOT', 'adminDeleteOT', 'adminUpdateOT',

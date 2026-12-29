@@ -310,6 +310,10 @@ const PORTED = {
    *   prepayAudit      READ the bills the OLD prepay logic marked paid; {apply:true} resets ONLY the bug's marker
    *                    (VerifiedStatus PREPAID) — a bill the family truly paid is never touched
    * Proven by tools/test_fast_route_prepay.js and its _live twin. */
+  /* 🎁 a month's tuition waived / 📝 the admin's salary reminder — one SCHOOL_CONFIG cell each (tools/test_bill_waiver.js) */
+  setBillWaiver: { fn: 'handleSetBillWaiver', reads: ['STUDENTS', 'BILLING'], writes: { SCHOOL_CONFIG: ['Value'] }, appends: ['SCHOOL_CONFIG'] },
+  removeBillWaiver: { fn: 'handleRemoveBillWaiver', reads: [], writes: { SCHOOL_CONFIG: ['Value'] }, appends: ['SCHOOL_CONFIG'] },
+  savePayNote: { fn: 'handleSavePayNote', reads: ['STAFF'], writes: { SCHOOL_CONFIG: ['Value'] }, appends: ['SCHOOL_CONFIG'] },
   savePrepayTiers: { fn: 'handleSavePrepayTiers', reads: [], writes: { SCHOOL_CONFIG: ['Value'] }, appends: ['SCHOOL_CONFIG'] },
   editPrepay: { fn: 'handleEditPrepay', reads: ['PREPAYMENTS', 'STUDENTS'], writes: { PREPAYMENTS: ['Months', 'Discount', 'Covered', 'Gross', 'Amount'] } },
   cancelPrepay: { fn: 'handleCancelPrepay', reads: ['PREPAYMENTS', 'PAYMENT_SLIPS'], deletes: ['PREPAYMENTS'] },

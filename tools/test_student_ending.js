@@ -191,7 +191,8 @@ console.log('3) 🔴 CONTROL — the badge must not become a lock');
    * the school chose, and a LEAVING DATE IS NOT ONE OF THEM. Measured on the rendered row rather
    * than on the source, which is the thing that actually reaches the admin. */
   const src = /function icRows\(students, by, month\)\{[\s\S]*?\n  \}/.exec(app)[0];
-  ok_('the lock is exactly billed-or-prepaid', /const lock = billed \|\| !!pi;/.test(src));
+  // + waived (2026-12-29): the server refuses that child too (BILL_WAIVED). A leaving date is still not one.
+  ok_('the lock is exactly billed, prepaid or waived', /const lock = billed \|\| !!pi \|\| !!\(st&&st\.waived\);/.test(src));
   ok_('...and nothing else sets disabled', (src.match(/disabled/g) || []).length === 1);
 
   const rows2 = new Function('EN', 'esc', 'nm', 'dispNick', 'monthStr', 'fullDate', 'baht',
@@ -208,6 +209,7 @@ console.log('3) 🔴 CONTROL — the badge must not become a lock');
   { const fn = /window\.A_issueCombinedDo=async[\s\S]*?issueBillsFor/.exec(app)[0];
     ok_('🔴 a month already over is confirmed before billing', /if\(icPast\(month\) && !confirm\(/.test(fn));
     ok_('...and the month is restated when the picker changes', /when\.innerHTML=icWhen\(month\)/.test(app)); }
+  eq('...and so is one whose tuition the school waived', /disabled/.test(one({}, { billed: false, waived: true, waiver: { reason: 'x' } })), true);
   eq('CONTROL — but a billed one IS', /disabled/.test(one({}, { billed: true, status: 'UNPAID', dueDate: '2026-11-05' })), true);
 
   /* ...and the server side of the same decision: issueBill must NOT have grown an EndDate refusal,
