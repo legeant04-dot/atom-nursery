@@ -900,6 +900,7 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
     billingGroups: 1, studentOtList: 1, studentLinkedParents: 1, holidayDateCheck: 1, applyInfo: 1,
     listApplications: 1, classAssessment: 1, applicationAdmin: 1,
     otCarryOver: 1, getPayslip: 1, pendingLeaves: 1, allLeaves: 1, otWaiveDays: 1, billRunLast: 1,
+    billWaivers: 1, getPayNote: 1,
     /* 15/12 — การอ่านที่ยังไปทาง Apps Script และช้าที่สุดใน 14 วัน (perf_log, p50 11–14 วิ): เมนูสลิปเงินเดือนของครู
      * ประวัติใบลา/ขอลงเวลาของหัวหน้าครู · ประกัน · ข้อความเกียรติบัตร — มี route บนโฮสต์แล้ว (routes.js) หรือเป็นการอ่าน
      * ล้วนในเอนจิน · ตรวจด้วย route_sweep_real --from-db ก่อนเปิด */
@@ -960,6 +961,8 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
     notifyBills: 1, undoBillRun: 1, deleteBill: 1,
     // ชำระล่วงหน้า
     savePrepayTiers: 1, editPrepay: 1, cancelPrepay: 1, prepayAudit: 1,
+    // ยกเว้นบิล · หมายเหตุเงินเดือน (v558 · tools/test_bill_waiver.js)
+    setBillWaiver: 1, removeBillWaiver: 1, savePayNote: 1,
     // เงินเดือน (contributionReset · deletePayrollRow: ดูตัวอย่างที่นี่ ยืนยันจริงโฮสต์ส่งต่อ Apps Script เพราะต้องสำรองก่อน)
     computePayroll: 1, approvePayslip: 1, adjustStaffPay: 1, payAdjustHistory: 1, markSalaryPaid: 1, recomputeContributions: 1,
     payrollDuplicates: 1, contributionReset: 1, deletePayrollRow: 1,

@@ -862,6 +862,69 @@ function handleDeleteBill(p) {
   return { ok: true };
 }
 
+/* 🎁 ยกเว้นบิล (2026-12-29) — the live writes for the engine's setBillWaiver / removeBillWaiver: same rules, same
+ * words (tools/test_bill_waiver.js compares them). Reading is the engine's (billWaivedOn_). */
+function billWaiverList_() {
+  var v = getConfig_('BillWaivers', '');
+  if (typeof v === 'string' && v) { try { v = JSON.parse(v); } catch (e) { v = null; } }
+  return Array.isArray(v) ? v.filter(function (w) { return w && w.studentId && /^\d{4}-\d{2}$/.test(String(w.from || '')); }) : [];
+}
+function isMonth_(v) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(v || '')); }
+function handleSetBillWaiver(p) {
+  p = p || {};
+  var sid = String(p.studentId || ''), from = String(p.from || ''), to = String(p.to || '');
+  if (!findObject_(sheet_(getMainSpreadsheet_(), 'STUDENTS'), function (s) { return String(s.StudentID) === sid; }))
+    throw apiError_('NOT_FOUND', 'ไม่พบนักเรียน');
+  if (!isMonth_(from) || (to && !isMonth_(to))) throw apiError_('BAD_INPUT', 'ต้องระบุเดือนที่ยกเว้น');
+  if (to && to < from) throw apiError_('BAD_RANGE', 'เดือนสิ้นสุดต้องไม่ก่อนเดือนเริ่มต้น');
+  var reason = String(p.reason || '').trim().slice(0, 100), note = String(p.note || '').trim().slice(0, 300);
+  if (!reason) throw apiError_('BAD_INPUT', 'ต้องระบุเหตุผลที่ยกเว้น');
+  var list = billWaiverList_();
+  if (list.some(function (w) { return String(w.studentId) === sid && (!to || w.from <= to) && (!w.to || w.to >= from); }))
+    throw apiError_('ALREADY_WAIVED', 'ช่วงเดือนนี้มีการยกเว้นอยู่แล้ว');
+  var billed = readObjects_(sheet_(getMainSpreadsheet_(), 'BILLING')).filter(function (b) { return String(b.StudentID) === sid; })
+    .map(function (b) { return ym7_(b.Month); }).filter(function (m) { return m >= from && (!to || m <= to); }).sort();
+  if (billed.length) throw apiError_('BILL_EXISTS',
+    'มีบิลของเดือน ' + billed.join(', ') + ' อยู่แล้ว — ลบบิลก่อน หรือเลือกช่วงที่ไม่รวมเดือนนั้น');
+  var w = { id: 'BW-' + sid + '-' + from, studentId: sid, from: from, to: to, reason: reason, note: note,
+    by: String(p.staffId || p.adminId || ''), at: nowStr_() };
+  setConfigValue_('BillWaivers', JSON.stringify(list.concat([w])));
+  try { logAudit(p.staffId || p.adminId || 'admin', 'BILL_WAIVE', 'BILLING', w.id + ' ' + from + ' -> ' + (to || '...') + ' ' + reason); } catch (e) {}
+  return { ok: true, waiver: w };
+}
+function handleRemoveBillWaiver(p) {
+  p = p || {};
+  var list = billWaiverList_(), w = list.filter(function (x) { return String(x.id) === String(p.id); })[0];
+  if (!w) throw apiError_('NOT_FOUND', 'ไม่พบรายการยกเว้น');
+  var m = String(p.month || w.from);
+  if (!isMonth_(m)) throw apiError_('BAD_INPUT', 'เดือนไม่ถูกต้อง');
+  var y = Number(m.slice(0, 4)), mo = Number(m.slice(5, 7));
+  var prev = mo === 1 ? (y - 1) + '-12' : y + '-' + ('0' + (mo - 1)).slice(-2);
+  if (m > w.from) { if (!w.to || w.to > prev) w.to = prev; }      // the months before stay waived
+  else list = list.filter(function (x) { return x !== w; });
+  setConfigValue_('BillWaivers', JSON.stringify(list));
+  try { logAudit(p.staffId || p.adminId || 'admin', 'BILL_UNWAIVE', 'BILLING', w.id + ' from ' + m); } catch (e) {}
+  return { ok: true };
+}
+
+/* 📝 หมายเหตุเงินเดือน — the admin's reminder on one person's month. Its own SCHOOL_CONFIG row per month, NOT a
+ * PAYROLL column: handleGetPayslip hands that whole row to the teacher. The audit line carries no text of it. */
+function handleSavePayNote(p) {
+  p = p || {};
+  var id = String(p.targetId || ''), m = String(p.month || '');
+  if (!findObject_(sheet_(getHrSpreadsheet_(), 'STAFF'), function (s) { return String(s.StaffID) === id; }))
+    throw apiError_('NOT_FOUND', 'ไม่พบพนักงาน');
+  if (!isMonth_(m)) throw apiError_('BAD_INPUT', 'เดือนไม่ถูกต้อง');
+  var all = getConfig_('PayNotes_' + m, '');
+  if (typeof all === 'string') { try { all = JSON.parse(all); } catch (e) { all = {}; } }
+  if (!all || typeof all !== 'object' || Array.isArray(all)) all = {};
+  var note = String(p.note || '').trim().slice(0, 500);
+  if (note) all[id] = { note: note, by: String(p.staffId || p.adminId || ''), at: nowStr_() }; else delete all[id];
+  setConfigValue_('PayNotes_' + m, JSON.stringify(all));
+  try { logAudit(p.staffId || p.adminId || 'admin', 'PAY_NOTE', 'SCHOOL_CONFIG', id + ' ' + m + (note ? '' : ' (cleared)')); } catch (e) {}
+  return { ok: true, note: note };
+}
+
 // students linked to a LINE uid (USER_LINKS + PARENTS.LineUID) — used to authorize co-parent/child edits.
 function familyStudentIds_(uid) {
   var ids = {};

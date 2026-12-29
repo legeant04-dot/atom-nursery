@@ -168,7 +168,10 @@ console.log('\n2) THE 115 — a new one is a behaviour silently replaced');
     'recallJournalsMany', 'submitJournalsMany',
     /* 2026-12-18 — the admin attaches a family's slip. The route needs SlipOK and Drive; the engine copy is the
      * demo's and deliberately never marks paid (no SlipOK there). tools/test_admin_attach_slip.js */
-    'adminAttachSlip'
+    'adminAttachSlip',
+    /* 2026-12-29 ยกเว้นบิล · หมายเหตุเงินเดือน — SCHOOL_CONFIG rows, written by src/Staff.gs. tools/test_bill_waiver.js runs
+     * both copies (and the fast host) over the same calls and compares the reply and what was stored. */
+    'setBillWaiver', 'removeBillWaiver', 'savePayNote'
   ];
   const actual = ROUTES.filter(r => HANDLERS.indexOf(r) >= 0).sort();
   eq('NEWLY shadowed (a route now replaces an engine handler — check it reproduces the engine)',

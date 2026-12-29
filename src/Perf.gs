@@ -198,6 +198,7 @@ var PERF_EXPECTED_ = {
   ENDED: 1,                 // a staff member whose last working day has passed — the door, working
   NO_PERMISSION: 1, READ_ONLY: 1,                  // asking for something this role may not have
   ALREADY_PAID: 1, DUPLICATE: 1, NOT_FOUND: 1,
+  BILL_WAIVED: 1, BILL_EXISTS: 1, ALREADY_WAIVED: 1,
   /* The onboarding guards. These became visible only once the engine's fail() started passing its
    * code through (it was setting `code` where dispatch_ reads `apiCode`, so every one of them
    * arrived as INTERNAL). They are rules working, not the app failing:

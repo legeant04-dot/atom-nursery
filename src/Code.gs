@@ -171,6 +171,9 @@ var ROUTES = {
   notifyBills:      function (p) { return handleNotifyBills(p); },   // admin-only: notify parents that bills were issued
   saveQRCodes:      function (p) { return handleSaveQRCodes(p); },   // admin-only: QR-code master + OT binding
   savePlans:        function (p) { return handleSavePlans(p); },       // admin-only: package (Plan) CRUD → SCHOOL_CONFIG JSON
+  setBillWaiver:    function (p) { return handleSetBillWaiver(p); },    // admin-only: a month's tuition the school chose not to charge
+  removeBillWaiver: function (p) { return handleRemoveBillWaiver(p); }, // admin-only
+  savePayNote:      function (p) { return handleSavePayNote(p); },      // admin-only: the salary reminder — never on the slip
   savePrepayTiers:  function (p) { return handleSavePrepayTiers(p); }, // admin-only: advance-tuition discount tiers → SCHOOL_CONFIG JSON
   setStudentPause:  function (p) { return handleSetStudentPause(p); }, // admin-only: temporary leave (ลาชั่วคราว), in-place
   // admin-only: the child's LAST DAY, recorded in advance. In place, and Status is left alone —
@@ -633,6 +636,8 @@ function applyIdentity_(action, payload, sess) {
     /* งดคำนวณ OT — deciding that a whole day of late-pickup charges is not collected is a money
      * decision for the school to make, not a teacher. */
     otWaiveDays: 1, saveOtWaiveDays: 1,
+    // 🎁 a waived month's reason and note, and 📝 what the admin wrote about somebody's salary — the admin's alone
+    billWaivers: 1, setBillWaiver: 1, removeBillWaiver: 1, getPayNote: 1, savePayNote: 1,
     // the whole roster grouped by billing day, with each child's bill state — the same class of answer
     // as prepaidStudents, and money besides
     billingGroups: 1,
@@ -1367,6 +1372,8 @@ var PIN_MONEY_ACTIONS_ = {
   // OT — staff pay and the families' late-pickup charges
   adminAddOT: 1, adminAddHolidayOT: 1, adminEditOT: 1, adminDeleteOT: 1, confirmOT: 1,
   adminUpdateOT: 1, adminCancelOT: 1, adminRestoreOT: 1, saveOtWaiveDays: 1,
+  // tuition the school decides not to charge
+  setBillWaiver: 1, removeBillWaiver: 1,
   // the slip checker's key and quota
   saveSlipOk: 1
 };
