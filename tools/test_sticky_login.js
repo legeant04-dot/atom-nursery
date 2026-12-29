@@ -124,15 +124,46 @@ console.log('\n2b) "จดจำการเข้าสู่ระบบ" fina
    * to LINE on every single open. Leaving a control that lies next to a feature that now works
    * would be worse than not having built the feature. */
   ok_('the shell copy is wired', /id="rememberMe"[\s\S]{0,80}onchange="window\.REMEMBER_ME&&REMEMBER_ME\(this\)"/.test(R('webapp/index.html')));
-  ok_('the app copy is wired', /id="rememberMe" \$\{rememberMe\(\)\?'checked':''\}[\s\S]{0,60}onchange="REMEMBER_ME\(this\)"/.test(app));
-  ok_('...and reflects the saved choice rather than always showing ticked', /const rememberMe = \(\) => \{ try \{ return localStorage\.getItem\(REMEMBER_KEY\) !== '0'; \}/.test(app));
+  ok_('the app copy is wired', /id="rememberMe" \$\{rememberPick\(\)\?'checked':''\}[\s\S]{0,60}onchange="REMEMBER_ME\(this\)"/.test(app));
+  ok_('...and the saved choice is what decides whether a sign-in is remembered', /const rememberMe = \(\) => \{ try \{ return localStorage\.getItem\(REMEMBER_KEY\) !== '0'; \}/.test(app));
   /* Recorded on TAP, not on return: liff.login() reloads the page from scratch, so a value read
    * when the session comes back would be read off a checkbox that no longer exists. */
-  ok_('the choice is stored the moment it is tapped', /window\.REMEMBER_ME = el => \{ try \{\n    localStorage\.setItem\(REMEMBER_KEY, el && el\.checked \? '1' : '0'\);/.test(app));
+  ok_('the choice is stored the moment it is tapped', /window\.REMEMBER_ME = el => \{[\s\S]{0,140}localStorage\.setItem\(REMEMBER_KEY, el && el\.checked \? '1' : '0'\);/.test(app));
   ok_('unticking also forgets the device already on disk', /if \(el && !el\.checked\) localStorage\.removeItem\('atom_me'\);/.test(app));
   ok_('...and a sign-in does not re-remember it', /if \(rememberMe\(\)\) localStorage\.setItem\('atom_me'/.test(app));
   ok_('the default is ON — a family phone, and what the box has always shown',
     /catch \(e\) \{ return true; \} \};/.test(app));
+}
+
+console.log('\n2c) An untick lasts one sign-in, not for ever (STF-003, 2026-12-29)');
+{
+  const src = app.replace(/\r\n/g, '\n');
+  const a = src.indexOf("  const REMEMBER_KEY = 'atom_remember';");
+  const b = src.indexOf('\n', src.indexOf('const rememberFromCard'));
+  const store = init => { const m = Object.assign({}, init); return { m, getItem: k => (k in m ? m[k] : null),
+    setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; };
+  const open = (disk, tab, box) => { const c = { localStorage: disk, sessionStorage: tab, document: { getElementById: () => box } };
+    c.window = c; vm.createContext(c);
+    vm.runInContext(src.slice(a, b) + '\nthis.api={rememberMe,rememberPick,rememberFromCard};', c); return c; };
+
+  const stuck = store({ atom_remember: '0' });          // her phone, as it is today
+  let c = open(stuck, store(), { checked: true });
+  ok_('a phone stuck on "do not remember" shows the box ticked again', c.api.rememberPick() === true);
+  c.api.rememberFromCard();
+  ok_('...and signing in from that card is remembered', c.api.rememberMe() === true);
+
+  const disk = store({ atom_me: '{}' }), tab = store(), box = { checked: false };
+  c = open(disk, tab, box); c.REMEMBER_ME(box); c.api.rememberFromCard();
+  ok_('unticked: this sign-in is not remembered', c.api.rememberMe() === false && !('atom_me' in disk.m));
+  c = open(disk, tab, null);                            // back from LINE, or a failed attempt
+  ok_('...the trip to LINE does not lose the untick', c.api.rememberMe() === false && c.api.rememberPick() === false);
+  c.api.rememberFromCard();
+  ok_('...and with no card on screen nothing changes', c.api.rememberMe() === false);
+
+  const door = n => { const i = src.indexOf(n); const s = src.slice(i, i + 1400); const r = s.indexOf('rememberFromCard()'), k = s.search(/signingInScreen\(\);|LIFF_HANDOFF_\(\);/); return i > 0 && r > 0 && r < k; };
+  ok_('LINE reads the box before the card goes', door('window.LIFF_LOGIN = '));
+  ok_('LINE by browser does too', door('window.LINE_BROWSER_LOGIN = '));
+  ok_('Google does too', door('function GOOGLE_SIGNIN('));
 }
 
 console.log('\n3) How long a session survives being left alone');
