@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.559'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.560'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -467,8 +467,10 @@
   const photoOf = o => (o && (o.Photo || o.LinePictureUrl)) || '';
   const personAvatar = o => photoOf(o) ? `<span class="avatar-sm photo" style="background-image:url('${esc(photoOf(o))}')" onclick="IMG_zoom('${esc(photoOf(o))}')"></span>` : `<span class="avatar-sm">${esc(initialEN(o?o.NameEN:'?'))}</span>`;
   // full-screen image lightbox (reuses the .modal.imgzoom styling; tap to close)
+  // A stored Drive picture is addressed at sz=w1000 — enough for a card, not for a page of print opened full screen.
+  const imgFull = u => String(u||'').replace(/^(https:\/\/drive\.google\.com\/thumbnail\?.*\bsz=)w1000\b/, '$1w2000');
   window.IMG_zoom = (url)=>{ if(!url)return; const d=document.createElement('div'); d.className='modal imgzoom';
-    d.onclick=()=>d.remove(); d.innerHTML=`<img src="${esc(url)}" alt=""/>`; document.body.appendChild(d); };
+    d.onclick=()=>d.remove(); d.innerHTML=`<img src="${esc(imgFull(url))}" alt=""/>`; document.body.appendChild(d); };
 
   // ---- photo picker: downscale + JPEG-compress so a photo fits a sheet cell and posts fast ----
   // The old forms sent a raw multi-MB base64 → the sheet cell overflowed / the GAS POST hung ("freeze").
@@ -495,15 +497,21 @@
     if (f && /^image\//.test(f.type)) { const small = await compressImage(f, 1400, 0.85); if (small) return small; }
     return await new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(fr.result); fr.readAsDataURL(f); });
   }
+  /* 📄 A picture that is READ, not looked at (2026-12-30): the school's holiday notice went through the 640px meant
+   * for faces and came back 465×640 — nobody could read the dates. 2000px keeps an A4 page legible when zoomed. The
+   * fast host takes 2 MB a request, so a busy page steps down until it fits rather than failing to save. */
+  async function docImage(f){ let u='';
+    for(const [px,q] of [[2000,0.85],[1600,0.82],[1400,0.75]]){ u=await compressImage(f,px,q); if(u.length<1500000) break; }
+    return u; }
   // HTML for a photo field: file input + status line + preview thumb. The compressed dataURL is stashed
   // on the input's dataset by PHOTO_pick, so save handlers read photoVal() (no second, uncompressed read).
-  const photoField = (id,label,cur,round)=>`<label class="field"><span>${esc(label)}</span>
-    <input id="${id}" type="file" accept="image/*" onchange="PHOTO_pick(this)"/>
+  const photoField = (id,label,cur,round,doc)=>`<label class="field"><span>${esc(label)}</span>
+    <input id="${id}" type="file" accept="image/*"${doc?' data-doc="1"':''} onchange="PHOTO_pick(this)"/>
     <span id="${id}_st" class="muted" style="font-size:var(--fs-1)"></span>
     <div id="${id}_pv" style="margin-top:var(--sp-2)">${cur?`<img src="${esc(cur)}" onclick="IMG_zoom('${esc(cur)}')" style="width:${round?'56px':'120px'};height:${round?'56px':'auto'};border-radius:${round?'50%':'8px'};object-fit:cover;cursor:zoom-in"/>`:''}</div></label>`;
   window.PHOTO_pick = async (inp)=>{ const f=inp.files&&inp.files[0]; const st=document.getElementById(inp.id+'_st'), pv=document.getElementById(inp.id+'_pv');
     if(!f){ return; } if(st){ st.textContent='⏳ '+(EN()?'Processing image…':'กำลังประมวลผลรูป…'); st.style.color='var(--warn)'; }
-    const url=await compressImage(f); inp.dataset.url=url||'';
+    const url=await (inp.dataset.doc?docImage(f):compressImage(f)); inp.dataset.url=url||'';
     if(st){ st.textContent = url?('✅ '+(EN()?'Ready':'พร้อมแล้ว')):('⚠️ '+(EN()?'Not an image':'ไม่ใช่ไฟล์รูป')); st.style.color=url?'var(--ok)':'var(--bad)'; }
     if(pv&&url) pv.innerHTML=`<img src="${url}" onclick="IMG_zoom('${url}')" style="width:120px;border-radius:8px;object-fit:cover;cursor:zoom-in"/>`; };
   // read a picked+compressed photo from a form; returns '' if none picked (caller keeps the old value)
@@ -8597,7 +8605,7 @@
             <option value="PM">${EN()?'Half day — afternoon (0.5)':'ครึ่งวันบ่าย (0.5 วัน)'}</option></select></label>
         <small class="muted" style="display:block;margin:-2px 0 var(--sp-2)">${EN()?'A half day deducts 0.5 from your entitlement — e.g. 30 days of sick leave becomes 29.5.':'ลาครึ่งวันจะหักสิทธิ 0.5 วัน เช่น ลาป่วย 30 วัน เหลือ 29.5 วัน · เลือกได้เมื่อลาวันเดียว'}</small>
         <label class="field"><span>เหตุผล</span><textarea id="lReason"></textarea></label>
-        ${photoField('lDoc',(EN()?'Attachment (medical cert / doc — optional)':'เอกสารแนบ (ใบรับรองแพทย์ ฯลฯ — ถ้ามี)'),'',false)}
+        ${photoField('lDoc',(EN()?'Attachment (medical cert / doc — optional)':'เอกสารแนบ (ใบรับรองแพทย์ ฯลฯ — ถ้ามี)'),'',false,true)}
         <button class="btn block" onclick="T_submitLeave()">ส่งคำขอ</button></div>
       ${TLV_fold('tlvMyLeave','📋 '+(EN()?'My requests':'ประวัติคำขอของฉัน'), m, 'TLV_myMonth(this.value)',
         mine.length?mine.map(myLeaveRow).join(''):`<small class="muted">${EN()?'Nothing this month':'ไม่มีรายการเดือนนี้'}</small>`, mine.length)}`;
@@ -9817,7 +9825,7 @@
     <label class="field"><span>Title (English)</span><input id="anTE" value="${esc(a.TitleEN||'')}"/></label>
     <label class="field"><span>รายละเอียด (ไทย)</span><textarea id="anC">${esc(a.Content||'')}</textarea></label>
     <label class="field"><span>Content (English)</span><textarea id="anCE">${esc(a.ContentEN||'')}</textarea></label>
-    ${photoField('anImg',(EN()?'Attach image (optional)':'แนบรูป (ถ้ามี)'),a.Image,false)}
+    ${photoField('anImg',(EN()?'Attach image (optional)':'แนบรูป (ถ้ามี)'),a.Image,false,true)}
     <label class="field" style="display:flex;align-items:center;gap:var(--sp-2)"><input type="checkbox" id="anPopup" ${a.Popup!==false?'checked':''} style="width:auto"/> ${esc(t('ann.popup'))}</label>
     <label class="field"><span>${esc(t('ann.priority'))}</span><select id="anPri">${[[2,t('ann.pri.high')],[1,t('ann.pri.normal')],[0,t('ann.pri.low')]].map(([v,l])=>`<option value="${v}" ${Number(a.Priority||1)===v?'selected':''}>${esc(l)}</option>`).join('')}</select></label>
     <div class="grid2"><label class="field"><span>${esc(t('ann.start'))}</span><input type="date" id="anStart" value="${esc(a.StartDate||todayStr())}"/></label><label class="field"><span>${esc(t('ann.startTime'))}</span><input type="time" id="anStartT" value="${esc(a.StartTime||'')}"/></label></div>
@@ -14337,7 +14345,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
         <label class="field"><span>${EN()?'Benefits / riders':'ผลประโยชน์ / สัญญาเพิ่มเติม'}</span>
           <textarea id="stf_InsuranceBenefits" rows="3" placeholder="${EN()?'one per line':'บรรทัดละรายการ'}">${esc(s.InsuranceBenefits||'')}</textarea></label>
         ${f('InsuranceHotline',EN()?'Claims hotline':'เบอร์ติดต่อเคลม',s.InsuranceHotline)}
-        ${photoField('stf_InsCard',t('ins.card'),s.InsuranceCardImage,false)}</div>
+        ${photoField('stf_InsCard',t('ins.card'),s.InsuranceCardImage,false,true)}</div>
       ${/* 🛡️ THE FAMILY'S OWN INSURANCE — a separate box on purpose: the one above is the policy the
            SCHOOL bought, this is cover the family arranged themselves. The family can keep it up to
            date from ข้อมูลของฉัน; the admin can fill it in for them (a paper form, a phone call). */''}
@@ -19838,7 +19846,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
                  <input type="checkbox" id="fsNeedSlip" style="width:auto" ${(_needSlip?"checked":"")}/>
                  <span><b>${EN()?'A transfer slip is required':'ต้องแนบสลิปโอน'}</b>
                    <br><small class="muted">${EN()?'Tick when you transfer per person. Untick for a scheduled bulk transfer — then no slip is needed.':'ติ๊กเมื่อโอนทีละคน · โรงเรียนที่โอนแบบตั้งเวลาล่วงหน้าไม่ต้องติ๊ก จะไม่ถูกบังคับแนบ'}</small></span></label>
-               ${photoField('fsSlip',(EN()?'Transfer slip':'สลิปโอน'),'',false)}
+               ${photoField('fsSlip',(EN()?'Transfer slip':'สลิปโอน'),'',false,true)}
                <button class="btn sm block" style="margin-top:var(--sp-2)" onclick="A_salaryPaid('${sid}',true)">✅ ${EN()?'Mark paid':'ติ๊กว่าจ่ายแล้ว'}</button>`}
         </div>`; })()}
       <div class="row"><button class="btn sm" onclick="A_finCompute('${sid}')">${ic('calc')} ${EN()?'Compute payroll':'คำนวณเงินเดือน'}</button><button class="btn sm outline" onclick="this.closest('.modal').remove();GO('payroll')">${ic('doc')} ${EN()?'Full payroll':'หน้าเงินเดือนเต็ม'}</button></div>
@@ -19848,7 +19856,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
   window.A_salaryPaid=async(sid,paid)=>{ const m=document.querySelector('.modal'); const month=FIN_MONTH||monthStr();
     let slipUrl='';
     if(paid){ const inp=m&&m.querySelector('#fsSlip'); const f=inp&&inp.files&&inp.files[0];
-      if(f){ try{ slipUrl=inp.dataset.url||await compressImage(f); }catch(e){} }
+      if(f){ try{ slipUrl=inp.dataset.url||await docImage(f); }catch(e){} }
       /* 🔴 ด่านนี้อยู่ตรงนี้ ไม่ใช่ที่หน้าจอ (ผอ. 2026-10-29)
        *
        * ช่องติ๊กบอกว่า "งวดนี้ต้องมีสลิป" · ถ้าติ๊กไว้แล้วไม่มีไฟล์ การกดบันทึกต้องไม่ผ่าน —
