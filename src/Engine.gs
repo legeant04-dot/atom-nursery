@@ -22,7 +22,7 @@
  * ========================================================================================== */
 const NOTIFY_KEYS_ = [
   'NotifyParentCheckin', 'NotifyParentJournal', 'NotifyParentJournalReply', 'NotifyParentDspm',
-  'NotifyParentLeave', 'NotifyParentOt', 'NotifyParentBill', 'NotifyParentBirthday', 'NotifyParentCertificate',
+  'NotifyParentLeave', 'NotifyParentOt', 'NotifyParentBill', 'NotifyParentBirthday', 'NotifyParentCertificate', 'NotifyParentHoliday',
   'NotifyStaffArrival', 'NotifyStaffLeave', 'NotifyStaffComment', 'NotifyStaffApproval',
   'NotifyStaffApprovalQueue', 'NotifyStaffPunch', 'NotifyStaffOrg', 'NotifyStaffPayslip',
   'NotifyAdminApproval'
@@ -1371,7 +1371,8 @@ function createAtomAPI(M, GROWTH_STD) {
   /* what the month's tuition would have been — what the school gave up, never money received */
   const waivedAmount_ = (s, month) => { const pp=studentPlan(s).price||0;
     return tuitionForMonth_(s, month, Math.max(0, pp-studentDiscount_(s,pp))).amount; };
-  /* 📝 the admin's own reminder on a person's salary, one config row per month: { staffId: {note,by,at} } */
+  /* 📝 the admin's own reminder on a person's salary, one config row per month: { staffId: {note,by,at,slip?} }
+   * slip = ข้อความถึงคุณครู, the only part a teacher ever receives (on their approved payslip) */
   function payNotesOf_(month){ let v=cfg['PayNotes_'+ym(month)];
     if(typeof v==='string' && v.trim()){ try{ v=JSON.parse(v); }catch(e){ v=null; } }
     return (v && typeof v==='object' && !Array.isArray(v)) ? v : {}; }
@@ -1722,6 +1723,32 @@ function createAtomAPI(M, GROWTH_STD) {
     if(!out.length) fail('NO_OPEN_DAYS','ช่วงวันที่เลือกเป็นวันหยุดโรงเรียนทั้งหมด — ไม่ต้องแจ้งลา');
     return out;
   }
+  /* 📅 "ทุกปี" (ครูต้อม 2026-12-30). Every rule in this app — check-in, absence, pay, leave, OT — asks HOLIDAYS for
+   * the exact date, and nothing ever read the "ทุกปี" tick: 1 Jan 2027 was an ordinary Friday. Rather than teach
+   * a dozen readers to repeat a date, each year gets rows OF ITS OWN, copied from the latest earlier year, so one
+   * year can be edited or deleted without touching another. Here is what year `year` still lacks:
+   *   base row — same day and month, still ticked in the latest earlier year that has that date
+   *   sub  row — "ชดเชย…" on the next day that is neither a weekend nor a holiday, for a whole-day holiday that
+   *              falls on Sat/Sun. One per holiday; the school deletes one if it grants fewer. */
+  function holidayYearPlan_(year){
+    const Y=String(year), DAY=86400000, at=d=>Date.parse(d+'T00:00:00Z');
+    const next=d=>new Date(at(d)+DAY).toISOString().slice(0,10), wkend=d=>{ const g=new Date(at(d)).getUTCDay(); return g===0||g===6; };
+    const rec=h=>h.Recurring===true||String(h.Recurring).toLowerCase()==='true';
+    const rows=(M.holidays||[]).map(h=>({d:ymd(h.Date),h})).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.d)), tpl={};
+    rows.forEach(x=>{ const y=x.d.slice(0,4), md=x.d.slice(5), t=tpl[md]; if(y>=Y) return;
+      if(!t||y>t.y) tpl[md]={y,h:rec(x.h)?x.h:null}; else if(y===t.y&&!t.h&&rec(x.h)) t.h=x.h; });
+    const whole=h=>!(cfgTime_(h.StartTime,'')||cfgTime_(h.EndTime,'')), used={}, out=[];
+    const off=d=>{ const t=tpl[d.slice(5)]; return wkend(d)||used[d]||rows.some(x=>x.d===d)||!!(t&&t.h&&whole(t.h)); };
+    Object.keys(tpl).filter(md=>tpl[md].h).sort().forEach(md=>{ const h=tpl[md].h, d=Y+'-'+md;
+      const ms=at(d); if(isNaN(ms)||new Date(ms).toISOString().slice(0,10)!==d) return;          // 29 Feb, not a leap year
+      const th=String(h.NameTH||h.NameEN||''), en=String(h.NameEN||h.NameTH||'');
+      if(!rows.some(x=>x.d===d)) out.push({date:d,nameTH:th,nameEN:en,recurring:true,sub:false,startTime:cfgTime_(h.StartTime,''),endTime:cfgTime_(h.EndTime,'')});
+      if(!wkend(d)||!whole(h)) return;
+      // the school already gave one for this holiday (their own wording, "ชดเชย" + its name, within a fortnight)
+      if(rows.some(x=>x.d>d && at(x.d)-ms<=14*DAY && /ชดเชย/.test(String(x.h.NameTH||'')) && String(x.h.NameTH).indexOf(th)>=0 && !used[x.d] && (used[x.d]=1))) return;
+      let s=next(d); while(off(s)) s=next(s); used[s]=1;
+      out.push({date:s,nameTH:'ชดเชย'+th,nameEN:'Substitution for '+en,recurring:false,sub:true,subFor:d,startTime:'',endTime:''}); });
+    return out.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0); }
   function isHolidayDate_(date){ const d=ymd(date||todayLocal());
     if((M.holidays||[]).some(h=>ymd(h.Date)===d)) return true;
     const g=new Date(d+'T00:00:00').getDay();
@@ -3313,19 +3340,21 @@ function createAtomAPI(M, GROWTH_STD) {
       const [Y,Mo]=m.split('-').map(Number), prev=Mo===1?(Y-1)+'-12':Y+'-'+String(Mo-1).padStart(2,'0');
       cfg.BillWaivers = m>w.from ? list.map(x=>x===w?Object.assign({},w,{to:(w.to&&w.to<prev)?w.to:prev}):x) : list.filter(x=>x!==w);
       logAct('removeBillWaiver', w.id, 'ตั้งแต่ '+m, actorOf(p)); return { ok:true }; },
-    /* 📝 หมายเหตุเงินเดือน (ครูต้อม 2026-12-29) — the admin's reminder, never on the slip and never sent to the
-     * teacher: it is not a PAYROLL column, because getPayslip hands that whole row to her phone. */
+    /* 📝 หมายเหตุเงินเดือน (ครูต้อม 2026-12-29) — two boxes since 2026-12-30: `slip` is printed on the payslip for the
+     * teacher (getPayslip.SlipNote), `note` is the admin's reminder, never on the slip and never sent to the teacher: it is not a PAYROLL column, because getPayslip hands that whole row to her phone. */
     getPayNote: p => { if(!adminLike_(staffById(p&&p.staffId))) fail('NO_PERMISSION','เฉพาะแอดมิน');
       const m=ym(p.month||todayLocal().slice(0,7)), [Y,Mo]=m.split('-').map(Number);
       const prev=Mo===1?(Y-1)+'-12':Y+'-'+String(Mo-1).padStart(2,'0'), id=String(p.targetId||'');
       const a=payNotesOf_(m)[id]||{}, b=payNotesOf_(prev)[id]||{};
-      return { month:m, note:a.note||'', at:a.at||'', by:byName_(a.by), prevMonth:prev, prevNote:b.note||'' }; },
+      return { month:m, note:a.note||'', slipNote:a.slip||'', at:a.at||'', by:byName_(a.by), prevMonth:prev, prevNote:b.note||'' }; },
     savePayNote: p => { if(!adminLike_(staffById(p&&p.staffId))) fail('NO_PERMISSION','เฉพาะแอดมิน');
       const id=String(p.targetId||''), m=String(p.month||''); if(!(staffById(id)||{}).StaffID) fail('NOT_FOUND','ไม่พบพนักงาน');
       if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) fail('BAD_INPUT','เดือนไม่ถูกต้อง');
-      const all=Object.assign({}, payNotesOf_(m)), note=String(p.note||'').trim().slice(0,500);
-      if(note) all[id]={note, by:String(p.staffId||''), at:stampLocal()}; else delete all[id];
-      cfg['PayNotes_'+m]=all; return { ok:true, note }; },
+      // a box that was not sent keeps what it had (a phone still on v558 sends only `note`)
+      const all=Object.assign({}, payNotesOf_(m)), was=all[id]||{}, pick=(v,old,n)=>v==null?String(old||''):String(v).trim().slice(0,n);
+      const note=pick(p.note,was.note,500), slipNote=pick(p.slipNote,was.slip,300);
+      if(note||slipNote){ all[id]={note, by:String(p.staffId||''), at:stampLocal()}; if(slipNote) all[id].slip=slipNote; } else delete all[id];
+      cfg['PayNotes_'+m]=all; return { ok:true, note, slipNote }; },
     // Admin: issue this month's bill for SEVERAL selected students at once (each = tuition − discount).
     // The parent then sees each child's bill and can pay them combined (one slip) or separately.
     issueBillsFor: p => { const month=p.month||todayLocal().slice(0,7); const ids=Array.isArray(p.studentIds)?p.studentIds.filter(Boolean):[];
@@ -5404,7 +5433,8 @@ function createAtomAPI(M, GROWTH_STD) {
       /* THE MONTH GOES BACK AS 'YYYY-MM', ALWAYS — see the note on handleGetPayslip in Payroll.gs.
        * Every comparison in here already runs the cell through ym(); only the value handed to the
        * client did not, and that is the one the payslip prints its own heading from. */
-      return Object.assign({},r,{Month:ym(r.Month), ContributionEmployer:empOf(r), ContributionAccum:Math.round(accum*100)/100}); },
+      // SlipNote = ข้อความถึงคุณครู. The admin's own reminder sits beside it in the same row and is never sent.
+      return Object.assign({},r,{SlipNote:String((payNotesOf_(p.month)[String(p.staffId)]||{}).slip||''), Month:ym(r.Month), ContributionEmployer:empOf(r), ContributionAccum:Math.round(accum*100)/100}); },
     /* THE SIGNATURE ON A SLIP. Admin-only (Code.gs); the engine is the statement of the rule.
      * Approving is what puts the slip on the teacher's screen — see getPayslip. Un-approving is
      * allowed and is the honest way to correct a mistake: it takes the slip back off their screen
@@ -7826,6 +7856,16 @@ function createAtomAPI(M, GROWTH_STD) {
     // midnight, which would leave the afternoon quietly open.
     addHoliday: p => { M.holidays.push({Date:p.date,NameTH:p.nameTH||p.nameEN||'',NameEN:p.nameEN||p.nameTH||'',Recurring:!!p.recurring,
       StartTime:cfgTime_(p.startTime,''),EndTime:cfgTime_(p.endTime,'')}); return {ok:true}; },
+    /* what a year still lacks, and adding it — admin only (Code.gs), like the three around it */
+    holidayYearPlan: p => { const y=String((p&&p.year)||''); if(!/^20\d{2}$/.test(y)) fail('BAD_INPUT','ระบุปีไม่ถูกต้อง');
+      return { year:y, items:holidayYearPlan_(y) }; },
+    // `dates` = the ones ticked (all when absent); `from` = nothing before this day (the yearly run in src/Holidays.gs)
+    addHolidayYear: p => { const y=String((p&&p.year)||''); if(!/^20\d{2}$/.test(y)) fail('BAD_INPUT','ระบุปีไม่ถูกต้อง');
+      const want=Array.isArray(p.dates)?p.dates.map(String):null, from=ymd(p.from||'');
+      const add=holidayYearPlan_(y).filter(x=>(!want||want.indexOf(x.date)>=0)&&(!from||x.date>=from));
+      add.forEach(x=>M.holidays.push({Date:x.date,NameTH:x.nameTH,NameEN:x.nameEN,Recurring:x.recurring,StartTime:x.startTime,EndTime:x.endTime}));
+      const today=todayLocal();
+      return { ok:true, added:add.length, dates:add.map(x=>x.date), date:add.some(x=>x.date===today)?today:'' }; },
     removeHoliday: p => { const i=M.holidays.findIndex(h=>h.Date===p.date&&(h.NameTH===p.nameTH||!p.nameTH)); if(i>=0)M.holidays.splice(i,1); return {ok:true}; },
     /**
      * Correct a holiday IN PLACE. A wrong date or a wrong half-day window used to mean delete-then-

@@ -23,6 +23,7 @@ const NOT_ON_HOST = {
   pgCacheKey_: 'DbPg.gs — the host bumps cache versions itself (PG.bumpCacheVersions)',
   demoOn_: 'Demo.gs — needs Script Properties; the sandbox LINE recorder applies DemoMode itself (stricter)',
   writeFrozen_: 'Freeze.gs — Script Properties; the host reads SCHOOL_CONFIG WriteFreeze itself (server/host.js, tools/test_freeze_live.js)',
+  holidayDaily_: 'Holidays.gs — called by digestMorning_, a time trigger; it never runs on the host',
   freezeSkip_: 'Freeze.gs — guards the time triggers, which never run on the host'
 };
 const defined = {};

@@ -228,6 +228,7 @@ var LINE_TOPIC_KEYS_ = {
   'parent.bill':         'NotifyParentBill',
   'parent.birthday':     'NotifyParentBirthday',      // 🎂 07:00 on the child's birthday (src/Birthday.gs)
   'parent.certificate':  'NotifyParentCertificate',   // 🎓 the school issued the certificate
+  'parent.holiday':      'NotifyParentHoliday',       // 🏖️ the last school day before a holiday (src/Holidays.gs)
   // ถึงคุณครู — the in-app 🔔 bell is written either way; this is only the LINE half
   'staff.arrival':       'NotifyStaffArrival',
   'staff.leave':         'NotifyStaffLeave',

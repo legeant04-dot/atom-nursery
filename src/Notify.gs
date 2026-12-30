@@ -550,6 +550,8 @@ function digestEvening_() {
 }
 function digestMorning_() {
   if (typeof freezeSkip_ === 'function' && freezeSkip_('digestMorning_')) return;      // 🧊 WRITE_FREEZE (src/Freeze.gs)
+  // 🏖️ rides on this trigger so it needs no new one (new triggers wait for an admin to press อัปเดตตาราง)
+  try { if (typeof holidayDaily_ === 'function') holidayDaily_(); } catch (e) { try { Logger.log('holidayDaily_ ' + e.message); } catch (x) {} }
   if (isSchoolClosed_(new Date())) return;
   if (String(getConfig_('DigestMorning', 'true')) !== 'true') return;
   var today = dateStr_(new Date());
