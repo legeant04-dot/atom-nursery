@@ -217,6 +217,7 @@ var ROUTES = {
    * these routes only add the tidy-up afterwards.
    */
   addHoliday:       function (p) { return holidayWrite_('addHoliday', p); },
+  addHolidayYear:   function (p) { return holidayWrite_('addHolidayYear', p); },   // 📅 "ทุกปี" → rows of the year's own
   editHoliday:      function (p) { return holidayWrite_('editHoliday', p); },
   removeHoliday:    function (p) { return holidayWrite_('removeHoliday', p); },
   /**
@@ -685,7 +686,7 @@ function applyIdentity_(action, payload, sess) {
      * The holidays decide who may check in and whether a day is paid. Only admin screens call any of them
      * (A_saveStaff / A_calc / A_finSaveBase, A_addHoliday / A_editHolidaySave / A_removeHoliday); a
      * teacher's own profile is saveStaffSelf. permMatrix grants none of these screens to anyone. */
-    saveStaff: 1, deleteStaff: 1, addHoliday: 1, editHoliday: 1, removeHoliday: 1,
+    saveStaff: 1, deleteStaff: 1, addHoliday: 1, editHoliday: 1, removeHoliday: 1, addHolidayYear: 1, holidayYearPlan: 1,
     parentKidsMap: 1 };  // every parent's children by name — admin-only (PII)
   // Observer reads these too — the role exists to see the whole school. It cannot write: dispatch_
   // has already refused every mutating action for it before this runs.

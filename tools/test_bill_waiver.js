@@ -72,6 +72,15 @@ console.log('3) the salary note');
   eq('kept per person and month; last month is shown beside this one', [H.getPayNote({ ...A, targetId: 'T1', month: DEC }).note, jan.note, jan.prevMonth, jan.prevNote], ['หักเงินยืมงวด 1', '', DEC, 'หักเงินยืมงวด 1']);
   eq('🔒 a teacher can neither read nor write one', [code(() => H.getPayNote({ staffId: 'T1', targetId: 'T1', month: DEC })), code(() => H.savePayNote({ staffId: 'T1', targetId: 'T1', month: DEC, note: 'x' }))], ['NO_PERMISSION', 'NO_PERMISSION']);
   eq('it creates no payroll row', M.payroll.length, 0);
+  // two boxes since 2026-12-30: slipNote is FOR the teacher, note is the admin's alone
+  M.payroll.push({ PayrollID: 'P1', StaffID: 'T1', Month: DEC, NetPay: 1, Approved: 'NO' });
+  H.savePayNote({ ...A, targetId: 'T1', month: DEC, slipNote: 'ผ่านทดลองงานแล้ว' });
+  eq('a box that is not sent keeps what it had', (x => [x.note, x.slipNote])(H.getPayNote({ ...A, targetId: 'T1', month: DEC })), ['หักเงินยืมงวด 1', 'ผ่านทดลองงานแล้ว']);
+  eq('🔒 not approved → the teacher has no slip, so no message', H.getPayslip({ staffId: 'T1', month: DEC, role: 'Teacher' }), null);
+  M.payroll[0].Approved = 'YES'; const ts = H.getPayslip({ staffId: 'T1', month: DEC, role: 'Teacher' });
+  eq('approved → the message is on the slip', ts.SlipNote, 'ผ่านทดลองงานแล้ว');
+  eq('🔴 ...and the private note is nowhere in what the teacher receives', JSON.stringify(ts).includes('หักเงินยืม'), false);
+  H.savePayNote({ ...A, targetId: 'T1', month: DEC, slipNote: '' });
   H.savePayNote({ ...A, targetId: 'T1', month: DEC, note: ' ' }); eq('cleared — the other person keeps theirs', ['T1', 'T2'].map(t => H.getPayNote({ ...A, targetId: t, month: DEC }).note), ['', 'อีกคน']); }
 global.Date = RealDate;
 
@@ -82,23 +91,26 @@ const G = require('./gas_test_harness.js')(['Config', 'Db', 'Audit', 'Line', 'Au
 G.run(function () { _configCache = null; setupAll(); _configCache = null; var m = getMainSpreadsheet_();
   ['A', 'C'].forEach(function (id) { appendObject_(sheet_(m, 'STUDENTS'), { StudentID: id, Name: id, Status: 'ACTIVE', EnrollDate: '2025-01-01' }); });
   appendObject_(sheet_(m, 'BILLING'), { BillingID: 'BL-2027-01-A', StudentID: 'A', Month: '2027-01', Amount: 6900, Status: 'UNPAID' });
+  appendObject_(sheet_(getHrSpreadsheet_(), 'PAYROLL'), { PayrollID: 'P1', StaffID: 'T1', Month: '2026-12', NetPay: 1, Approved: 'YES' });
   appendObject_(sheet_(getHrSpreadsheet_(), 'STAFF'), { StaffID: 'T1', NameTH: 'T1', Role: 'Teacher', Status: 'ACTIVE' }); return ''; });
 const KEYS = ['BillWaivers', 'PayNotes_2026-12'];
-const snap = JSON.parse(G.run(function () { var m = getMainSpreadsheet_(), o = {}; ['STUDENTS', 'BILLING', 'SCHOOL_CONFIG'].forEach(function (s) { o[s] = readObjects_(sheet_(m, s)); }); o.STAFF = readObjects_(sheet_(getHrSpreadsheet_(), 'STAFF')); return JSON.stringify(o); }));
+const snap = JSON.parse(G.run(function () { var m = getMainSpreadsheet_(), o = {}; ['STUDENTS', 'BILLING', 'SCHOOL_CONFIG'].forEach(function (s) { o[s] = readObjects_(sheet_(m, s)); }); ['STAFF', 'PAYROLL'].forEach(function (s) { o[s] = readObjects_(sheet_(getHrSpreadsheet_(), s)); }); return JSON.stringify(o); }));
 const db = {}; let n = 1; Object.keys(snap).forEach(k => { db[k] = snap[k].map(r => Object.assign({ __id: 'r' + n++ }, r)); }); db.AUDIT_LOG = [];
 const host = (a, p) => { const raw = {}; ROUTES.needs([a]).forEach(s => { raw[s] = JSON.parse(JSON.stringify(db[s] || [])); }); const sink = [];
   try { const d = ROUTES.run(a, p, raw, {}, {}, sink, { ready: true, out: [] });
     sink.forEach(o => { const t = db[o.sheet] = db[o.sheet] || []; if (o.op === 'insert') t.push(Object.assign({ __id: 'r' + n++ }, o.row)); else if (o.op === 'update') Object.assign(t.find(r => r.__id === o.id), o.patch); else throw new Error('delete ' + o.sheet); });
     return { data: d }; } catch (e) { return { code: e.apiCode || e.message, msg: e.message }; } };
 const gas = (fn, p) => { G.g.__P = JSON.stringify(p); G.g.__F = fn; return JSON.parse(G.run(function () { _configCache = null; try { return JSON.stringify({ data: this[__F](JSON.parse(__P)) }); } catch (e) { return JSON.stringify({ code: e.apiCode || e.message, msg: e.message }); } })); };
-const eng = (() => { const { M, H } = fresh(); return { M, run: (a, p) => { try { return { data: H[a](p) }; } catch (e) { return { code: e.code || e.apiCode, msg: e.message }; } } }; })();
+const eng = (() => { const { M, H } = fresh(); M.payroll.push({ PayrollID: 'P1', StaffID: 'T1', Month: DEC, NetPay: 1, Approved: 'YES' }); return { M, run: (a, p) => { try { return { data: H[a](p) }; } catch (e) { return { code: e.code || e.apiCode, msg: e.message }; } } }; })();
 const noAt = s => String(s || '').replace(/"at":"[^"]*"/g, '"at":"…"');
 [['setBillWaiver', { studentId: 'A', from: JAN, to: JAN, reason: 'r' }], ['setBillWaiver', { studentId: 'C', from: '2026-11', to: '', reason: 'ตกลงพิเศษกับ ผอ.', note: 'โทร' }],
   ['setBillWaiver', { studentId: 'C', from: DEC, to: DEC, reason: 'r' }], ['setBillWaiver', { studentId: 'A', from: DEC, to: DEC, reason: 'r' }], ['setBillWaiver', { studentId: 'A', from: DEC, reason: '' }], ['setBillWaiver', { studentId: 'A', from: 'x', reason: 'r' }],
   ['setBillWaiver', { studentId: 'A', from: JAN, to: DEC, reason: 'r' }], ['setBillWaiver', { studentId: 'Z', from: DEC, reason: 'r' }],
   ['removeBillWaiver', { id: 'BW-C-2026-11', month: JAN }], ['removeBillWaiver', { id: 'BW-A-2026-12', month: DEC }], ['removeBillWaiver', { id: 'nope', month: DEC }],
-  ['savePayNote', { targetId: 'T1', month: DEC, note: 'จำไว้' }], ['savePayNote', { targetId: 'T9', month: DEC, note: 'x' }], ['savePayNote', { targetId: 'T1', month: '12', note: 'x' }]
+  ['savePayNote', { targetId: 'T1', month: DEC, note: 'จำไว้' }], ['savePayNote', { targetId: 'T1', month: DEC, slipNote: ' ถึงครู ' }], ['savePayNote', { targetId: 'T1', month: DEC, note: '' }], ['savePayNote', { targetId: 'T1', month: DEC, note: 'จำไว้' }], ['getPayslip', { staffId: 'T1', month: DEC, role: 'Teacher' }], ['savePayNote', { targetId: 'T9', month: DEC, note: 'x' }], ['savePayNote', { targetId: 'T1', month: '12', note: 'x' }]
 ].forEach(([a, p]) => { const P = { ...A, ...p }, g = gas('handle' + a[0].toUpperCase() + a.slice(1), P), h = host(a, P), e = eng.run(a, P);
+  if (a === 'getPayslip') { [g, h, e].forEach(x => { x.data = { SlipNote: x.data && x.data.SlipNote, leak: JSON.stringify(x).includes('จำไว้') }; });
+    eq('🔴 the teacher gets the message and never the private note — all three', g.data, { SlipNote: 'ถึงครู', leak: false }); }
   eq(a + ' ' + JSON.stringify(p) + ' → ' + (g.code || 'ok'), [noAt(JSON.stringify(h)), noAt(JSON.stringify(e))], [noAt(JSON.stringify(g)), noAt(JSON.stringify(g))]);
   const live = JSON.parse(G.run(function () { return JSON.stringify(readObjects_(sheet_(getMainSpreadsheet_(), 'SCHOOL_CONFIG'))); }));
   const val = (rows, k) => { const v = (rows.find(r => r.Key === k) || {}).Value; return noAt(typeof v === 'string' ? v : JSON.stringify(v)); };
@@ -116,5 +128,7 @@ console.log('5) the screens');
   has('...and sends it down the same route', /api\('adminUpdateOT',\{otId:o\.OTID,staffId:USER\.staffId,amount:pay/);
   has('🔴 cancelling an OT there asks first', /A_finOt=async\(otId,kind,sid\)=>\{ if\(kind==='cancel' && !confirm\(/);
   has('🔴 a half-typed note is saved to the person it was written for', /if\(pNoteDirty\(\)\) A_payNoteSave\(true\);\n    _PNOTE=null;/);
-  eq('🔒 the payslip never prints the note', /PayNote|prevNote/.test(app.slice(app.indexOf('function payslipCard'), app.indexOf('function payslipCard') + 9000)), false); }
+  eq('🔴 the box the teacher reads says so', /คุณครูเห็น บนสลิป[\s\S]{0,200}id="pSlipNote"/.test(app) && /เห็นเฉพาะแอดมิน ไม่ขึ้นบนสลิป[\s\S]{0,200}id="pNote"/.test(app), true);
+  eq('the message is on the screen slip and the printed one', (app.match(/[rp]\.SlipNote\?/g) || []).length, 2);
+  eq('🔒 the payslip never prints the private note', /PayNote|prevNote/.test(app.slice(app.indexOf('function payslipCard'), app.indexOf('function payslipCard') + 9000)), false); }
 console.log('\n' + (fail ? '❌ ' : '✅ ') + pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);

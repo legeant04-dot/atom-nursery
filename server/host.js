@@ -92,7 +92,7 @@ function lockFresh(callsIn) {
  * ลืมใส่ = ช้าเท่าเดิม (ยอมได้) · ใส่ผิด = คำตอบขาดข้อมูลย้อนหลัง (ยอมไม่ได้) */
 const NARROW_SAFE = {
   classList: 1, listStudents: 1, listStaff: 1, listParents: 1, listClasses: 1, listDepartments: 1,
-  listStaffGroups: 1, getPlans: 1, prepayTiers: 1, holidays: 1, bigCleaningDays: 1,
+  listStaffGroups: 1, getPlans: 1, prepayTiers: 1, holidays: 1, holidayYearPlan: 1, bigCleaningDays: 1,
   getJournal: 1, journalStatus: 1, studentAlerts: 1, notifications: 1, holidayAttendList: 1,
   staffSelf: 1, myAttendanceToday: 1, myHolidayOTNext: 1, teacherClassAttendance: 1,
   staffMissingCheckout: 1, myClassCover: 1, injuryAlerts: 1,

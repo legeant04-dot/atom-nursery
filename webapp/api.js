@@ -810,7 +810,7 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
     'issueBill', 'deleteBill', 'addStudentCharge', 'removeStudentCharge', 'editStudentAttendance',
     'notifyBills', 'markSalaryPaid', 'computePayroll', 'setPayrollConfig', 'recomputeContributions',
     // the settings screens themselves — each owns something in the table above
-    'addHoliday', 'removeHoliday', 'editHoliday', 'addBigCleaning', 'removeBigCleaning', 'setSchoolConfig',
+    'addHoliday', 'removeHoliday', 'editHoliday', 'addHolidayYear', 'addBigCleaning', 'removeBigCleaning', 'setSchoolConfig',
     'savePlans', 'savePrepayTiers', 'saveQRCodes', 'saveDspmCriteria', 'deleteDspmCriteria',
     'addAnnouncement', 'editAnnouncement', 'deleteAnnouncement', 'reindexAnnouncements',
     'addDepartment', 'removeDepartment', 'renameDepartment', 'decideClassChange', 'submitClassChange',
@@ -868,7 +868,7 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
      * มันเป็นคีย์แคชใน TTL_BY_ACTION ข้างบน ไม่ใช่ชื่อ action · เอนจินไม่มี Code.gs ก็ไม่มี
      * ถ้าปล่อยไว้ พอเปิดเส้นเร็วจะได้ UNKNOWN_ACTION ทั้งที่ของเดิมทำงานได้
      * ของจริงชื่อ listDepartments / listStaffGroups ซึ่งอยู่ในรายการนี้แล้ว */
-    listStaffGroups: 1, getPlans: 1, prepayTiers: 1, holidays: 1, bigCleaningDays: 1,
+    listStaffGroups: 1, getPlans: 1, prepayTiers: 1, holidays: 1, holidayYearPlan: 1, bigCleaningDays: 1,
     // สิบตัวที่กินเวลารวมมากที่สุดในรายงาน 28–30/10 — ทั้งหมดเป็นการอ่าน
     getJournal: 1, journalStatus: 1, studentAlerts: 1, notifications: 1, holidayAttendList: 1,
     staffSelf: 1, myAttendanceToday: 1, myHolidayOTNext: 1, teacherClassAttendance: 1,
@@ -930,7 +930,7 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
     // W1 — ไม่มีเงิน ไม่มี LINE
     addDepartment: 1, removeDepartment: 1, renameDepartment: 1, setLeaveQuota: 1, saveCertText: 1, saveDocInfo: 1,
     saveDspmCriteria: 1, deleteDspmCriteria: 1, editLeave: 1, editStudentLeave: 1, unlockJournal: 1,
-    addAnnouncement: 1, editAnnouncement: 1, deleteAnnouncement: 1, addHoliday: 1, editHoliday: 1, removeHoliday: 1,
+    addAnnouncement: 1, editAnnouncement: 1, deleteAnnouncement: 1, addHoliday: 1, editHoliday: 1, removeHoliday: 1, addHolidayYear: 1,
     addBigCleaning: 1, removeBigCleaning: 1, recallJournalsMany: 1,
     addComment: 1, updateGrowth: 1, editGrowth: 1, deleteGrowth: 1, saveVaccines: 1, setAbsenceFollowup: 1,
     // W2 — ส่ง LINE

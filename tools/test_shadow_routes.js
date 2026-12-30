@@ -171,7 +171,9 @@ console.log('\n2) THE 115 — a new one is a behaviour silently replaced');
     'adminAttachSlip',
     /* 2026-12-29 ยกเว้นบิล · หมายเหตุเงินเดือน — SCHOOL_CONFIG rows, written by src/Staff.gs. tools/test_bill_waiver.js runs
      * both copies (and the fast host) over the same calls and compares the reply and what was stored. */
-    'setBillWaiver', 'removeBillWaiver', 'savePayNote'
+    'setBillWaiver', 'removeBillWaiver', 'savePayNote',
+    /* 2026-12-30 — holidayWrite_: calls the engine, then recomputes today if today changed. tools/test_holiday_year.js */
+    'addHolidayYear'
   ];
   const actual = ROUTES.filter(r => HANDLERS.indexOf(r) >= 0).sort();
   eq('NEWLY shadowed (a route now replaces an engine handler — check it reproduces the engine)',

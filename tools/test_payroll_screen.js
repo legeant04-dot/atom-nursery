@@ -343,7 +343,7 @@ console.log('5) 🔴 the slip said the wrong month');
    * a Date in UTC — "2026-08-31T17:00:00.000Z". Every comparison in Payroll.gs already ran ym7_ over
    * it, which is why the right ROW came back every time; the only value nobody normalised was the
    * one printed at the top of a document about somebody's pay. */
-  ok_('🔴 the route hands the month back as YYYY-MM', /row\.Month = ym7_\(row\.Month\);\s*\n\s*return row;/.test(payCode));
+  ok_('🔴 the route hands the month back as YYYY-MM', /row\.Month = ym7_\(row\.Month\);\s*\n(?:\s*\/\/[^\n]*\n)?\s*row\.SlipNote = [^\n]*\n\s*return row;/.test(payCode));
   ok_('the engine mirrors it, so mock and live agree', /Month:ym\(r\.Month\)/.test(engCode));
 
   /* THE COERCION ONLY HAPPENS IN SHEETS, so the measurement has to be of ym7_ — the engine's mock

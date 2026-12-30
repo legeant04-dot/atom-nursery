@@ -220,7 +220,9 @@ console.log('\n2) 🔴 รายชื่อ shadow ที่เป็นกา�
    * tools/test_birthday_cert.js pins the live one. */
   /* 145 → 148 (2026-12-29, ยกเว้นบิล · หมายเหตุเงินเดือน): setBillWaiver, removeBillWaiver, savePayNote —
    * src/Staff.gs writes the SCHOOL_CONFIG row and the audit line. tools/test_bill_waiver.js pins them equal. */
-  eq('จำนวน shadow ทั้งหมด', shadows.length, 148);
+  /* 148 → 149 (2026-12-30, วันหยุดทุกปี): addHolidayYear — goes through holidayWrite_ like add/edit/removeHoliday: the
+   * ENGINE does the work and the route only recomputes attendance when today became a holiday. */
+  eq('จำนวน shadow ทั้งหมด', shadows.length, 149);
   /* 17 → 16 (2026-11-16): checkStaffPassword left the read-only list on purpose — it now counts wrong
    * answers and locks after 5 (Password.gs pwLock*_, Script Properties), which the engine cannot do.
    * tools/test_pw_lock.js pins it. */

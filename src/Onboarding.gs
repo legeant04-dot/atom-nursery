@@ -158,7 +158,7 @@ var ONBOARD_SCOPE_ = {
   NotifyParentCheckin: 'UNIVERSAL', NotifyParentJournal: 'UNIVERSAL',
   NotifyParentJournalReply: 'UNIVERSAL', NotifyParentDspm: 'UNIVERSAL',
   NotifyParentLeave: 'UNIVERSAL', NotifyParentOt: 'UNIVERSAL', NotifyParentBill: 'UNIVERSAL',
-  NotifyParentBirthday: 'UNIVERSAL', NotifyParentCertificate: 'UNIVERSAL',
+  NotifyParentBirthday: 'UNIVERSAL', NotifyParentCertificate: 'UNIVERSAL', NotifyParentHoliday: 'UNIVERSAL',
   NotifyStaffArrival: 'UNIVERSAL', NotifyStaffLeave: 'UNIVERSAL', NotifyStaffComment: 'UNIVERSAL',
   NotifyStaffApproval: 'UNIVERSAL', NotifyStaffApprovalQueue: 'UNIVERSAL',
   NotifyStaffPunch: 'UNIVERSAL', NotifyStaffOrg: 'UNIVERSAL', NotifyStaffPayslip: 'UNIVERSAL', NotifyAdminApproval: 'UNIVERSAL'

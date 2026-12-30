@@ -117,6 +117,7 @@ const PORTED = {
    * TODAY Apps Script also recomputes the day's attendance — that path reads sheets these do not declare, so
    * it is refused here (NOT_ON_FAST_HOST) and the request goes to Apps Script whole. */
   addHoliday:    { fn: 'holidayWrite_', args: ['addHoliday'], reads: [], engine: ['holidays'] },
+  addHolidayYear: { fn: 'holidayWrite_', args: ['addHolidayYear'], reads: [], engine: ['holidays'] },
   editHoliday:   { fn: 'holidayWrite_', args: ['editHoliday'], reads: [], engine: ['holidays'] },
   removeHoliday: { fn: 'holidayWrite_', args: ['removeHoliday'], reads: [], engine: ['holidays'] },
   // Big Cleaning days — one SCHOOL_CONFIG cell, written through a range (src/Checkin.gs writeBigCleaning_)

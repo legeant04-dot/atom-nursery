@@ -774,7 +774,15 @@ function handleGetPayslip(payload) {
    * Normalise it HERE, once, where the row is handed out — not in the client, which would leave
    * the next caller to discover this again. */
   row.Month = ym7_(row.Month);
+  // ข้อความถึงคุณครู (payNotes_ below). Only `slip` — the admin's own reminder beside it is never sent.
+  row.SlipNote = String((payNotes_(row.Month)[String(payload.staffId)] || {}).slip || '');
   return row;
+}
+/** { staffId: {note,by,at,slip?} } of one month — see payNotesOf_ in the engine */
+function payNotes_(m) {
+  var all = getConfig_('PayNotes_' + m, '');
+  if (typeof all === 'string') { try { all = JSON.parse(all); } catch (e) { all = {}; } }
+  return (!all || typeof all !== 'object' || Array.isArray(all)) ? {} : all;
 }
 
 /** Route: compute payroll then return it. */

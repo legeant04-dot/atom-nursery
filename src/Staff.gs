@@ -907,7 +907,7 @@ function handleRemoveBillWaiver(p) {
   return { ok: true };
 }
 
-/* 📝 หมายเหตุเงินเดือน — the admin's reminder on one person's month. Its own SCHOOL_CONFIG row per month, NOT a
+/* 📝 หมายเหตุเงินเดือน — the admin's reminder on one person's month, and `slipNote`, the line printed on the payslip. Its own SCHOOL_CONFIG row per month, NOT a
  * PAYROLL column: handleGetPayslip hands that whole row to the teacher. The audit line carries no text of it. */
 function handleSavePayNote(p) {
   p = p || {};
@@ -915,14 +915,17 @@ function handleSavePayNote(p) {
   if (!findObject_(sheet_(getHrSpreadsheet_(), 'STAFF'), function (s) { return String(s.StaffID) === id; }))
     throw apiError_('NOT_FOUND', 'ไม่พบพนักงาน');
   if (!isMonth_(m)) throw apiError_('BAD_INPUT', 'เดือนไม่ถูกต้อง');
-  var all = getConfig_('PayNotes_' + m, '');
-  if (typeof all === 'string') { try { all = JSON.parse(all); } catch (e) { all = {}; } }
-  if (!all || typeof all !== 'object' || Array.isArray(all)) all = {};
-  var note = String(p.note || '').trim().slice(0, 500);
-  if (note) all[id] = { note: note, by: String(p.staffId || p.adminId || ''), at: nowStr_() }; else delete all[id];
+  var all = payNotes_(m), was = all[id] || {};
+  // a box that was not sent keeps what it had (a phone still on v558 sends only `note`)
+  var pick = function (v, old, n) { return v == null ? String(old || '') : String(v).trim().slice(0, n); };
+  var note = pick(p.note, was.note, 500), slipNote = pick(p.slipNote, was.slip, 300);
+  if (note || slipNote) {
+    all[id] = { note: note, by: String(p.staffId || p.adminId || ''), at: nowStr_() };
+    if (slipNote) all[id].slip = slipNote;
+  } else delete all[id];
   setConfigValue_('PayNotes_' + m, JSON.stringify(all));
-  try { logAudit(p.staffId || p.adminId || 'admin', 'PAY_NOTE', 'SCHOOL_CONFIG', id + ' ' + m + (note ? '' : ' (cleared)')); } catch (e) {}
-  return { ok: true, note: note };
+  try { logAudit(p.staffId || p.adminId || 'admin', 'PAY_NOTE', 'SCHOOL_CONFIG', id + ' ' + m + (note || slipNote ? '' : ' (cleared)')); } catch (e) {}
+  return { ok: true, note: note, slipNote: slipNote };
 }
 
 // students linked to a LINE uid (USER_LINKS + PARENTS.LineUID) — used to authorize co-parent/child edits.

@@ -209,7 +209,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.558'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.559'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -9361,6 +9361,7 @@
     ${Number(r.Contribution||0)||Number(r.ContributionAccum||0)?`<div style="margin-top:var(--sp-2);padding-top:var(--sp-2);border-top:1px dashed var(--line);font-size:var(--fs-1)" class="muted">
       💰 ${E('Provident fund this month','เงินสมทบเดือนนี้')}: ${E('employee','หักพนักงาน')} ${baht(r.Contribution||0)} + ${E('school','โรงเรียนสมทบ')} ${baht(r.ContributionEmployer!=null?r.ContributionEmployer:r.Contribution||0)}
       · <b style="color:var(--ink)">${E('accumulated total','เงินสมทบสะสมรวม')} ${baht(r.ContributionAccum||0)}</b></div>`:''}
+    ${r.SlipNote?`<div style="margin-top:var(--sp-2);padding:var(--sp-2);border-radius:8px;background:var(--blue-bg);border:1px solid var(--blue-line);font-size:var(--fs-1)">📝 <b>${E('Message from the school','ข้อความจากโรงเรียน')}</b><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(r.SlipNote)}</div></div>`:''}
     </div>`; }
 
   // ================= ADMIN =================
@@ -10717,7 +10718,14 @@
         : 'เลือกพนักงานเพื่อเริ่มทำเงินเดือน'}</p></div>
       <div id="payForm" hidden>
       ${/* 📝 ครูต้อม 2026-12-29: "ขอช่องหมายเหตุไว้สักช่อง เผื่อเอาไว้รีมาร์คข้อความเตือนความจำ" */''}
-      <div class="card" style="padding:var(--sp-2);background:var(--surface-2)"><label class="field" style="margin:0"><span>📝 ${EN()?'Note — admin only, never on the slip':'หมายเหตุ (เห็นเฉพาะแอดมิน ไม่ขึ้นบนสลิป)'}</span>
+      <div class="card" style="padding:var(--sp-2);background:var(--surface-2)">
+        ${/* TWO BOXES (ครูต้อม 2026-12-30: "หมายเหตุในสลิปเงินเดือนให้แสดงโชว์ได้ด้วยเพื่อให้คุณครูเห็น"). Which one the
+             teacher reads is said on the box itself, in words and in colour — a private line in the wrong box is
+             read by the person it is about. */''}
+        <div style="padding:var(--sp-2);border-radius:8px;background:var(--blue-bg);border:1px solid var(--blue-line)"><label class="field" style="margin:0"><span>👁️ <b>${EN()?'Message to the teacher — THE TEACHER SEES THIS on the slip':'ข้อความถึงคุณครู — คุณครูเห็น บนสลิป'}</b></span>
+          <textarea id="pSlipNote" rows="2" maxlength="300" oninput="A_payNoteState()" placeholder="${EN()?'e.g. probation passed':'เช่น ผ่านทดลองงานแล้ว'}"></textarea></label>
+          <small class="muted">${EN()?'Shown once the slip is approved. Edits after that show at once.':'คุณครูจะเห็นหลังอนุมัติสลิป · ถ้าแก้หลังอนุมัติ จะเห็นข้อความใหม่ทันที'}</small></div>
+        <label class="field" style="margin:var(--sp-2) 0 0"><span>🔒 ${EN()?'Private note — admin only, never on the slip':'บันทึกภายใน — เห็นเฉพาะแอดมิน ไม่ขึ้นบนสลิป'}</span>
           <textarea id="pNote" rows="2" maxlength="500" oninput="A_payNoteState()" placeholder="${EN()?'a reminder for this person, this month':'ข้อความเตือนความจำของคุณครูคนนี้ เดือนนี้'}"></textarea></label>
         <div class="spread" style="margin-top:var(--sp-1)"><small class="muted" id="pNoteState"></small><button class="btn sm outline" onclick="A_payNoteSave()">${ic('save')} ${EN()?'Save note':'บันทึกหมายเหตุ'}</button></div>
         <div id="pNotePrev"></div></div>
@@ -10784,20 +10792,21 @@
    * person it was written about, never to the next one on the list. A failed read leaves the box locked — an empty
    * box saved over a note nobody saw is how a reminder disappears. */
   let _PNOTE=null;
-  const pNoteDirty=()=>{ const e=$('#pNote'); return !!(e && _PNOTE && _PNOTE.el===e && e.value.trim()!==_PNOTE.orig); };
+  const pSlipVal=()=>(($('#pSlipNote')||{}).value||'').trim();
+  const pNoteDirty=()=>{ const e=$('#pNote'); return !!(e && _PNOTE && _PNOTE.el===e && (e.value.trim()!==_PNOTE.orig || pSlipVal()!==_PNOTE.origSlip)); };
   window.A_payNoteState=()=>{ const el=$('#pNoteState'); if(!el) return;
-    el.textContent = pNoteDirty() ? (EN()?'not saved yet':'ยังไม่ได้บันทึก') : (_PNOTE&&_PNOTE.orig) ? (EN()?'saved':'บันทึกแล้ว')+(_PNOTE.by?' · '+_PNOTE.by:'') : ''; };
-  window.A_payNoteSave=async(quiet)=>{ if(!_PNOTE || _PNOTE.el!==$('#pNote')) return; const n=_PNOTE, note=$('#pNote').value.trim();
-    if(note===n.orig){ if(!quiet) toast(EN()?'Nothing changed':'ไม่มีการเปลี่ยนแปลง'); return; }
-    try{ await api('savePayNote',{targetId:n.sid,month:n.month,note,staffId:USER.staffId}); n.orig=note; n.by=''; if(_PNOTE===n) A_payNoteState();
+    el.textContent = pNoteDirty() ? (EN()?'not saved yet':'ยังไม่ได้บันทึก') : (_PNOTE&&(_PNOTE.orig||_PNOTE.origSlip)) ? (EN()?'saved':'บันทึกแล้ว')+(_PNOTE.by?' · '+_PNOTE.by:'') : ''; };
+  window.A_payNoteSave=async(quiet)=>{ if(!_PNOTE || _PNOTE.el!==$('#pNote')) return; const n=_PNOTE, note=$('#pNote').value.trim(), slipNote=pSlipVal();
+    if(note===n.orig && slipNote===n.origSlip){ if(!quiet) toast(EN()?'Nothing changed':'ไม่มีการเปลี่ยนแปลง'); return; }
+    try{ await api('savePayNote',{targetId:n.sid,month:n.month,note,slipNote,staffId:USER.staffId}); n.orig=note; n.origSlip=slipNote; n.by=''; if(_PNOTE===n) A_payNoteState();
       confirmSaved(EN()?'Note saved':'บันทึกหมายเหตุแล้ว'); }catch(e){ err(e); } };
-  function payNoteFill(r, sid, month){ const e=$('#pNote'); if(!e) return;
-    if(!r){ e.disabled=true; setHTML('#pNoteState', EN()?'could not read the note':'อ่านหมายเหตุไม่สำเร็จ — เลือกพนักงานใหม่อีกครั้ง'); return; }
-    e.disabled=false; e.value=r.note||''; _PNOTE={el:e,sid,month,orig:(r.note||'').trim(),by:r.by||''}; A_payNoteState();
+  function payNoteFill(r, sid, month){ const e=$('#pNote'), es=$('#pSlipNote'); if(!e||!es) return;
+    if(!r){ e.disabled=es.disabled=true; setHTML('#pNoteState', EN()?'could not read the note':'อ่านหมายเหตุไม่สำเร็จ — เลือกพนักงานใหม่อีกครั้ง'); return; }
+    e.disabled=es.disabled=false; e.value=r.note||''; es.value=r.slipNote||''; _PNOTE={el:e,sid,month,orig:(r.note||'').trim(),origSlip:(r.slipNote||'').trim(),by:r.by||''}; A_payNoteState();
     setHTML('#pNotePrev', r.prevNote?`<small class="muted" style="display:block;margin-top:var(--sp-2);white-space:pre-wrap">↩️ ${esc(monthNameYear(r.prevMonth))}: ${esc(r.prevNote)}</small>`:''); }
   function payFormReset(){
     if(pNoteDirty()) A_payNoteSave(true);
-    _PNOTE=null; { const e=$('#pNote'); if(e){ e.value=''; e.disabled=true; } } setHTML('#pNoteState',''); setHTML('#pNotePrev','');
+    _PNOTE=null; ['#pNote','#pSlipNote'].forEach(q=>{ const e=$(q); if(e){ e.value=''; e.disabled=true; } }); setHTML('#pNoteState',''); setHTML('#pNotePrev','');
     const set=(id,v)=>{ const e=$(id); if(e) e.value=v; };
     const tick=(id,v)=>{ const e=$(id); if(e) e.checked=v; };
     set('#pBase',0); set('#pType','monthly'); set('#pDaily',0); set('#pDays',0);
@@ -11300,6 +11309,7 @@
     await p_cfg; await p_base;
     const r=await api('computePayroll',Object.assign({},p,{preview:!commit}));
     if(commit && pNoteDirty()) A_payNoteSave(true);
+    if(_PNOTE && String(_PNOTE.sid)===String(p.staffId)) r.SlipNote=pSlipVal();   // the result shows what the slip will say
     const savedBadge = commit
       ? `<span class="pill ok">💾 ${EN()?'saved':'บันทึกแล้ว'}</span>`
       : `<span class="pill wait">🧮 ${EN()?'preview — not saved yet':'ตัวอย่าง · ยังไม่บันทึก'}</span>`;
@@ -15856,6 +15866,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     { group:'parent', k:'NotifyParentOt',           th:'⏰ ค่าล่วงเวลา (รับช้า / ย้อนหลัง)',        en:'⏰ Late-pickup charge', hint:{th:'เป็นเรื่องเงินที่ครอบครัวต้องรู้ — ปิดแล้วจะเห็นในแอปอย่างเดียว',en:'Money owed — off means the app only'} },
     { group:'parent', k:'NotifyParentBill',         th:'🧾 แจ้งออกบิลประจำเดือน',                  en:'🧾 Monthly bill issued' },
     { group:'parent', k:'NotifyParentBirthday',     th:'🎂 อวยพรวันเกิดน้อง (07:00 ของวันเกิด)',     en:'🎂 Birthday greeting (07:00 on the day)', hint:{th:'ข้อความตามอายุ 1 / 2 / 3 / 4+ ขวบ · การ์ดในหน้าหลักแสดงเองทุกปีไม่ว่าตั้งค่าอย่างไร',en:'Worded for age 1 / 2 / 3 / 4+ · the home-screen card shows on the day regardless'} },
+    { group:'parent', k:'NotifyParentHoliday',      th:'🏖️ แจ้งวันหยุดล่วงหน้า 1 วันทำการ',             en:'🏖️ Holiday notice, one school day ahead', hint:{th:'ส่งช่วง 11 โมงของวันเรียนสุดท้ายก่อนวันหยุด · ติ๊ก 💬 จะใช้โควตา LINE เท่าจำนวนผู้ปกครองทุกคน',en:'Sent around 11:00 on the last school day before it · 💬 costs one LINE message per parent'} },
     { group:'parent', k:'NotifyParentCertificate',  th:'🎓 ใบประกาศนียบัตรพร้อมแล้ว',               en:'🎓 Certificate is ready', hint:{th:'ส่งครั้งแรกที่ออกใบประกาศเท่านั้น — ผู้ปกครองเปิดดู/บันทึกได้ในแอป',en:'Sent the first time it is issued — the family opens and saves it in the app'} },
 
     { group:'staff',  k:'NotifyStaffArrival',       th:'👶 เด็กในชั้นมาถึงโรงเรียน',           en:'👶 A child in the class arrived', hint:{th:'ส่งถึงคุณครูทุกคนที่ดูแลชั้นนั้น — คูณจำนวนครูเข้าไปด้วย',en:'One push per covering teacher'} },
@@ -18998,9 +19009,43 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
         <div class="grid2"><label class="field"><span>${esc(t('hol.startTime'))}</span><input type="time" id="hStart"/></label><label class="field"><span>${esc(t('hol.endTime'))}</span><input type="time" id="hEnd"/></label></div>
         <small class="muted">${esc(t('hol.timeNote'))}</small>
         <button class="btn block" style="margin-top:var(--sp-2)" onclick="A_addHoliday()">${esc(t('hol.add'))}</button></div>
-      <div class="card"><h3>${ic('clipboard')} ${esc(t('hol.list'))}</h3>${hs.map(h=>`<div class="list-item"><span><b>${esc(h.Date)}</b> · ${esc(EN()?h.NameEN:h.NameTH)}${holWindow(h)?` <span class="pill wait" style="font-size:var(--fs-1)">🕘 ${esc(holWindow(h))}</span>`:''}${holRec(h)?` <span class="pill info">${esc(t('hol.yearly'))}</span>`:''}</span><span class="acts2"><button class="btn sm outline" onclick="A_editHoliday('${esc(h.Date)}','${esc(h.NameTH||'')}')" aria-label="${EN()?"Edit":"แก้ไข"}" title="${EN()?"Edit":"แก้ไข"}">${ic('edit')}</button><button class="btn sm pink" onclick="A_removeHoliday('${h.Date}','${esc(h.NameTH)}')" aria-label="${EN()?"Delete":"ลบ"}" title="${EN()?"Delete":"ลบ"}">${ic('trash')}</button></span></div>`).join('')}</div>`;
-    window._HOLS=hs;
-  };
+      <div class="card" id="holList"></div>`;
+    window._HOLS=hs.map(h=>Object.assign({},h,{Date:ymd(h.Date)})); A_holYear(HOL_YEAR); };
+  /* 📅 ONE YEAR AT A TIME (ครูต้อม 2026-12-30: "แยกหมวดเป็นแต่ละปี … ถึงแม้ว่าบางวันจะเป็นการหยุดแบบทุกปี
+   * ก็หยิบลงมาในแต่ละปี"). A year's rows are its own; "ทุกปี" means the next year is copied from it. What the
+   * year still lacks comes from the server (holidayYearPlan) so this screen and the yearly run cannot differ. */
+  let HOL_YEAR='', _HOLPLAN=[];
+  const HOL_DOW=()=>EN()?['Sun','Mon','Tue','Wed','Thu','Fri','Sat']:['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'];
+  const holDay=d=>{ const x=new Date(d+'T00:00:00'); return `${HOL_DOW()[x.getDay()]} ${ddmmyyyy(d)}`; };
+  const holYearName=y=>EN()?String(y):String(Number(y)+543);
+  window.A_holYear=async(y)=>{ const now=todayStr().slice(0,4), hs=window._HOLS||[];
+    y=HOL_YEAR=String(y||now); _HOLPLAN=[];
+    const years=[...new Set(hs.map(h=>h.Date.slice(0,4)).concat([now,String(Number(now)+1),y]))].filter(Boolean).sort();
+    const rows=hs.filter(h=>h.Date.slice(0,4)===y).sort((a,b)=>a.Date<b.Date?-1:1), box=$('#holList'); if(!box) return;
+    box.innerHTML=`<h3>${ic('clipboard')} ${esc(t('hol.list'))}</h3>
+      <div class="seg" style="margin:0 0 var(--sp-2);overflow-x:auto">${years.map(v=>`<button class="${v===y?'active':''}" onclick="A_holYear('${esc(v)}')">${esc(holYearName(v))}</button>`).join('')}</div>
+      <div id="holPlan"></div>
+      ${rows.length?rows.map(h=>`<div class="list-item"${h.Date<todayStr()?' style="opacity:.6"':''}><span style="flex:1 1 auto;min-width:0"><b>${esc(holDay(h.Date))}</b><br>${esc(EN()?h.NameEN:h.NameTH)}${holWindow(h)?` <span class="pill wait" style="font-size:var(--fs-1)">🕘 ${esc(holWindow(h))}</span>`:''}${holRec(h)?` <span class="pill info" style="font-size:var(--fs-1)">${esc(t('hol.yearly'))}</span>`:''}</span>
+        <span class="row" style="flex:0 0 auto;flex-wrap:nowrap;gap:var(--sp-1)"><button class="btn sm outline" onclick="A_editHoliday('${esc(h.Date)}',this.dataset.n)" data-n="${esc(h.NameTH||'')}" aria-label="${EN()?'Edit':'แก้ไข'}" title="${EN()?'Edit':'แก้ไข'}">${ic('edit')}</button><button class="btn sm pink" onclick="A_removeHoliday('${esc(h.Date)}',this.dataset.n)" data-n="${esc(h.NameTH||'')}" aria-label="${EN()?'Delete':'ลบ'}" title="${EN()?'Delete':'ลบ'}">${ic('trash')}</button></span></div>`).join('')
+        :`<p class="muted" style="text-align:center;margin:var(--sp-3) 0">${EN()?'No holidays in this year yet':'ยังไม่มีวันหยุดในปีนี้'}</p>`}
+      <small class="muted" style="display:block;margin-top:var(--sp-2)">${EN()?'“Every year” days are copied into the next year on 1 November, with a substitute day when one falls on a weekend. Editing or deleting here changes this year only. Buddhist holy days move every year — add those yourself.':'วันที่ติ๊ก “ทุกปี” ระบบจะเพิ่มลงปีถัดไปให้ในเดือนพฤศจิกายน พร้อมวันชดเชยถ้าตรงเสาร์-อาทิตย์ · แก้หรือลบที่นี่มีผลเฉพาะปีนี้ · วันพระใหญ่เปลี่ยนวันทุกปี ต้องเพิ่มเอง'}</small>`;
+    if(y<now) return;
+    let r=null; try{ r=await api('holidayYearPlan',{year:y},{fresh:true}); }catch(e){}
+    if(HOL_YEAR!==y||!$('#holPlan')||!r||!r.items||!r.items.length) return;
+    _HOLPLAN=r.items;
+    setHTML('#holPlan',`<div class="card" style="padding:var(--sp-3);background:var(--warn-bg);border-color:var(--warn-line)"><b style="color:var(--warn-ink)">⚠️ ${EN()?`${holYearName(y)} is missing ${r.items.length} yearly holiday(s)`:`ปี ${holYearName(y)} ยังขาดวันหยุดทุกปี ${r.items.length} วัน`}</b>
+      <br><small>${EN()?'Until they are added, the app treats those dates as school days.':'ถ้ายังไม่เพิ่ม ระบบจะนับวันเหล่านี้เป็นวันเรียนปกติ'}</small>
+      <button class="btn block" style="margin-top:var(--sp-2)" onclick="A_holPlan()">📅 ${EN()?'Review and add':'ตรวจรายการแล้วเพิ่ม'}</button></div>`); };
+  window.A_holPlan=()=>{ const y=HOL_YEAR, list=_HOLPLAN; if(!list.length) return;
+    const m=modal(`<h3>📅 ${EN()?'Yearly holidays':'วันหยุดทุกปี'} ${esc(holYearName(y))}</h3>
+      <p class="muted" style="font-size:var(--fs-1)">${EN()?'Untick any day the school does not take off.':'เอาเครื่องหมายออกได้ ถ้าโรงเรียนไม่หยุดวันนั้น'}</p>
+      <div style="max-height:52vh;overflow:auto">${list.map(x=>`<label class="list-item" style="cursor:pointer;justify-content:flex-start;gap:var(--sp-3)"><input type="checkbox" class="hpTick" value="${esc(x.date)}" checked style="width:20px;height:20px;flex:0 0 auto"/><span style="min-width:0"><b>${esc(holDay(x.date))}</b>${x.sub?` <span class="pill wait" style="font-size:var(--fs-1)">${EN()?'substitute':'ชดเชย'}</span>`:''}<br><small>${esc(EN()?x.nameEN:x.nameTH)}</small></span></label>`).join('')}</div>
+      <div class="row" style="gap:var(--sp-2);margin-top:var(--sp-2)"><button class="btn outline" style="flex:1" onclick="this.closest('.modal').remove()">${esc(t('c.close'))}</button><button class="btn" id="hpGo" style="flex:1"></button></div>`);
+    const go=m.querySelector('#hpGo'), ticks=[...m.querySelectorAll('.hpTick')], picked=()=>ticks.filter(c=>c.checked).map(c=>c.value);
+    const label=()=>{ const n=picked().length; go.disabled=!n; go.textContent=EN()?`Add ${n} day(s)`:`เพิ่ม ${n} วัน`; };
+    ticks.forEach(c=>c.onchange=label); label();
+    go.onclick=async()=>{ go.disabled=true; try{ const r=await api('addHolidayYear',{year:y,dates:picked()}); m.remove();
+        confirmSaved(EN()?`${r.added} holiday(s) added`:`เพิ่มวันหยุดแล้ว ${r.added} วัน`); GO_('holidays'); }catch(e){ err(e); label(); } }; };
   /**
    * Correct a holiday that is already saved. A typo in the date, or a half-day window that turned out
    * to be the wrong half, used to mean deleting it and adding it again — and between those two steps
@@ -19026,13 +19071,14 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
     try{ await api('editHoliday',{date,nameTH,newDate:g('ehDate'),newNameTH:g('ehNameTH'),newNameEN:g('ehNameEN'),
         recurring:m.querySelector('#ehRec').checked,startTime:s,endTime:e});
       m.remove(); confirmSaved(t('c.saved')); GO_('holidays'); }catch(err_){ err(err_); btn.disabled=false; } };
-  window.A_addHoliday=async()=>{ const d=$('#hDate').value; if(!d){toast(t('hol.date'));return;}
+  window.A_addHoliday=async()=>{ const d=$('#hDate').value; if(!d){toast(t('hol.date'));return;} HOL_YEAR=d.slice(0,4);   // show the year it went into
     const s=($('#hStart')||{}).value||'', e=($('#hEnd')||{}).value||'';
     // half a day means a window, and a window that ends before it starts is not one
     if(s&&e&&e<s){ toast(EN()?'The end time is before the start time':'เวลาสิ้นสุดอยู่ก่อนเวลาเริ่ม'); return; }
     await api('addHoliday',{date:d,nameTH:$('#hNameTH').value,nameEN:$('#hNameEN').value,recurring:$('#hRec').checked,startTime:s,endTime:e}); confirmSaved(t('c.saved')); GO_('holidays'); };
   // "08:00-12:30", or '' when the holiday covers the whole day
-  window.A_removeHoliday=async(date,nameTH)=>{ await api('removeHoliday',{date,nameTH}); toast(t('manage.deleted')); GO_('holidays'); };
+  window.A_removeHoliday=async(date,nameTH)=>{ if(!confirm(EN()?`Delete the holiday on ${ddmmyyyy(date)}?\nThat date becomes an ordinary school day.`:`ลบวันหยุด ${ddmmyyyy(date)} ${nameTH||''}?\nวันนั้นจะกลับเป็นวันเรียนปกติ`)) return;
+    try{ await api('removeHoliday',{date,nameTH}); }catch(e){ err(e); return; } toast(t('manage.deleted')); GO_('holidays'); };
 
   // Admin finance dashboard — tuition collection + salary payout + income/expense
   let FIN_MONTH=null;
@@ -20674,6 +20720,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
           <div class="fund">${E('Provident fund','กองทุนเงินสมทบ')} · ${E('this month','เดือนนี้')} ${E('employee','พนักงาน')} ${baht(b.contribOwn)} + ${E('school','โรงเรียน')} ${baht(b.contribEmployer)}<br>
             <b>${E('accumulated total','สะสมรวม')} ${baht(b.contribAccum)}</b></div>
         </div></div>
+      ${p.SlipNote?`<div class="msg"><b>${E('Message from the school','ข้อความจากโรงเรียน')}:</b> ${esc(String(p.SlipNote).replace(/\s*\n\s*/g,' · '))}</div>`:''}
       <div class="ft">
         ${/* 🔴 ข้อความอธิบายบนใบจ่ายเงิน ต้องไม่พูดถึงเรทที่ยังไม่มีใครกำหนด (ผอ. 2026-10-23)
              บรรทัดนี้เคยเขียน `p.ChildThreshold||31` และ `p.ChildMultiplier||300` — สลิปของเดือนที่
@@ -20722,6 +20769,7 @@ ${(A_CACHE.staff||[]).filter(s=>s.Role!=='Admin').slice().sort((a,b)=>(a.ended?1
       .netbox{border:2px solid #1565C0;border-radius:4px;padding:1.5mm;text-align:center;background:#f3f6fb}
       .netbox b{display:block;font-size:19px;color:#1565C0;line-height:1.2}
       .fund{font-size:9px;color:#555;line-height:1.35;border-top:1px dashed #bbb;padding-top:1mm}
+      .msg{border:1px solid #1565C0;border-radius:3px;background:#f3f6fb;padding:0.6mm 2mm;margin-top:1mm;font-size:9.5px;line-height:1.3;overflow-wrap:anywhere}
       .ft{display:flex;gap:4mm;align-items:flex-end;margin-top:1mm}
       .fn{font-size:8.5px;color:#555;line-height:1.35;flex:1}.fn b{color:#222}.fn .de{color:#c00}
       .sig{width:46mm;text-align:center;font-size:9px;color:#555}
