@@ -1237,6 +1237,9 @@ var WRITES_ACTIONS_ = { pinSet: 1, pinVerify: 1, pinReset: 1,
    * withWriteLock_; the one that appends to the sheet holding the school's own settings must not be
    * the exception. Same reason recallJournalsMany is listed above. */
   backfillConfig: 1,
+  /* the slip unlock counts wrong answers and locks (Password.gs, 2026-12-31) — "check" is not a mutating verb.
+   * As a write it runs under the lock (two guesses at once are two guesses) and is never re-sent by itself. */
+  checkStaffPassword: 1,
   /* 🔴 อีกสามตัวในรูปแบบเดียวกันเป๊ะ — พบโดย tools/audit_system.js (R3) 2026-10-21
    *
    *   undoBillRun        ลบแถวบิลทั้งรอบออกจากชีต        ("undo" ไม่ใช่คำกริยาในรายการ)

@@ -161,8 +161,10 @@ ok_('…explaining that late and OT follow them', app.indexOf('การมา�
 console.log('\n=== 5. nothing else moved ===');
 {
   const { H, M } = boot({ BigCleaningDays: [today] });
-  M.holidays.push({ Date: '2026-12-31', NameTH: 'สิ้นปี' });
-  eq('a real holiday still closes the school', H.schoolDay({ date: '2026-12-31' }).closed, true);
+  // never the same day as the cleaning day above (today): on 31 Dec itself the two collided and this failed
+  const hol = today === '2026-12-31' ? '2026-12-30' : '2026-12-31';
+  M.holidays.push({ Date: hol, NameTH: 'สิ้นปี' });
+  eq('a real holiday still closes the school', H.schoolDay({ date: hol }).closed, true);
   // a Saturday that is NOT the cleaning day — found from the calendar, never hard-coded, or the
   // test passes until the real date happens to land on it (it did: 2026-08-15)
   const sat = (() => { const d = new Date(2026, 0, 3);            // 2026-01-03 is a Saturday

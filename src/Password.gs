@@ -32,6 +32,7 @@ function handleChangeStaffPassword(p) {
  * passwords until the slip opened. Same rule as the money PIN (Pin.gs): 5 wrong in a row locks that
  * account's check for 15 minutes. The count lives in Script Properties, server-side and durable, so a
  * new tab or a second phone does not reset it (CacheService would: it may evict at any moment).
+ * (The slip unlock's own count has since moved to a sheet — see slipLockRow_ below.)
  * Cleared by the next correct answer. The lock itself is audited and tells the admins' bell. */
 var PW_MAX_FAILS_ = 5;
 var PW_LOCK_MS_ = 15 * 60 * 1000;
@@ -64,16 +65,47 @@ function pwLockClear_(scope, id) {
   try { PropertiesService.getScriptProperties().deleteProperty(pwLockKey_(scope, id)); } catch (e) {}
 }
 
+/* ── 💵 THE SLIP UNLOCK COUNTS IN A SHEET, NOT IN SCRIPT PROPERTIES (2026-12-31) ───────────────────────
+ * Opening the pay slip took 8–19 s: the check ran on Apps Script only, because the count above lives in
+ * Script Properties, which the fast host does not have. The count for scope 'slip' therefore moved to
+ * HR:ADMIN_PIN — already the place where a wrong-answer count and a lock are kept, in the confidential
+ * workbook — under the key 'SLIP:' + StaffID. One count, whichever host answers. The row never carries a
+ * PinHash, so to Pin.gs it is "no PIN" (pinStatus / pinReset both test PinHash), and no real StaffID starts
+ * with 'SLIP:'. changePassword's scope 'user' stays in Script Properties, untouched.
+ *
+ * 🔴 THE FIFTH WRONG ANSWER IS RETURNED, NOT THROWN ({ ok:false, left:0, locked:true, message }). On the
+ * fast host a throw discards what the call wrote — the lock itself would be lost and guessing would never
+ * end. From the next call on, PW_LOCKED is thrown as before (that call writes nothing). */
+function slipLockRow_() {
+  var sh = sheet_(getHrSpreadsheet_(), 'ADMIN_PIN');
+  return { sh: sh, find: function (id) { return findObject_(sh, function (r) { return String(r.StaffID) === 'SLIP:' + String(id); }); } };
+}
+function slipLockMsg_(until) {
+  return 'ใส่รหัสผ่านผิดหลายครั้ง — ลองใหม่ในอีก ' + Math.max(1, Math.ceil((until - Date.now()) / 60000)) + ' นาที หรือให้แอดมินรีเซ็ตรหัสผ่านให้';
+}
+
 // slip-unlock check (staffId injected = self) — 5 wrong in a row locks it for 15 minutes
 function handleCheckStaffPassword(p) {
   p = p || {};
-  pwLockCheck_('slip', p.staffId);
-  var r = pwStaffRow_(p.staffId);
+  var id = String(p.staffId || '');
+  var L = slipLockRow_(), row = L.find(id), until = Number(row && row.LockUntil) || 0;
+  if (until > Date.now()) throw apiError_('PW_LOCKED', slipLockMsg_(until));
+  var r = pwStaffRow_(id);
   var pw = r.st ? String(r.st.PasswordHash || '1234') : '1234';
-  if (pw === String(p.password || '')) { pwLockClear_('slip', p.staffId); return { ok: true }; }
-  var left = pwLockFail_('slip', p.staffId);
-  if (!left) pwLockCheck_('slip', p.staffId);     // this wrong answer was the fifth: say so now
-  return { ok: false, left: left };
+  if (pw === String(p.password || '')) {
+    // nothing to clear is the everyday case — and then nothing is written
+    if (row && (Number(row.Fails) || row.LockUntil)) updateRow_(L.sh, row._row, { Fails: 0, LockUntil: '' });
+    return { ok: true };
+  }
+  var fails = (until ? 0 : Number(row && row.Fails) || 0) + 1;      // an old lock that ran out starts again at one
+  var lock = fails >= PW_MAX_FAILS_ ? Date.now() + PW_LOCK_MS_ : '';
+  var patch = { Fails: lock ? 0 : fails, LockUntil: lock };
+  if (row) updateRow_(L.sh, row._row, patch);
+  else appendObject_(L.sh, { StaffID: 'SLIP:' + id, Fails: patch.Fails, LockUntil: patch.LockUntil });
+  if (!lock) return { ok: false, left: PW_MAX_FAILS_ - fails };
+  try { logAudit(id, 'PW_LOCKED', 'slip', id); } catch (e) {}
+  try { inboxAdd_('security', '🔒 ใส่รหัสผ่านผิด ' + PW_MAX_FAILS_ + ' ครั้งติดกัน (' + id + ') — ล็อก 15 นาที', ''); } catch (e) {}
+  return { ok: false, left: 0, locked: true, message: slipLockMsg_(lock) };
 }
 
 // Admin views a staff's current password (plain text by design)

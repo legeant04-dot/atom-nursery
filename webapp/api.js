@@ -817,7 +817,7 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
     'orgMoveTeacher', 'orgMoveStudent', 'moveStudent', 'saveStaff', 'setStaffEnd', 'setRequireCheckin',
     'saveStudent', 'registerStudent', 'registerNew', 'saveStaffGroup', 'setPermission', 'seedDspm',
     'saveProfile', 'adminResetPassword', 'changePassword',
-    'markInboxRead', 'markNotifsRead'
+    'markInboxRead', 'markNotifsRead', 'checkStaffPassword'
   ].join('|') + ')$', 'i');
   const rcOwner = ck => OWNED_BY[ck.slice(0, ck.indexOf('|'))];
   /** Clear everything this write could have touched; keep only what it provably could not. */
@@ -944,7 +944,10 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
     submitJournal: 1, submitJournalsMany: 1,
     /* 15/12 — กดอ่านกระดิ่ง 🔔 (p50 17 วิ บน Apps Script) · เขียนช่องเดียว ADMIN_INBOX.Read · ไม่มีเงิน ไม่ส่ง LINE
      * (routes.js · tools/test_fast_routes.js) */
-    markNotifsRead: 1
+    markNotifsRead: 1,
+    /* 31/12 — ปลดล็อกสลิปเงินเดือน (8–19 วิ บน Apps Script) · นับครั้งที่ผิดใน HR:ADMIN_PIN แถว SLIP:<รหัส> · ไม่มีเงิน ไม่ส่ง LINE
+     * (Password.gs · tools/test_pw_lock.js) */
+    checkStaffPassword: 1
   };
   /* ---- 💰 เงินฝั่งแอดมิน W4 (v536 · 2026-12-18 · ผู้ใช้สั่ง "ย้ายคำสั่งที่เกี่ยวกับเงินไปเครื่องเร็ว") -------------
    * แยกจาก FAST_WRITES โดยตั้งใจ: งานประจำวันห้ามมีเงิน (test_fast_writes_web 7) · ตรงนี้คือเงินล้วน
@@ -1015,6 +1018,8 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
      * screen refreshes straight out of a cached reply and still shows the row as missing: the fix
      * would look as if it had done nothing. */
     backfillConfig: 1,
+    /* the slip unlock counts wrong answers and locks (Password.gs) — must match Code.gs WRITES_ACTIONS_ */
+    checkStaffPassword: 1,
     /* 🔴 undoBillRun / adjustStaffPay / contributionReset — ทั้งสามเขียนเรื่องเงิน และชื่อไม่ตรงกับ
      * คำกริยาใดในรายการ (พบโดย tools/audit_system.js R3, 2026-10-21) ต้องตรงกับ WRITES_ACTIONS_
      * ใน src/Code.gs เสมอ ไม่งั้นหน้าจอจะโชว์ยอดเก่าหลังกดยกเลิกรอบบิล */
