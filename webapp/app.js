@@ -55,6 +55,9 @@
   const _mutRe = /^(submit|save|add|remove|delete|set|register|pay|upload|confirm|reject|issue|generate|move|export|import|compute|cancel|prepay|link|notify|request|mark|approve|edit|rename|update|change|seed|dedup|reindex)/i;
   const _isMut = a => window.__atomIsMutating ? !!window.__atomIsMutating(a)
     : (_mutRe.test(a) || /check(in|out)|absence|payOT$|^orgMove|^unlink|^claim|^recall|^adminAttach/i.test(a));
+  /* A write that is a QUESTION to the person asking: checkStaffPassword only counts wrong answers. Shown as a
+   * save, a WRONG password would flash "✓ สำเร็จ" — so on screen it waits like a read. */
+  const _ASKS = { checkStaffPassword: 1 };
   const _EN = () => (typeof EN==='function' && EN());
   const _busyTxt = () => _EN() ? 'Processing…' : 'ระบบกำลังดำเนินการ…';
   let _busyN = 0, _busyEl = null, _busyFail = false, _busyOkT = null;
@@ -164,7 +167,7 @@
 
   if(window.api && !window.__apiBusyWrapped){ window.__apiBusyWrapped=true; _rawApi=window.api;
     window.api=function(action,payload,opts){
-      if(_isMut(action)){
+      if(_isMut(action) && !_ASKS[action]){
         /* BACKGROUND: A WRITE THE PERSON DOES NOT HAVE TO WATCH.
          *
          * Asked 2026-09-22: "ตอนกด Check-in ให้นักเรียนใช้เวลานานมาก เราสามารถลดเวลาลงกดแล้วเข้าไปรอ
@@ -209,7 +212,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.560'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.561'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -9019,7 +9022,7 @@
     if(!SLIP_UNLOCKED){ app.innerHTML=`<h2 class="page">${esc(t('title.slip'))}</h2>
       <div class="card" style="text-align:center"><div style="font-size:var(--fs-6)">🔒</div><p>${EN()?'Pay information is private — enter your password.':'ข้อมูลการเงินเป็นความลับ — กรุณาใส่รหัสผ่านของคุณ'}</p>
       ${pwField('slipPw',t('lbl.password'),'')}
-      <button class="btn block" onclick="T_slipUnlock()">${esc(t('lbl.openSlip'))}</button>
+      <button class="btn block" onclick="T_slipUnlock(this)">${esc(t('lbl.openSlip'))}</button>
       <button class="btn-ghost block" style="margin-top:var(--sp-2)" onclick="T_changePw(false)">${ic('key')} ${esc(t('pw.title'))}</button>
       <button class="btn-ghost block" style="margin-top:var(--sp-1)" onclick="T_forgotPw()">❓ ${EN()?'Forgot password':'ลืมรหัสผ่าน'}</button></div>`; return; }
     const month=monthStr();
@@ -9147,8 +9150,13 @@
     const ph=photoVal(document,'sp_Photo'); if(ph) data.Photo=ph;
     if(btn)btn.disabled=true;
     try{ await api('saveStaffSelf',{staffId:USER.staffId,data}); confirmSaved(t('c.saved')); }catch(e){err(e);}finally{ if(btn)btn.disabled=false; } };
-  window.T_slipUnlock=async()=>{ const pw=$('#slipPw').value;
-    try{ const r=await api('checkStaffPassword',{staffId:USER.staffId,password:pw}); if(r&&r.ok){ SLIP_UNLOCKED=true; GO('slip'); } else { const left=Number(r&&r.left); toast((EN()?'Wrong password':'รหัสผ่านไม่ถูกต้อง')+(left>0?(EN()?` — ${left} tries left`:` · เหลืออีก ${left} ครั้ง`):'')); } }catch(e){err(e);} };
+  window.T_slipUnlock=async(btn)=>{ const pw=$('#slipPw').value;
+    if(btn){ if(btn.disabled) return; btn.disabled=true; }     // a double tap would count as two wrong answers
+    try{ const r=await api('checkStaffPassword',{staffId:USER.staffId,password:pw}); if(r&&r.ok){ SLIP_UNLOCKED=true; GO('slip'); }
+      else if(r&&r.locked) err({code:'PW_LOCKED',message:r.message});
+      else { const left=Number(r&&r.left); toast((EN()?'Wrong password':'รหัสผ่านไม่ถูกต้อง')+(left>0?(EN()?` — ${left} tries left`:` · เหลืออีก ${left} ครั้ง`):'')); } }
+    catch(e){ err({code:e&&e.code,message:(e&&e.message)||String(e)}); }     // no action on it: nothing was being saved here
+    finally{ if(btn) btn.disabled=false; } };
   window.T_forgotPw=async()=>{ if(!confirm(EN()?'Send a password reset request to the admin?':'ส่งคำขอรีเซ็ตรหัสผ่านไปที่แอดมินใช่หรือไม่?'))return;
     try{ await api('requestPasswordReset',{staffId:USER.staffId}); notify("ok",EN()?'Request sent to admin':'ส่งคำขอไปที่แอดมินแล้ว — แอดมินจะรีเซ็ตให้'); }catch(e){err(e);} };
   // teacher password change (forced on first login; validation 8-15 incl upper/lower/digit)
@@ -11721,6 +11729,8 @@
     catch(e){ err(e); return; }
     A_sperfRender();
   };
+  // an inline onclick cannot see SPERF (it lives in this closure) — closing threw a ReferenceError
+  window.A_sperfClose = (btn) => { const m=btn.closest('.modal'); if(m) m.remove(); SPERF.d=null; };
   window.A_sperfYear = (y) => { SPERF.year=y; A_staffPerf(SPERF.staffId, y); };
   /* A bar pair per month: what the school expected, and what actually happened. Inline SVG with the
    * theme's own variables — same approach as the growth chart, and for the same reason: a chart
@@ -11829,7 +11839,7 @@
            how the two drift apart. Admin only; a teacher reading their own year sees the HISTORY
            (what was decided about them, and why) and no controls. */''}
       <div id="sperfAdjust"></div>
-      <button class="btn outline block" onclick="this.closest('.modal').remove();SPERF.d=null">${esc(t('c.close'))}</button>`;
+      <button class="btn outline block" onclick="A_sperfClose(this)">${esc(t('c.close'))}</button>`;
     const open=document.querySelector('.modal .sheet');
     if(open){ open.innerHTML=html; if(window.translateTree) translateTree(open); } else modal(html);
     A_sperfAdjust();

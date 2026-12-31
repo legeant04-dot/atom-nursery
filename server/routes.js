@@ -61,6 +61,11 @@ const PORTED = {
     writes: { PARENTS: ['LinePictureUrl'] }, signsIn: true, keepOnRefusal: ['AUDIT_LOG'] },   // LOGIN_DENIED_* is written before the refusal, as on Apps Script
   // the 🔔 bell — Admin inbox · a staff member's inbox · a family's inbox (src/Notify.gs)
   notifications: { fn: 'handleNotifications', reads: ['ADMIN_INBOX', 'PARENTS', 'USER_LINKS', 'APPLICATIONS'] },
+  /* 💵 the pay-slip unlock (src/Password.gs, 2026-12-31): 8–19 s on Apps Script. Its count of wrong answers is a
+   * row of HR:ADMIN_PIN ('SLIP:' + StaffID) — two cells here, never PinHash or Salt. A right answer with
+   * nothing to clear writes nothing. The fifth wrong one is a reply, not a refusal, so the lock is saved. */
+  checkStaffPassword: { fn: 'handleCheckStaffPassword', reads: ['STAFF', 'ADMIN_PIN', 'ADMIN_INBOX'],
+    writes: { ADMIN_PIN: ['Fails', 'LockUntil'] }, appends: ['ADMIN_PIN', 'ADMIN_INBOX'] },
   // ...and "mark as read": the same three audiences, the same three sheets, one cell (Read = 'YES')
   markNotifsRead: { fn: 'handleMarkNotifsRead', reads: ['ADMIN_INBOX', 'PARENTS', 'USER_LINKS', 'APPLICATIONS'], writes: { ADMIN_INBOX: ['Read'] } },
   // the approver's queue — Admin sees PENDING_ADMIN, a Leader PENDING_LEADER, anyone else NO_PERMISSION (src/Leave.gs)
