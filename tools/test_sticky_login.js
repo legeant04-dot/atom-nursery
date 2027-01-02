@@ -337,7 +337,7 @@ console.log('\n7) The route is wired the way a write has to be');
    * a request that means "myself", making every self sign-out indistinguishable from an admin
    * targeting somebody. */
   ok_('applyIdentity_ passes the caller through untouched but named',
-    /if \(action === 'signOutEverywhere'\) \{ payload\.__me = sess\.uid; payload\.__role = sess\.role; return payload; \}/.test(code));
+    /if \(action === 'signOutEverywhere'\) \{ payload\.__me = sess\.uid; payload\.__role = sess\.role; payload\.__la = Number\(sess\.la\) \|\| 0; return payload; \}/.test(code));
   /* "sign…" is not a mutating verb, and the anchored verb test is how three features have already
    * shipped without a write lock or a cache clear. */
   ok_('the SERVER counts it as a write', /signOutEverywhere: 1 \};/.test(code));

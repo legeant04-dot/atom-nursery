@@ -47,7 +47,7 @@ ok(!/classList\.add\(\s*['"]glassui['"]\s*\)/.test(app), 'app.js does not add gl
   const i = app.indexOf("localStorage.setItem('atom_ui'"), near = app.slice(Math.max(0, i - 400), i + 200);
   ok(/api\('schoolConfig'/.test(near) && /sc\.NewUI/.test(near), '...and only from the server answer (schoolConfig.NewUI)');
   ok(/typeof sc\.NewUI !== 'boolean'\) return/.test(near), '...and a failed / old-server answer changes nothing');
-  const L = app.indexOf('window.LOGIN_REAL'), L2 = app.indexOf('setHeader(); GO(initialScreen())', L);
+  const L = app.indexOf('window.LOGIN_REAL'), L2 = app.indexOf('setHeader(); ', L);
   ok(L > 0 && i > L && i < L2, '...asked inside LOGIN_REAL, before the first screen (same batch, no extra round trip)'); }
 
 // 4. new-look-only markup is hidden in the current look

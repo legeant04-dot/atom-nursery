@@ -88,7 +88,7 @@ const reached = (c, a) => c.__sent.reduce((n, b) =>
      * The uid is still the only thing trusted from the old token; who that uid IS gets looked up
      * again. */
     ok_('the renewed token re-derives the identity from the uid (the PIN confirmation only follows an Admin)',
-      /var who = resolveIdentity_\(sess\.uid\);/.test(auth) && /issueSession_\(sess\.uid, who\.role, who\.linkedId, undefined, \{ pa: who\.role === 'Admin' \? sess\.pa : 0 \}\)/.test(auth));
+      /var who = resolveIdentity_\(sess\.uid\);/.test(auth) && /issueSession_\(sess\.uid, who\.role, who\.linkedId, undefined, \{ pa: who\.role === 'Admin' \? sess\.pa : 0, la: sess\.la \}\)/.test(auth));
     ok_('...and a uid that resolves to nobody is not renewed at all', /if \(!who\) return '';/.test(auth));
 
     // run it for real against a fake GAS runtime

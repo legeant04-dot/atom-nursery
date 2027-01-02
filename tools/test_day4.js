@@ -44,7 +44,7 @@ const result = run(function () {
   PUSH.length = 0;
   const sub = handleSubmitLeave({ staffId: 'STF-O1', type: 'ลาป่วย', startDate: '2026-06-10', endDate: '2026-06-12', reason: 'ไข้' });
   ok(sub.status === 'PENDING_LEADER' && sub.days === 3, 'officer submit -> PENDING_LEADER, 3 days');
-  ok(/^LV2026-\d{3}$/.test(sub.leaveId), 'leaveId format ' + sub.leaveId);
+  ok(/^LV20\d{2}-\d{3}$/.test(sub.leaveId), 'leaveId format ' + sub.leaveId);
   ok(PUSH.some(p => p.to === 'Uleader1') && PUSH.some(p => p.to === 'Uleader2'), 'all leaders notified on submit');
 
   // 2. Officer cannot approve

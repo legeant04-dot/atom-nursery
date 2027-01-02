@@ -70,7 +70,7 @@ function pinNameOf_(key) {
 }
 /** A token for the caller, now carrying a fresh PIN confirmation. */
 function pinToken_(p, at) {
-  return issueSession_(p.__uid, p.__role, p.__linkedId, undefined, { pa: at });
+  return issueSession_(p.__uid, p.__role, p.__linkedId, undefined, { pa: at, la: p.__la });
 }
 function pinNeedKey_(p) {
   var key = String((p && p.__pinKey) || '');

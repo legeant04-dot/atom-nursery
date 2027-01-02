@@ -732,7 +732,10 @@ function applyIdentity_(action, payload, sess) {
    * every self sign-out look like an admin targeting someone). The caller's uid and real role go
    * across untouched and handleSignOutEverywhere decides. Everything the client sent about WHO is
    * left in place on purpose: a non-Admin naming a target is refused there, not ignored here. */
-  if (action === 'signOutEverywhere') { payload.__me = sess.uid; payload.__role = sess.role; return payload; }
+  if (action === 'signOutEverywhere') { payload.__me = sess.uid; payload.__role = sess.role; payload.__la = Number(sess.la) || 0; return payload; }
+  /* 🔑 the slip password: WHO is asking and WHEN they signed in come from the session, for every role — an Admin
+   * payload is otherwise passed through untouched, and a client could claim a sign-in that never happened. */
+  if (action === 'changeStaffPassword') { payload.__la = Number(sess.la) || 0; payload.__meId = String(sess.linkedId || ''); }
   /* WHO ACTUALLY FILED THE LEAVE — stamped for EVERY role, Admin included.
    *
    * studentAbsence is the family's own route and is normally exactly that. But an admin using
@@ -766,7 +769,7 @@ function applyIdentity_(action, payload, sess) {
   if (PIN_ACTIONS_[action]) {
     if (sess.role !== 'Admin') throw apiError_('NO_PERMISSION', 'เฉพาะแอดมิน');
     payload.__pinKey = pinKeyOf_(sess); payload.__uid = sess.uid; payload.__role = sess.role;
-    payload.__linkedId = sess.linkedId; payload.__pa = Number(sess.pa) || 0;
+    payload.__linkedId = sess.linkedId; payload.__pa = Number(sess.pa) || 0; payload.__la = Number(sess.la) || 0;
     return payload;
   }
   /* 🔐 MONEY NEEDS A PIN CONFIRMED IN THE LAST 12 HOURS (2026-11-14). Here, in the one door both Apps

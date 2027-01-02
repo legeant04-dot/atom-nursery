@@ -105,7 +105,8 @@ console.log('\n2) THE 115 — a new one is a behaviour silently replaced');
     'deleteBill', 'deleteDspmCriteria', 'deleteParent', 'deleteSlip', 'deleteStaff',
     'deleteStudentLeave', 'deleteStudentLeaves', 'dspmCriteria', 'editAnnouncement', 'editHoliday',
     'editLeave', 'editPrepay', 'editStudentAttendance', 'editStudentLeave', 'getPayslip',
-    'getStaffPassword', 'googleExchange', 'googleLink', 'googleLoginReady', 'insuranceList',
+    /* getStaffPassword left 2027-01-01: the engine copy is gone — no password can be read back (Password.gs) */
+    'googleExchange', 'googleLink', 'googleLoginReady', 'insuranceList',
     'insuranceStatus', 'linkParentAdmin', 'markNotifsRead', 'markSalaryPaid', 'myPayslipMonths',
     'notifications', 'otCarryOver', 'parentCancelLeave', 'parentCheckin', 'parentEditLeave',
     'payCharge', 'payCombined', 'payCombinedCash', 'payOT', 'payPrepay', 'pendingLeaves',

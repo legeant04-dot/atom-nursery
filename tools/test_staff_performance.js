@@ -21,6 +21,10 @@
 const path = require('path'), fs = require('fs');
 const { createAtomAPI } = require(path.join(__dirname, '..', 'webapp', 'engine.js'));
 
+/* ⏱ A FIXED "TODAY" (2027-01-01). The review is per calendar year and these cases are built around "yesterday" —
+ * on New Year's Day yesterday is last year's, and seven checks went red with nothing wrong in the app. */
+{ const Real = Date, NOW = new Real('2026-12-16T10:00:00+07:00').getTime();
+  global.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(NOW); } static now() { return NOW; } }; }
 let pass = 0, fail = 0;
 function eq(label, got, want) {
   const ok = JSON.stringify(got) === JSON.stringify(want);

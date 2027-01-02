@@ -165,8 +165,8 @@ console.log('\n5) the screen');
   // the locked half must say WHY, or it reads as a brush-off on your own date of birth
   ok_('the locked card says what it is', /\$\{ic\('lock'\)\} \$\{EN\(\)\?'Set by the school':'ข้อมูลที่โรงเรียนกำหนด'\}/.test(form));
   ok_('...and why those fields are the school\'s', /มีผลกับเงิน เวลาทำงาน หรือสิทธิ์การใช้งาน/.test(form));
-  ok_('the national id is explained as the USERNAME, not as another arbitrary lock',
-    /เลขบัตรประชาชน \(ใช้เป็นชื่อผู้ใช้\)/.test(form));
+  ok_('the national id row is there, and no longer claims to be a username (sign-in is LINE / Google)',
+    /'เลขบัตรประชาชน',s\.NationalID/.test(form) && !/ชื่อผู้ใช้/.test(form));
   ok_('salary is not printed on this screen at all', !/BaseSalary/.test(form) && /ดูได้ที่สลิปเงินเดือน/.test(form));
   ok_('...and neither is a bank account', !/BankAccount/.test(form));
 }

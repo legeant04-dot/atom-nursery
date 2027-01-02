@@ -222,11 +222,11 @@ console.log('\n2) 🔴 รายชื่อ shadow ที่เป็นกา�
    * src/Staff.gs writes the SCHOOL_CONFIG row and the audit line. tools/test_bill_waiver.js pins them equal. */
   /* 148 → 149 (2026-12-30, วันหยุดทุกปี): addHolidayYear — goes through holidayWrite_ like add/edit/removeHoliday: the
    * ENGINE does the work and the route only recomputes attendance when today became a holiday. */
-  eq('จำนวน shadow ทั้งหมด', shadows.length, 149);
+  eq('จำนวน shadow ทั้งหมด', shadows.length, 148);   // 149 → 148 (2027-01-01): getStaffPassword — no password can be read back, the engine copy is gone
   /* 17 → 16 (2026-11-16): checkStaffPassword left the read-only list on purpose — it now counts wrong
    * answers and locks after 5 (Password.gs pwLock*_, Script Properties), which the engine cannot do.
    * tools/test_pw_lock.js pins it. */
-  eq('🔴 ...ที่เป็นการอ่านล้วน (ไม่มีเหตุผลเชิงกลไก)', readOnly.length, 16);
+  eq('🔴 ...ที่เป็นการอ่านล้วน (ไม่มีเหตุผลเชิงกลไก)', readOnly.length, 15);   // 16 → 15: the same one
   /* the three that have already bitten — named, so a future cleanup cannot quietly drop the check */
   ['insuranceStatus'].forEach(n =>
     ok_('🔴 ' + n + ' ยังอยู่ในรายการ (เคยทำให้ v379 ขึ้นเขียวแล้วไม่มีผลจริง)', readOnly.indexOf(n) >= 0));
