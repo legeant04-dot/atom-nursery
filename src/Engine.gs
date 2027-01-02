@@ -5903,7 +5903,7 @@ function createAtomAPI(M, GROWTH_STD) {
       paused: staffPaused_(s), pauseFrom: ymd(s.PauseFrom||''), pauseTo: ymd(s.PauseTo||''),
       pauseReason: s.PauseReason||'', pauseRemark: s.PauseRemark||'',
       pauseSalaryMode: String(s.PauseSalaryMode||''), pauseSalaryAmount: Number(s.PauseSalaryAmount||0),
-      pauseDue: staffPauseDue_(s)}, s))),
+      pauseDue: staffPauseDue_(s)}, s, {PasswordHash: undefined, Password: undefined}))),   // 🔴 a credential is on no list, hashed or not (2027-01-01)
     /** Staff whose last working day has passed and who are still on the roster — the admin's list of
      *  records to close out. Kept, never auto-deleted: people come back, and the row carries their
      *  payroll and attendance history. Sorted by who left longest ago. */
@@ -5923,7 +5923,11 @@ function createAtomAPI(M, GROWTH_STD) {
       const grp=(M.staffGroups||[]).find(g=>g.GroupName===s.StaffGroup)||null;
       return { StaffID:s.StaffID, NameTH:s.NameTH, NameEN:s.NameEN, Nickname:s.Nickname, NicknameEN:s.NicknameEN,
         Role:s.Role, PositionLevel:s.PositionLevel, Position:s.Position, Department:s.Department,
-        StaffGroup:s.StaffGroup, Phone:s.Phone, DOB:s.DOB, StartDate:s.StartDate, NationalID:s.NationalID, Email:s.Email, GoogleLinked: !!s.GoogleSub,
+        StaffGroup:s.StaffGroup, Phone:s.Phone, DOB:s.DOB, StartDate:s.StartDate,
+        /* the last 6 digits are what a forgotten slip password is recovered with (Password.gs) — a picked-up phone
+         * must not be able to read them off this very app */
+        NationalID: String(s.NationalID||'').replace(/\d(?=(?:\D*\d){0,5}\D*$)/g,'•'), HasNid: String(s.NationalID||'').replace(/\D/g,'').length===13,
+        SlipPwSet: !/^(1234)?$/.test(String(s.PasswordHash||s.Password||'')), Email:s.Email, GoogleLinked: !!s.GoogleSub,
         // education — optional everywhere; the screens print '-' rather than guessing
         Education:s.Education||'', EduMajor:s.EduMajor||'', EduGradDate:ymd(s.EduGradDate||''),
         RequireCheckin: requiresCheckin_(s), MustChangePassword: !!s.MustChangePassword,
@@ -8221,12 +8225,16 @@ function createAtomAPI(M, GROWTH_STD) {
     changeStaffPassword: p => { const s=staffById(p.staffId); if(!s.StaffID)fail('NOT_FOUND','ไม่พบพนักงาน');
       const pw=String(p.newPassword||''); const okLen=pw.length>=8&&pw.length<=15, hasLo=/[a-z]/.test(pw), hasUp=/[A-Z]/.test(pw), hasNum=/[0-9]/.test(pw);
       if(!(okLen&&hasLo&&hasUp&&hasNum))fail('WEAK_PW','รหัสผ่านต้อง 8-15 ตัว มีพิมพ์เล็ก พิมพ์ใหญ่ และตัวเลข');
+      const nid=String(s.NationalID||'').replace(/\D/g,'');
+      if(s.Password&&s.Password!=='1234'&&!p.forgot){ if(String(p.oldPassword||'')!==s.Password)return {ok:false,left:4}; }
+      else if(nid.length===13){ if(String(p.idTail||'')!==nid.slice(-6))return {ok:false,left:4}; }
+      else if(p.forgot)return {ok:false,noId:true};
       s.Password=pw; s.MustChangePassword=false; return {ok:true}; },
-    // slip-unlock check + admin view/reset + forgot-request (GAS routes override these; here = mock mode)
-    checkStaffPassword: p => ({ ok: String(staffById(p.staffId).Password||'1234')===String(p.password||'') }),
-    getStaffPassword: p => ({ password: String(staffById(p.staffId).Password||'1234') }),
+    // slip-unlock check + admin reset + forgot-request (src/Password.gs overrides these on live; here = mock mode)
+    checkStaffPassword: p => { const s=staffById(p.staffId); if(!s.Password||s.Password==='1234')return {ok:false,unset:true};
+      return String(p.password||'')===s.Password?(s.MustChangePassword?{ok:true,mustChange:true}:{ok:true}):{ok:false,left:4}; },
     adminResetPassword: p => { const s=staffById(p.staffId); if(!s.StaffID)fail('NOT_FOUND','ไม่พบพนักงาน');
-      const tmp=p.password?String(p.password):(String(s.NationalID||'').slice(-8)||'1234'); s.Password=tmp; s.MustChangePassword=true; return {ok:true, tempPassword:tmp}; },
+      const tmp='Temp'+String(Date.now()).slice(-4); s.Password=tmp; s.MustChangePassword=true; return {ok:true, tempPassword:tmp}; },
     requestPasswordReset: p => { const s=staffById(p.staffId); if(!s.StaffID)fail('NOT_FOUND','ไม่พบพนักงาน');
       if(M.feed) M.feed.unshift({id:'PWR-'+s.StaffID+'-'+Date.now(),text:'🔑 ขอรีเซ็ตรหัสผ่าน: '+(s.NameTH||s.StaffID),textEN:'🔑 Password reset requested: '+(s.NameEN||s.StaffID),time:timeLocal(),roles:['Admin'],read:false});
       logAct('requestPasswordReset',s.StaffID,(s.NameTH||s.StaffID),actorOf(p)); return {ok:true}; },

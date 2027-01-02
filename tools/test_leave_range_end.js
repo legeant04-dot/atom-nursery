@@ -343,11 +343,11 @@ console.log('\n8) the live GAS routes — because these are the ones that actual
 
     // ---- the last day, on the live route ----
     grab('endNoReason', function () {
-      handleSetStudentEnd({ studentId: 'S9', endDate: '2026-12-31' }); return 'NOT REFUSED'; });
+      handleSetStudentEnd({ studentId: 'S9', endDate: '2099-12-31' }); return 'NOT REFUSED'; });
     grab('endBeforeStart', function () {
       handleSetStudentEnd({ studentId: 'S9', endDate: '2025-12-31', reason: 'moved' }); return 'NOT REFUSED'; });
     grab('endOk', function () {
-      var r = handleSetStudentEnd({ studentId: 'S9', endDate: '2026-12-31', reason: 'graduated',
+      var r = handleSetStudentEnd({ studentId: 'S9', endDate: '2099-12-31', reason: 'graduated',
         remark: 'ย้ายไปอนุบาล', adminId: 'ADM' });
       var row = findObject_(sheet_(MAIN, 'STUDENTS'), function (s) { return String(s.StudentID) === 'S9'; });
       return { scheduled: r.endScheduled, ended: r.ended, status: String(row.Status || ''),
@@ -378,7 +378,7 @@ console.log('\n8) the live GAS routes — because these are the ones that actual
   eq('the live end route refuses a date with no reason', S.endNoReason.st, 'BAD_INPUT');
   eq('...and a last day before the first day', S.endBeforeStart.st, 'BAD_INPUT');
   eq('a scheduled end is written, and Status is left alone', S.endOk.v,
-     { scheduled: true, ended: false, status: 'ACTIVE', endDate: '2026-12-31', reason: 'graduated' });
+     { scheduled: true, ended: false, status: 'ACTIVE', endDate: '2099-12-31', reason: 'graduated' });
   eq('clearing it empties the field and still leaves Status alone', S.endClear.v, { endDate: '', status: 'ACTIVE' });
   ok_('both are on the audit record', S.audit.v.indexOf('STUDENT_ABSENCE') >= 0 &&
       S.audit.v.some(a => a.indexOf('STUDENT_END') === 0));

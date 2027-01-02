@@ -78,8 +78,101 @@ ok_('clears on a right one', /pwLockClear_\('user', user\.UserID\);/.test(auth))
 const app = fs.readFileSync(path.join(__dirname, '..', 'webapp', 'app.js'), 'utf8');
 ok_('the slip screen says how many tries are left', /เหลืออีก \$\{left\} ครั้ง/.test(app));
 ok_('...and shows the lock when the fifth answer comes back', /r&&r\.locked\) err\(\{code:'PW_LOCKED',message:r\.message\}\)/.test(app));
-ok_('a wrong password never flashes "✓ สำเร็จ" (the overlay treats the check as a question)', /_ASKS = \{ checkStaffPassword: 1 \};/.test(app) && /_isMut\(action\) && !_ASKS\[action\]/.test(app));
+ok_('a wrong password never flashes "✓ สำเร็จ" (the overlay treats the check as a question)', /_ASKS = \{ checkStaffPassword: 1, changeStaffPassword: 1 \};/.test(app) && /_isMut\(action\) && !_ASKS\[action\]/.test(app));
 ok_('a double tap is not two wrong answers', /T_slipUnlock=async\(btn\)[\s\S]{0,120}btn\.disabled\) return/.test(app));
+
+/* ── 2b. the five rules of 2027-01-01 ───────────────────────────────────────────────────────────── */
+console.log('\nsetting, changing, forgetting, resetting');
+{
+  const crypto = require('crypto');
+  const r = JSON.parse(H_(['Config', 'Db', 'Audit', 'Line', 'Auth', 'Code', 'Setup', 'Checkin', 'Notify', 'Staff', 'Pin', 'GasEngine', 'Engine', 'Day6', 'Password']).run(function () {
+    _configCache = null; setupAll(); _configCache = null;
+    setConfigValue_('RequireSessionToken', 'true'); _configCache = null;
+    var hr = sheet_(getHrSpreadsheet_(), 'STAFF'), add = function (id, x) { appendObject_(hr, Object.assign({ StaffID: id, Name: 'ครู' + id, Nickname: 'ก้อย', Role: 'Teacher', Status: 'ACTIVE', StartDate: '2025-01-01', LineUID: 'U-' + id }, x)); };
+    add('STF-A', { NationalID: '1-1017-00100-01-3' }); add('STF-B', { NationalID: '' }); add('STF-ADM', { Role: 'Admin', NationalID: '3100000000999' });
+    var row = function (id) { return findObject_(hr, function (x) { return x.StaffID === id; }); };
+    var now = Date.now(), old = now - 11 * 60000;
+    var tok = function (id, la, role) { return issueSession_('U-' + id, role || 'Teacher', id, undefined, { la: la }); };
+    var call = function (a, p, t) { var x = JSON.parse(dispatch_(a, p, t)._t); return x && x.ok && x.data !== undefined ? x.data : (x && x.error ? { err: x.error.code } : x); };
+    var ch = function (p, t) { return call('changeStaffPassword', p, t); }, chk = function (pw, t) { return call('checkStaffPassword', { password: pw }, t); };
+    var A = tok('STF-A', now), Aold = tok('STF-A', old), B = tok('STF-B', now), ADM = tok('STF-ADM', now, 'Admin'), o = {};
+    o.default1234 = chk('1234', A);
+    o.firstNoId = ch({ newPassword: 'Mine2345', idTail: '000000' }, A);
+    o.oldApp = ch({ newPassword: 'Mine2345' }, A);
+    o.first = ch({ newPassword: 'Mine2345', idTail: '100013' }, Aold);
+    o.stored = String(row('STF-A').PasswordHash);
+    o.opens = chk('Mine2345', A);
+    o.firstB = ch({ newPassword: 'BeeB2345', idTail: '' }, B);
+    o.changeNoOld = ch({ newPassword: 'Newer234', oldPassword: '' }, A);
+    o.changeIdInstead = ch({ newPassword: 'Newer234', idTail: '100013' }, A);
+    o.same = ch({ newPassword: 'Mine2345', oldPassword: 'Mine2345' }, A);
+    o.weak = ch({ newPassword: 'short', oldPassword: 'Mine2345' }, A);
+    o.change = ch({ newPassword: 'Newer234', oldPassword: 'Mine2345' }, A);
+    o.oldDead = chk('Mine2345', A);
+    // the lock, then the way out of it
+    for (var i = 0; i < 4; i++) o.last = chk('nope' + i, A);
+    o.locked = chk('Newer234', A);
+    o.changeLocked = ch({ newPassword: 'Third234', oldPassword: 'Newer234' }, A);
+    o.forgotStale = ch({ newPassword: 'Third234', idTail: '100013', forgot: true }, Aold);
+    o.forgotForged = ch({ newPassword: 'Third234', idTail: '100013', forgot: true, __la: Date.now() }, Aold);
+    o.forgotNever = ch({ newPassword: 'Third234', idTail: '100013', forgot: true }, tok('STF-A', 0));
+    o.forgotWrong = ch({ newPassword: 'Third234', idTail: '111111', forgot: true }, A);
+    o.forgot = ch({ newPassword: 'Third234', idTail: '100013', forgot: true }, A);
+    o.forgotOpens = chk('Third234', A);
+    o.forgotB = ch({ newPassword: 'Third234', idTail: '', forgot: true }, B);
+    for (var j = 0; j < 5; j++) o.idLast = ch({ newPassword: 'Xthird234', idTail: '22222' + j, forgot: true }, A);
+    o.idLocked = ch({ newPassword: 'Xthird234', idTail: '100013', forgot: true }, A);
+    o.slipStillFine = chk('Third234', A);
+    // someone else
+    o.teacherOther = ch({ staffId: 'STF-B', newPassword: 'Evil2345', oldPassword: 'Third234' }, A);
+    o.bStill = chk('BeeB2345', B);
+    o.admForgot = ch({ staffId: 'STF-B', newPassword: 'Evil2345', idTail: '', forgot: true }, ADM);
+    o.view = call('getStaffPassword', { staffId: 'STF-A' }, ADM);
+    o.teacherReset = call('adminResetPassword', { staffId: 'STF-A' }, B);
+    // the admin's reset lifts both locks
+    for (var k = 0; k < 5; k++) chk('zzz' + k, A);
+    o.lockedAgain = chk('Third234', A);
+    var t = call('adminResetPassword', { staffId: 'STF-A' }, ADM).tempPassword;
+    o.tempShape = [t.length, /[a-z]/.test(t) && /[A-Z]/.test(t) && /[0-9]/.test(t), String(row('STF-A').PasswordHash).indexOf(t), '1101700100013'.indexOf(t)];
+    o.tempOpens = chk(t, A);
+    o.tempChange = ch({ newPassword: 'Final234', oldPassword: t }, A);
+    o.finalOpens = chk('Final234', A);
+    o.req = call('requestPasswordReset', {}, A);
+    o.bell = readObjects_(sheet_(getMainSpreadsheet_(), 'ADMIN_INBOX')).filter(function (x) { return x.Category === 'security'; }).map(function (x) { return String(x.Text); });
+    o.audit = readObjects_(sheet_(getMainSpreadsheet_(), 'AUDIT_LOG')).map(function (x) { return x.Action; }).filter(function (a) { return /^SLIP_PW/.test(a); });
+    // the claim: set by a sign-in, carried (not refreshed) by a renewal
+    o.login = Number(verifySession_(handleAuth({ lineUid: 'U-STF-A' }).token).la) >= now;
+    var s0 = verifySession_(Aold); s0.iat = Date.now() - 2 * 24 * 3600 * 1000; o.renewed = verifySession_(renewSession_(s0)).la === old;
+    var self = call('staffSelf', {}, A); o.self = [self.NationalID, self.HasNid, self.SlipPwSet, self.PasswordHash];
+    o.list = JSON.stringify(call('listStaff', {}, ADM)).indexOf('p2$');
+    return JSON.stringify(o);
+  }));
+  eq('🔴 1 · the old default 1234 opens nothing: "choose one first"', r.default1234, { ok: false, unset: true });
+  eq('   the first one needs the ID the school holds', r.firstNoId, { ok: false, left: 4 });
+  eq('   an app from before this release is told to update, never "saved"', r.oldApp, { err: 'BAD_INPUT' });
+  eq('   the first one is set', [r.first, r.opens], [{ ok: true }, { ok: true }]);
+  eq('   no ID on file → can still choose the first one', r.firstB, { ok: true });
+  ok_('🔴 5 · stored as a hash, the password is not in the cell', /^p2\$10000\$[0-9a-f]{32}\$[0-9a-f]{64}$/.test(r.stored) && r.stored.indexOf('Mine2345') < 0);
+  { const m = r.stored.split('$'); eq('   ...which is PBKDF2 as Node computes it', m[3], crypto.pbkdf2Sync('Mine2345', m[2], 10000, 32, 'sha256').toString('hex')); }
+  eq('🔴 2 · a change without the old password is refused', [r.changeNoOld.ok, r.changeIdInstead.ok], [false, false]);
+  eq('   the same again / too weak', [r.same, r.weak], [{ err: 'WEAK_PW' }, { err: 'WEAK_PW' }]);
+  eq('   with the old one it changes, and the old one is dead', [r.change, r.oldDead.ok], [{ ok: true }, false]);
+  eq('   five wrong lock it, and the change door is locked with it', [r.last.locked, r.locked, r.changeLocked], [true, { err: 'PW_LOCKED' }, { err: 'PW_LOCKED' }]);
+  eq('🔴 3 · forgotten: needs a sign-in in the last 10 minutes — one the client cannot claim', [r.forgotStale, r.forgotForged, r.forgotNever], [{ ok: false, relogin: true }, { ok: false, relogin: true }, { ok: false, relogin: true }]);
+  eq('   and the right digits', r.forgotWrong, { ok: false, left: 4 });
+  eq('   then a new one works at once, lock or not', [r.forgot, r.forgotOpens], [{ ok: true }, { ok: true }]);
+  eq('   no ID on file → an admin has to', r.forgotB, { ok: false, noId: true });
+  eq('   the digits cannot be guessed either', [r.idLast.locked, r.idLocked, r.slipStillFine], [true, { err: 'PW_LOCKED' }, { ok: true }]);
+  eq('🔴 nobody sets somebody else\'s (teacher · admin by the forgot door)', [r.bStill, r.admForgot], [{ ok: true }, { err: 'NO_PERMISSION' }]);
+  eq('🔴 nobody reads one back, and a teacher cannot reset', [r.view, r.teacherReset], [{ err: 'NO_PERMISSION' }, { err: 'NO_PERMISSION' }]);
+  eq('🔴 4 · the admin\'s reset lifts the lock now; the temporary one asks for a new one', [r.lockedAgain, r.tempOpens, r.tempChange, r.finalOpens], [{ err: 'PW_LOCKED' }, { ok: true, mustChange: true }, { ok: true }, { ok: true }]);
+  eq('   the temporary one is random: not stored as text, not from the national ID', r.tempShape, [8, true, -1, -1]);
+  ok_('   the bell names the person and the slip', r.bell.some(x => /ก้อย \(STF-A\) ใส่รหัสเปิดสลิปเงินเดือนผิด/.test(x)) && r.bell.some(x => /ลืมรหัสสลิปเงินเดือน และตั้งรหัสใหม่เอง/.test(x)) && r.bell.some(x => /ขอรีเซ็ตรหัสสลิป/.test(x)));
+  eq('   every one is in the audit log', [...new Set(r.audit)].sort(), ['SLIP_PW_CHANGED', 'SLIP_PW_RECOVERED', 'SLIP_PW_RESET', 'SLIP_PW_SET']);
+  eq('   a sign-in stamps la; a renewal carries the old one', [r.login, r.renewed], [true, true]);
+  eq('🔴 the app itself never shows the six digits, nor the hash', r.self, ['1-1017-00•••-••-•', true, true, null]);
+  eq('🔴 ...and the staff list carries no hash', r.list, -1);
+}
 
 /* ── 3. the fast host = Apps Script, reply by reply and row by row ─────────────────────────────── */
 console.log('\nfast host = Apps Script');
@@ -91,6 +184,8 @@ console.log('\nfast host = Apps Script');
     var st = sheet_(getHrSpreadsheet_(), 'STAFF');
     appendObject_(st, { StaffID: 'STF-PW', Name: 'ครูทดสอบ', Role: 'Teacher', Status: 'ACTIVE', PasswordHash: 'Right123' });
     appendObject_(st, { StaffID: 'STF-NEW', Name: 'ครูใหม่', Role: 'Teacher', Status: 'ACTIVE', PasswordHash: '' });
+    appendObject_(st, { StaffID: 'STF-HASH', Name: 'ครูแฮช', Role: 'Teacher', Status: 'ACTIVE', PasswordHash: slipPwHash_('Hashed123') });
+    appendObject_(st, { StaffID: 'STF-TEMP', Name: 'ครูชั่วคราว', Role: 'Teacher', Status: 'ACTIVE', PasswordHash: slipPwHash_('Temp2345'), MustChangePassword: true });
     appendObject_(sheet_(getHrSpreadsheet_(), 'ADMIN_PIN'), { StaffID: 'STF-PW', PinHash: 'HASH', Salt: 'SALT', Fails: 2 });   // the same person's money PIN
     return '';
   });
@@ -117,7 +212,13 @@ console.log('\nfast host = Apps Script');
   for (let i = 1; i <= 5; i++) step('wrong #' + i, { staffId: 'STF-PW', password: 'g' + i });
   const lk = step('right while locked', { staffId: 'STF-PW', password: 'Right123' });
   eq('🔴 ...refused', lk.d.thrown, 'PW_LOCKED');
-  step('no password set yet → 1234', { staffId: 'STF-NEW', password: '1234' });
+  const un0 = step('🔴 nobody chose one yet: the old default opens nothing', { staffId: 'STF-NEW', password: '1234' });
+  eq('...it says so, and counts nothing', [un0.d, un0.n], [{ ok: false, unset: true }, 0]);
+  const hs = step('a hashed password opens', { staffId: 'STF-HASH', password: 'Hashed123' });
+  eq('...', hs.d, { ok: true });
+  step('a hashed password, wrong', { staffId: 'STF-HASH', password: 'hashed123' });
+  const tp = step('a temporary one opens, and asks for a new one', { staffId: 'STF-TEMP', password: 'Temp2345' });
+  eq('...', tp.d, { ok: true, mustChange: true });
   step('unknown staff', { staffId: 'STF-NONE', password: 'x' });
   const past = Date.now() - 5000;
   db.ADMIN_PIN.find(r => r.StaffID === 'SLIP:STF-PW').LockUntil = String(past);        // Postgres hands text back

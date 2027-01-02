@@ -752,7 +752,7 @@ window.CONFIG = { FAST_WRITES: true, FAST_URL: 'https://atom-fast-prod-120486339
     // the announcements board
     announcements:   /^(add|edit|delete)Announcement|^reindexAnnouncements/i,
     // who I am — only my own record changes it
-    staffSelf:       /^saveStaff|^saveProfile|^setStaffEnd|^adminResetPassword|^changePassword|^setRequireCheckin/i,
+    staffSelf:       /^saveStaff|^saveProfile|^setStaffEnd|^adminResetPassword|^change(Staff)?Password|^setRequireCheckin/i,
 
     /* ---- THE LIVE READS -------------------------------------------------------------------------
      *

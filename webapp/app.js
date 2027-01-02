@@ -57,7 +57,7 @@
     : (_mutRe.test(a) || /check(in|out)|absence|payOT$|^orgMove|^unlink|^claim|^recall|^adminAttach/i.test(a));
   /* A write that is a QUESTION to the person asking: checkStaffPassword only counts wrong answers. Shown as a
    * save, a WRONG password would flash "✓ สำเร็จ" — so on screen it waits like a read. */
-  const _ASKS = { checkStaffPassword: 1 };
+  const _ASKS = { checkStaffPassword: 1, changeStaffPassword: 1 };
   const _EN = () => (typeof EN==='function' && EN());
   const _busyTxt = () => _EN() ? 'Processing…' : 'ระบบกำลังดำเนินการ…';
   let _busyN = 0, _busyEl = null, _busyFail = false, _busyOkT = null;
@@ -212,7 +212,7 @@
       _readStart(); let pr2; try{ pr2=_rawApi(action,payload,opts); }catch(e){ _readEnd(); throw e; }
       return Promise.resolve(pr2).then(v=>{ _readEnd(); return v; }, e=>{ _readEnd(); throw e; }); }; }
   setTimeout(()=>{ qBadge(); qFlush(); }, 1200);   // anything left from a previous session
-  const APP_VERSION = 'Version 1.561'; // bump each webapp change; shown only at the bottom of the Chat screen
+  const APP_VERSION = 'Version 1.562'; // bump each webapp change; shown only at the bottom of the Chat screen
   window.__atomVer = APP_VERSION;      // api.js stamps it on every telemetry row (which build was slow?)
   const verTag = () => `<div style="text-align:center;color:var(--ink-3);font-size:var(--fs-1);margin-top:var(--sp-5)">${APP_VERSION}</div>`;
   // phones are stored as numbers in Sheets so the leading 0 is lost — re-add it for Thai mobiles + make it a tap-to-call link
@@ -1953,7 +1953,7 @@
   };
   window.LOGIN = function(roleKey){ if(!CONFIG.DEMO_MODE){ toast(EN()?'Demo login is disabled':'ปิดการเข้าสู่ระบบทดลองแล้ว'); return; } USER=Object.assign({},DEMO_USERS[roleKey]); USER._roleKey=roleKey;
     try{ localStorage.setItem('atom_session', JSON.stringify({roleKey, provider:PENDING_PROVIDER||'demo'})); }catch(e){}
-    setHeader(); GO(initialScreen()); PREFETCH();
+    setHeader(); if(USER.role!=='Parent'&&__pwForgotBack()) T_pwForm('forgot'); else GO(initialScreen()); PREFETCH();   // back from "ลืมรหัสผ่าน"
   };
   // log in as a freshly registered/linked parent (carries its own uid for data isolation)
   window.LOGIN_PARENT = function(u){ USER=Object.assign({role:'Parent',_roleKey:'Parent'},u);
@@ -2010,7 +2010,7 @@
       root.classList.toggle('glassui', want);
       if (USER) GO(CURRENT || 'home');
     }).catch(() => {});
-    setHeader(); GO(initialScreen()); PREFETCH();
+    setHeader(); if(USER.role!=='Parent'&&__pwForgotBack()) T_pwForm('forgot'); else GO(initialScreen()); PREFETCH();   // back from "ลืมรหัสผ่าน"
   };
   /* EMPLOYMENT ENDED WHILE SIGNED IN.
    *
@@ -6517,7 +6517,9 @@
     T_STU={}; (cl.students||[]).forEach(s=>{ T_STU[s.StudentID]=s; });   // names for the ⋯ menu
     const day0 = await p_day;                 // already in flight with the batch above — no extra trip
     const me0=me0raw||{};
-    if(me0.MustChangePassword){ T_changePw(true); return; } // force password change on first login
+    /* an admin's temporary slip password is changed WHERE IT IS USED — the slip screen (T_slipUnlock). It used to
+     * take over this home screen, and now that a change needs the old password, a teacher who had not been told
+     * theirs yet would have been kept from the morning check-in by it (2027-01-01). */
     /* SIGNED OUT WHILE THIS WAS LOADING (UAT 28/11/26, one teacher's Android: "Cannot read properties of null
      * (reading 'role')"). The calls above can take seconds; a session that dies meanwhile leaves USER null and
      * the login card already painted — nothing below has anyone to draw for. */
@@ -9019,11 +9021,14 @@
    * the school locked the payslip for exactly that reason.
    */
   SCREENS.Teacher.slip = async () => {
-    if(!SLIP_UNLOCKED){ app.innerHTML=`<h2 class="page">${esc(t('title.slip'))}</h2>
+    if(!SLIP_UNLOCKED){
+      const me=await api('staffSelf',{staffId:USER.staffId}).catch(()=>null);
+      if(me&&me.SlipPwSet===false){ T_pwForm('first',me); return; }     // no default password any more: choose one first
+      app.innerHTML=`<h2 class="page">${esc(t('title.slip'))}</h2>
       <div class="card" style="text-align:center"><div style="font-size:var(--fs-6)">🔒</div><p>${EN()?'Pay information is private — enter your password.':'ข้อมูลการเงินเป็นความลับ — กรุณาใส่รหัสผ่านของคุณ'}</p>
       ${pwField('slipPw',t('lbl.password'),'')}
       <button class="btn block" onclick="T_slipUnlock(this)">${esc(t('lbl.openSlip'))}</button>
-      <button class="btn-ghost block" style="margin-top:var(--sp-2)" onclick="T_changePw(false)">${ic('key')} ${esc(t('pw.title'))}</button>
+      <button class="btn-ghost block" style="margin-top:var(--sp-2)" onclick="T_changePw()">${ic('key')} ${esc(t('pw.title'))}</button>
       <button class="btn-ghost block" style="margin-top:var(--sp-1)" onclick="T_forgotPw()">❓ ${EN()?'Forgot password':'ลืมรหัสผ่าน'}</button></div>`; return; }
     const month=monthStr();
     const p_ot=api('myOT',{staffId:USER.staffId}).catch(()=>[]);   // travels with the payslip fetch
@@ -9128,15 +9133,14 @@
         ${ro(EN()?'Staff group (hours)':'กลุ่มพนักงาน (เวลาทำงาน)',(s.StaffGroup||'')+((s.GroupIn||s.GroupOut)?` (${s.GroupIn||'--'}–${s.GroupOut||'--'})`:''))}
         ${ro(EN()?'Check-in required':'ต้องลงเวลาเข้างาน',s.RequireCheckin?(EN()?'Yes':'ใช่'):(EN()?'No':'ไม่'))}
         ${ro(EN()?'Start date':'วันเข้าทำงาน',s.StartDate)}
-        ${/* the national id is not locked for policy reasons — it is the USERNAME. Said plainly, or
-             it looks like the one arbitrary lock on the list. */''}
-        ${ro(EN()?'National ID (your username)':'เลขบัตรประชาชน (ใช้เป็นชื่อผู้ใช้)',s.NationalID)}
+        ${/* the last six digits are hidden by the SERVER (staffSelf): they recover a forgotten slip password */''}
+        ${ro(EN()?'National ID':'เลขบัตรประชาชน',s.NationalID)}
         <p class="muted" style="font-size:var(--fs-1);margin:var(--sp-2) 0 0">${EN()
           ? 'Salary and bank details are not shown here at all — see your payslip.'
           : 'เงินเดือนและบัญชีธนาคารไม่แสดงในหน้านี้ · ดูได้ที่สลิปเงินเดือน'}</p></div>
       ${googleLinkCard(s.Email||'', !!s.GoogleLinked)}
       ${signOutAllCard()}
-      <div class="card"><div class="row"><button class="btn sm outline" onclick="T_changePw(false)">${ic('key')} ${esc(t('pw.title'))}</button><button class="btn sm outline" onclick="T_forgotPw()">❓ ${EN()?'Forgot password':'ลืมรหัสผ่าน'}</button></div></div>`;
+      <div class="card"><div class="row"><button class="btn sm outline" onclick="T_changePw()">${ic('key')} ${esc(t('pw.title'))}</button><button class="btn sm outline" onclick="T_forgotPw()">❓ ${EN()?'Forgot password':'ลืมรหัสผ่าน'}</button></div></div>`;
     if (CONFIG.MODE === 'gas') { googleReady(); GOOGLE_PAINT(); }
     window.scrollTo(0,0); };
   window.T_saveProfile = async (btn)=>{ const g=k=>{ const e=document.getElementById('sp_'+k); return e?e.value.trim():undefined; };
@@ -9152,29 +9156,72 @@
     try{ await api('saveStaffSelf',{staffId:USER.staffId,data}); confirmSaved(t('c.saved')); }catch(e){err(e);}finally{ if(btn)btn.disabled=false; } };
   window.T_slipUnlock=async(btn)=>{ const pw=$('#slipPw').value;
     if(btn){ if(btn.disabled) return; btn.disabled=true; }     // a double tap would count as two wrong answers
-    try{ const r=await api('checkStaffPassword',{staffId:USER.staffId,password:pw}); if(r&&r.ok){ SLIP_UNLOCKED=true; GO('slip'); }
+    try{ const r=await api('checkStaffPassword',{staffId:USER.staffId,password:pw}); if(r&&r.mustChange){ T_pwForm('temp',null,pw); }
+      else if(r&&r.ok){ SLIP_UNLOCKED=true; GO('slip'); }
+      else if(r&&r.unset) T_pwForm('first');
       else if(r&&r.locked) err({code:'PW_LOCKED',message:r.message});
       else { const left=Number(r&&r.left); toast((EN()?'Wrong password':'รหัสผ่านไม่ถูกต้อง')+(left>0?(EN()?` — ${left} tries left`:` · เหลืออีก ${left} ครั้ง`):'')); } }
     catch(e){ err({code:e&&e.code,message:(e&&e.message)||String(e)}); }     // no action on it: nothing was being saved here
     finally{ if(btn) btn.disabled=false; } };
-  window.T_forgotPw=async()=>{ if(!confirm(EN()?'Send a password reset request to the admin?':'ส่งคำขอรีเซ็ตรหัสผ่านไปที่แอดมินใช่หรือไม่?'))return;
-    try{ await api('requestPasswordReset',{staffId:USER.staffId}); notify("ok",EN()?'Request sent to admin':'ส่งคำขอไปที่แอดมินแล้ว — แอดมินจะรีเซ็ตให้'); }catch(e){err(e);} };
-  // teacher password change (forced on first login; validation 8-15 incl upper/lower/digit)
-  window.T_changePw=async(forced)=>{ setNav('home');
-    const me=await api('staffSelf',{staffId:USER.staffId}).catch(()=>null)||{};
-    app.innerHTML=`<h2 class="page">🔑 ${esc(t('pw.title'))}</h2>
-      <div class="card">${forced?`<div style="background:var(--warn-bg);border-radius:8px;padding:var(--sp-2);color:var(--warn-ink);font-size:var(--fs-1);margin-bottom:var(--sp-2)">⚠️ ${esc(t('pw.forced'))}</div>`:''}
-        <p class="muted" style="font-size:var(--fs-1)">${esc(t('pw.user'))}: <b>${esc(me.NationalID||'')}</b></p>
-        ${pwField('pwNew',t('pw.new'),'8-15 chars')}
+  /* ── 🔑 THE SLIP PASSWORD (2027-01-01) — one form, four reasons to be on it ─────────────────────────────
+   *   first   nobody has chosen one yet            → last 6 of the national ID (when the school holds it) + new
+   *   change  they know the old one                → old + new
+   *   temp    an admin's one-time password worked  → new only (the temporary one is carried over)
+   *   forgot  after a fresh sign-in                → last 6 of the national ID + new
+   * The server decides every one of these again (src/Password.gs); this only asks the right questions. */
+  let _pwMode='change', _pwOld='';
+  window.T_pwForm=async(mode,me,old)=>{ _pwMode=mode; _pwOld=old||'';
+    if(!me) me=await api('staffSelf',{staffId:USER.staffId}).catch(()=>null)||{};
+    if(!USER) return;
+    const needId=mode==='forgot'||(mode==='first'&&me.HasNid!==false);
+    const why={ first: EN()?'Choose a password for your payslip. You only do this once.':'ตั้งรหัสสำหรับเปิดสลิปเงินเดือนของคุณ ทำครั้งเดียว',
+      temp: EN()?'The temporary password worked. Now choose your own.':'รหัสชั่วคราวถูกต้อง — ตั้งรหัสของคุณเองเพื่อเปิดสลิป',
+      forgot: EN()?'Confirm it is you, then choose a new password.':'ยืนยันว่าเป็นคุณ แล้วตั้งรหัสใหม่ได้เลย',
+      change: EN()?'You need your current password.':'ต้องใช้รหัสเดิมเพื่อเปลี่ยน' }[mode];
+    app.innerHTML=`<h2 class="page">🔑 ${mode==='change'?esc(t('pw.title')):(EN()?'Payslip password':'ตั้งรหัสเปิดสลิป')}</h2>
+      <div class="card"><p style="font-size:var(--fs-1)">${why}</p>
+        ${mode==='change'?pwField('pwOld',EN()?'Current password':'รหัสผ่านเดิม',''):''}
+        ${needId?`<label class="field"><span>${EN()?'Last 6 digits of your national ID':'เลขบัตรประชาชน 6 ตัวท้าย'}</span><input id="pwId" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"/></label>`:''}
+        ${pwField('pwNew',t('pw.new'),EN()?'8-15 characters':'8-15 ตัวอักษร')}
         ${pwField('pwConfirm',t('pw.confirm'),'')}
         <p class="muted" style="font-size:var(--fs-1)">${esc(t('pw.rule'))}</p>
-        <button class="btn block" onclick="T_changePwDo()">${esc(t('c.save'))}</button>
-        <button class="btn-ghost block" style="margin-top:var(--sp-2)" onclick="T_forgotPw()">❓ ${EN()?'Forgot password':'ลืมรหัสผ่าน'}</button>
-        ${forced?'':`<button class="btn-ghost block" style="margin-top:var(--sp-1)" onclick="GO('home')">${esc(t('c.back'))}</button>`}</div>`;
-  };
-  window.T_changePwDo=async()=>{ const a=$('#pwNew').value, b=$('#pwConfirm').value;
-    if(a!==b){toast(EN()?'Passwords do not match':'รหัสผ่านไม่ตรงกัน');return;}
-    try{ await api('changeStaffPassword',{staffId:USER.staffId,newPassword:a}); confirmSaved(t('c.saved')); GO('home'); }catch(e){err(e);} };
+        <button class="btn block" onclick="T_changePwDo(this)">${esc(t('c.save'))}</button>
+        ${mode==='change'?`<button class="btn-ghost block" style="margin-top:var(--sp-2)" onclick="T_forgotPw()">❓ ${EN()?'Forgot password':'ลืมรหัสผ่าน'}</button>`:''}
+        <button class="btn-ghost block" style="margin-top:var(--sp-1)" onclick="GO('home')">${esc(t('c.back'))}</button></div>`; };
+  window.T_changePw=async()=>{ setNav('home'); const me=await api('staffSelf',{staffId:USER.staffId}).catch(()=>null)||{};
+    return T_pwForm(me.SlipPwSet===false?'first':'change',me); };
+  window.T_changePwDo=async(btn)=>{ const v=id=>{ const e=document.getElementById(id); return e?e.value:''; }, a=v('pwNew');
+    if(a!==v('pwConfirm')){toast(EN()?'Passwords do not match':'รหัสผ่านไม่ตรงกัน');return;}
+    if(!(a.length>=8&&a.length<=15&&/[a-z]/.test(a)&&/[A-Z]/.test(a)&&/[0-9]/.test(a))){ toast(t('pw.rule')); return; }   // caught here, no try is spent
+    if(document.getElementById('pwId')&&!/^\d{6}$/.test(v('pwId'))){ toast(EN()?'Enter the last 6 digits':'กรอกเลขบัตร 6 ตัวท้ายให้ครบ'); return; }
+    if(btn){ if(btn.disabled) return; btn.disabled=true; }
+    const p={staffId:USER.staffId,newPassword:a};
+    if(_pwMode==='change') p.oldPassword=v('pwOld'); if(_pwMode==='temp') p.oldPassword=_pwOld;
+    if(document.getElementById('pwId')) p.idTail=v('pwId'); if(_pwMode==='forgot') p.forgot=true;
+    try{ const r=await api('changeStaffPassword',p);
+      if(r&&r.ok){ _pwOld=''; try{ localStorage.removeItem(PW_FORGOT); }catch(e){} SLIP_UNLOCKED=true; confirmSaved(t('c.saved')); GO('slip'); }
+      else if(r&&r.locked) err({code:'PW_LOCKED',message:r.message});
+      else if(r&&r.relogin) T_forgotPw();
+      else if(r&&r.noId) T_pwAskAdmin(EN()?'The school has no national ID on file for you, so an admin has to reset it.':'โรงเรียนยังไม่มีเลขบัตรประชาชนของคุณในระบบ จึงต้องให้แอดมินรีเซ็ตให้');
+      else { const left=Number(r&&r.left); toast((p.idTail!==undefined?(EN()?'The digits do not match':'เลขบัตรไม่ตรง'):(EN()?'The current password is wrong':'รหัสผ่านเดิมไม่ถูกต้อง'))+(left>0?(EN()?` — ${left} tries left`:` · เหลืออีก ${left} ครั้ง`):'')); } }
+    catch(e){ err({code:e&&e.code,message:(e&&e.message)||String(e)}); }
+    finally{ if(btn) btn.disabled=false; } };
+  /* FORGOTTEN: sign in again, and the form opens by itself on the way back in (GO_AFTER_LOGIN below). The flag is
+   * in localStorage because LINE may bring them back in another tab; it only opens a form — the server checks
+   * when this session really signed in. */
+  const PW_FORGOT='atom_pw_forgot';
+  window.__pwForgotBack=()=>{ try{ const at=Number(localStorage.getItem(PW_FORGOT))||0; localStorage.removeItem(PW_FORGOT); return at>0&&Date.now()-at<10*60000; }catch(e){ return false; } };
+  window.T_forgotPw=async()=>{ setNav('home'); const me=await api('staffSelf',{staffId:USER.staffId}).catch(()=>null)||{};
+    if(me.SlipPwSet===false) return T_pwForm('first',me);
+    if(me.HasNid===false) return T_pwAskAdmin(EN()?'The school has no national ID on file for you, so an admin has to reset it.':'โรงเรียนยังไม่มีเลขบัตรประชาชนของคุณในระบบ จึงต้องให้แอดมินรีเซ็ตให้');
+    app.innerHTML=`<h2 class="page">❓ ${EN()?'Forgot password':'ลืมรหัสผ่าน'}</h2><div class="card">
+      <p><b>1.</b> ${EN()?'Sign in to the app again, to show it is you.':'ล็อกอินเข้าแอปใหม่อีกครั้ง เพื่อยืนยันว่าเป็นคุณ'}<br><b>2.</b> ${EN()?'Enter the last 6 digits of your national ID and choose a new password.':'ใส่เลขบัตรประชาชน 6 ตัวท้าย แล้วตั้งรหัสใหม่'}</p>
+      <button class="btn block" onclick="T_forgotGo()">${EN()?'Sign in again':'ล็อกอินใหม่'}</button>
+      <button class="btn-ghost block" style="margin-top:var(--sp-2)" onclick="T_pwAskAdmin()">${EN()?'Ask an admin to reset it instead':'ให้แอดมินรีเซ็ตให้แทน'}</button>
+      <button class="btn-ghost block" style="margin-top:var(--sp-1)" onclick="GO('home')">${esc(t('c.back'))}</button></div>`; };
+  window.T_forgotGo=()=>{ try{ localStorage.setItem(PW_FORGOT,String(Date.now())); }catch(e){} document.getElementById('logoutBtn').click(); };
+  window.T_pwAskAdmin=async(why)=>{ if(!confirm((why?why+'\n\n':'')+(EN()?'Send a password reset request to the admin?':'ส่งคำขอรีเซ็ตรหัสผ่านไปที่แอดมินใช่หรือไม่?')))return;
+    try{ await api('requestPasswordReset',{staffId:USER.staffId}); notify("ok",EN()?'Request sent to admin':'ส่งคำขอไปที่แอดมินแล้ว — แอดมินจะบอกรหัสชั่วคราวให้'); }catch(e){err(e);} };
   window.SLIP_LOCK=()=>{ SLIP_UNLOCKED=false; GO('slip'); };
   /**
    * This month's slip for the signed-in person: the SAVED one if the admin has run payroll, otherwise
@@ -13573,7 +13620,7 @@
       <div class="card" style="background:var(--surface-2);padding:var(--sp-2)"><small class="muted">${EN()?'To let this staff member sign in: they open the app via LINE → "New user or already registered?" shows their LINE ID → paste it here and Save.':'ให้ครูเข้าแอปผ่าน LINE → หน้า "New user or already registered?" จะโชว์ LINE ID ของครู → คัดลอกมาวางช่องนี้แล้วกดบันทึก'}</small></div>
       ${photoField('sf_Photo',t('manage.photo'),s.Photo,true)}
       ${id?`<div class="card" style="background:var(--surface-2);padding:var(--sp-2)"><b style="font-size:var(--fs-1)">🔑 ${EN()?'Salary-slip password':'รหัสผ่าน (เปิดสลิปเงินเดือน)'}</b>
-        <div class="row" style="margin-top:var(--sp-2)"><button type="button" class="btn sm outline" onclick="A_viewPw('${id}')">${ic('eye')} ${EN()?'View':'ดูรหัสผ่าน'}</button><button type="button" class="btn sm pink" onclick="A_resetPw('${id}')">${ic('restore')} ${EN()?'Reset':'รีเซ็ต'}</button></div>
+        <div class="row" style="margin-top:var(--sp-2)"><button type="button" class="btn sm outline" onclick="A_resetPw('${id}')">${ic('restore')} ${EN()?'Reset':'รีเซ็ต'}</button></div>
         <div id="pwView_${id}" class="muted" style="font-size:var(--fs-1);margin-top:var(--sp-2)"></div></div>`:''}
       ${/* THE ADMIN'S COPY OF THE SAME BUTTON, for the case the staff member cannot press it
            themselves: the phone is already gone, or they have left and nobody thought about the
@@ -13770,9 +13817,8 @@
   window.SF_allDept=(cb)=>{ const box=document.getElementById('sf_DeptList'); if(box){ box.style.opacity=cb.checked?'.4':''; box.style.pointerEvents=cb.checked?'none':''; } };
   window.A_delStaff=(id,btn)=>{ if(!confirm(t('manage.confirmDel')))return;
     deleteWithUndo(EN()?'Staff removed':'ลบพนักงานแล้ว', ()=>api('deleteStaff',{staffId:id}).then(()=>GO('manage')), null, null, btn); };
-  window.A_viewPw=async(id)=>{ const box=document.getElementById('pwView_'+id); try{ const r=await api('getStaffPassword',{staffId:id}); if(box)box.innerHTML=`${EN()?'Current password':'รหัสผ่านปัจจุบัน'}: <b>${esc(r.password)}</b>`; }catch(e){err(e);} };
-  window.A_resetPw=async(id)=>{ if(!confirm(EN()?'Reset this staff member\'s password? A temporary password will be shown.':'รีเซ็ตรหัสผ่านพนักงานคนนี้? ระบบจะแสดงรหัสชั่วคราว'))return;
-    const box=document.getElementById('pwView_'+id); try{ const r=await api('adminResetPassword',{staffId:id}); if(box)box.innerHTML=`✅ ${EN()?'Reset. Temporary password':'รีเซ็ตแล้ว รหัสชั่วคราว'}: <b>${esc(r.tempPassword)}</b> — ${EN()?'staff must change it after unlocking':'พนักงานต้องเปลี่ยนใหม่หลังเข้าใช้'}`; toast(t('c.saved')); }catch(e){err(e);} };
+  window.A_resetPw=async(id)=>{ if(!confirm(EN()?'Reset this staff member\'s password? A temporary password will be shown.':'รีเซ็ตรหัสสลิปของพนักงานคนนี้? ระบบจะแสดงรหัสชั่วคราวให้เห็นครั้งเดียว'))return;
+    const box=document.getElementById('pwView_'+id); try{ const r=await api('adminResetPassword',{staffId:id,adminId:USER.staffId}); if(box)box.innerHTML=`✅ ${EN()?'Reset. Temporary password':'รีเซ็ตแล้ว รหัสชั่วคราว'}: <b>${esc(r.tempPassword)}</b> — ${EN()?'tell them directly · shown only now · any lock is lifted · they choose their own when they open the slip':'บอกเจ้าตัวโดยตรง · แสดงครั้งนี้ครั้งเดียว · ปลดล็อกแล้ว · เปิดสลิปแล้วต้องตั้งรหัสของตัวเอง'}`; toast(t('c.saved')); }catch(e){err(e);} };
 
   window.A_signOutStaff=async(id)=>{ if(!confirm(EN()?'Sign this person out of every device they are signed in on?':'ตัดการเข้าใช้งานของคนนี้ทุกเครื่องใช่หรือไม่?'))return;
     const box=document.getElementById('soView_'+id);

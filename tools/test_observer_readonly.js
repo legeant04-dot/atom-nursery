@@ -23,7 +23,7 @@ const LATER = new Set(['A_resetPin']);
 console.log('\n1) what an Observer must NOT see — the ones the review named, and the money doors');
 ['A_addAnn', 'A_editAnn', 'A_delAnn', 'A_linkParent', 'A_viewAs', 'A_editLeave', 'A_cancelLeave', 'A_addOTForm',
  'A_confirmSlip', 'A_rejectSlip', 'A_confirmPay', 'A_issueBill', 'A_genBills', 'A_finCash', 'A_delStaff', 'A_resetPw',
- 'A_viewPw', 'A_resetPin', 'A_unlockJournal', 'A_saveSettings', 'A_saveStudent', 'A_setMoney', 'A_injDecide']
+ 'A_resetPin', 'A_unlockJournal', 'A_saveSettings', 'A_saveStudent', 'A_setMoney', 'A_injDecide']
   .forEach(n => ok_(n + ' hidden', RE.test(n) && (defined.includes(n) || LATER.has(n))));
 
 console.log('\n2) what an Observer MUST still see — reading is the whole role');

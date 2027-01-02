@@ -126,6 +126,10 @@ function issueSession_(uid, role, linkedId, at, extra) {
   };
   var pa = Number(extra && extra.pa) || 0;
   if (pa > 0 && String(role) === 'Admin') claims.pa = pa;
+  /* `la` — when this person last SIGNED IN (handleAuth), not when the token was minted: a daily renewal moves
+   * iat but carries la unchanged. Password.gs asks for a recent one before a forgotten slip password is replaced. */
+  var la = Number(extra && extra.la) || 0;
+  if (la > 0) claims.la = la;
   var body = Utilities.base64EncodeWebSafe(JSON.stringify(claims));
   var sig = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(body, sessionSecret_()));
   return body + '.' + sig;
@@ -168,7 +172,7 @@ function renewSession_(sess) {
   var who = resolveIdentity_(sess.uid);
   if (!who) return '';
   /* the PIN confirmation travels with the PERSON'S ROLE: an admin who is no longer an admin loses it */
-  return issueSession_(sess.uid, who.role, who.linkedId, undefined, { pa: who.role === 'Admin' ? sess.pa : 0 });
+  return issueSession_(sess.uid, who.role, who.linkedId, undefined, { pa: who.role === 'Admin' ? sess.pa : 0, la: sess.la });
 }
 var SESSION_RENEW_AFTER_MS_ = 24 * 3600 * 1000;
 /** Who is this LINE uid, right now — in the order handleAuth resolves: USERS, PARENTS, STAFF. */
@@ -249,7 +253,7 @@ function handleSignOutEverywhere(p) {
     logAudit(me, 'SIGNOUT_ALL_SELF', 'AUTH', '');
     // re-minted at the cut-off instant, so this device survives its own revoke (see the note above)
     return { ok: true, self: true, devices: 1,
-             token: who ? issueSession_(me, who.role, who.linkedId, at) : '' };
+             token: who ? issueSession_(me, who.role, who.linkedId, at, { la: p.__la }) : '' };
   }
 
   if (String(p.__role) !== 'Admin') throw apiError_('NO_PERMISSION', 'เฉพาะแอดมิน');
@@ -700,7 +704,7 @@ function handleAuth(payload) {
       userId: user.UserID, role: user.Role, linkedId: user.LinkedID, status: user.Status,
       mustChangePassword: String(user.Status) === USER_STATUS.MUST_CHANGE,
       displayName: displayName, pictureUrl: pictureUrl,
-      token: issueSession_(uid, user.Role, user.LinkedID)
+      token: issueSession_(uid, user.Role, user.LinkedID, undefined, { la: Date.now() })
     };
   }
 
@@ -803,7 +807,7 @@ function handleAuth(payload) {
       userId: st.StaffID, role: st.Role, linkedId: st.StaffID, status: USER_STATUS.ACTIVE,
       mustChangePassword: false,
       displayName: displayName || st.NameEN || st.Name || '', pictureUrl: pictureUrl,
-      token: issueSession_(uid, st.Role, st.StaffID)
+      token: issueSession_(uid, st.Role, st.StaffID, undefined, { la: Date.now() })
     };
   }
 
